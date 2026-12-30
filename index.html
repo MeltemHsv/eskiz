@@ -55,20 +55,22 @@
 </header>
 
 <section id="home" class="screen home">
-  <div class="pitch">
-    <h1 data-t="home.h1"></h1>
-    <div>
-      <p data-t="home.p"></p>
-      <button class="primary" data-start data-t="start"></button>
+  <div class="first">
+    <div class="pitch">
+      <h1 data-t="home.h1"></h1>
+      <div>
+        <p data-t="home.p"></p>
+        <button class="primary" data-start data-t="start"></button>
+      </div>
     </div>
+    <div id="wipe" class="wipe auto">
+      <img id="heroPencil" data-ta="alt:home.pencil">
+      <img id="heroRender" data-ta="alt:home.render">
+      <i></i>
+      <input id="wipeRange" type="range" min="0" max="100" value="42" data-ta="aria-label:home.wipe">
+    </div>
+    <div id="heroStyles" class="hero-styles" role="group" data-ta="aria-label:home.styles"></div>
   </div>
-  <div id="wipe" class="wipe auto">
-    <img id="heroPencil" data-ta="alt:home.pencil">
-    <img id="heroRender" data-ta="alt:home.render">
-    <i></i>
-    <input id="wipeRange" type="range" min="0" max="100" value="42" data-ta="aria-label:home.wipe">
-  </div>
-  <div id="heroStyles" class="hero-styles" role="group" data-ta="aria-label:home.styles"></div>
   <div class="story">
     <h2 data-t="home.story"></h2>
     <figure><img id="storySketch" data-ta="alt:home.sketchAlt"><figcaption><b data-t="home.s1"></b><span data-t="home.s1p"></span></figcaption></figure>
@@ -109,6 +111,7 @@
     <p id="talkLead" class="lead"></p>
     <label class="talk-label" for="wishes" data-t="talk.notes"></label>
     <textarea id="wishes" rows="5" data-ta="placeholder:brief.wishesEg"></textarea>
+    <p id="wishesAi" class="fine" data-t="design.sent" hidden></p>
     <div class="egs"><span data-t="talk.eg"></span><span id="egs"></span></div>
     <div class="actions">
       <button id="talkCheck" type="button" class="primary" data-t="talk.check"></button>
@@ -225,7 +228,8 @@
       <h1 id="resultTitle"></h1>
       <label><span data-t="brief.style"></span> <select id="styleSwitch"></select></label>
     </div>
-    <div class="titlebar"><p id="resultLead" class="lead"></p><button id="photoAll" type="button" class="primary" data-t="ai.all"></button></div>
+    <div class="titlebar"><p id="resultLead" class="lead"></p><div class="row"><button id="moreIdeas" type="button" data-t="design.more"></button><button id="photoAll" type="button" class="primary" data-t="ai.all"></button></div></div>
+    <p id="designNote" class="fine" role="status"></p>
     <p id="resultError" class="error" role="alert"></p>
     <p id="traceHint" class="lead" data-t="trace.hint"></p>
     <div class="row looks">

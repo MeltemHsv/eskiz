@@ -1,0 +1,210 @@
+// Из чего собирается вариант: какие модели мебели, отделка, ковёр, лампы и картины. Без three.js: файл читает и сервер.
+// Место и размер предметов здесь не меняются: они проверены на плане, вариант меняет только сами предметы и отделку.
+import { BATHS, isWet, STYLES } from './catalog.js';
+
+const f = (hint, model, more) => ({ hint, model, ...more });
+/** Формы предметов. hint: описание для ИИ; model: модель Poly Haven (CC0), без неё форму рисует forms.js.
+ *  stain: дерево красится под вариант; turn: модель в библиотеке повёрнута на 90°; tall: высота, м;
+ *  h: масштаб по этой высоте; bare: сверху ничего не ставим. */
+export const FORMS = {
+  sofa: {
+    track: f('soft three-seater with square arms on legs'), low: f('low deep modular sofa of blocks, no legs'), bench: f('open wooden frame with loose cushions'),
+    tuxedo: f('buttoned back, arms as high as the back, slim metal legs'), curved: f('rounded shell sofa with a wrapped back'), chaise: f('one arm, open end like a daybed'),
+    roll: f('English sofa with rolled arms and a skirt to the floor'), cane: f('rattan frame with thick cushions'), divan: f('low divan with bolsters and many cushions'),
+    leather: f('black buttoned leather chesterfield, fixed colour', 'sofa_02'), carved: f('cream sofa in a carved dark wood frame, fixed colour', 'Sofa_01'),
+    baroque: f('heavy brown leather and brocade sofa, fixed colour', 'sofa_03'), painted: f('blue painted wooden country settle, fixed colour', 'painted_wooden_sofa'),
+    chinese: f('low dark Chinese wooden daybed, fixed colour', 'chinese_sofa'),
+  },
+  armchair: {
+    soft: f('soft upholstered armchair'), barrel: f('round barrel armchair'), sling: f('slim metal frame with a hanging seat'), cane: f('rattan frame with cushions'), wing: f('high wing chair'),
+    oak: f('oak frame with black leather cushions', 'modern_arm_chair_01'), lounge: f('brown leather swivel lounge chair', 'mid_century_lounge_chair'), bergere: f('white French bergere', 'ArmChair_01'),
+    green: f('green velvet armchair with carved legs', 'GreenChair_01'), rocking: f('wooden rocking chair', 'Rockingchair_01'), chinese: f('Chinese wooden armchair', 'chinese_armchair'),
+  },
+  coffee: {
+    plain: f('plain rectangular table'), drum: f('round fluted drum'), nest: f('two round nesting tables'), slab: f('stone top on two solid blocks'),
+    inlay: f('concrete and oak table', 'modern_coffee_table_01', { turn: true }), marble: f('round white marble on black metal', 'coffee_table_round_01'), industrial: f('wood on a steel frame', 'industrial_coffee_table'),
+    baroque: f('black carved table', 'CoffeeTable_01'), chinese: f('Chinese tea table', 'chinese_tea_table'), farm: f('rustic wooden bench table', 'WoodenTable_01', { stain: true }),
+  },
+  tv: {
+    legs: f('low unit on legs'), floating: f('wall-hung unit with a light line'), fluted: f('unit with a fluted front'), rack: f('open metal rack with wooden shelves'), panelled: f('cabinet with framed doors'),
+    slatted: f('long cabinet with slatted doors', 'modern_wooden_cabinet', { stain: true }), chinese: f('Chinese commode with brass discs', 'chinese_commode', { tall: 0.66 }), altar: f('open Chinese console', 'chinese_console_table', { tall: 0.56 }),
+  },
+  bed: {
+    plain: f('simple upholstered headboard'), channel: f('headboard with vertical channels'), arch: f('rounded headboard'), slats: f('wooden slatted headboard'), wide: f('low platform with a wide wooden wall panel'),
+    cane: f('rattan headboard'), panelled: f('framed wooden headboard'), metal: f('black metal bars'),
+  },
+  night: {
+    drawers: f('box with two drawers'), drum: f('round fluted drum'), floating: f('wall-hung drawer'),
+    open: f('open wooden cube', 'side_table_01', { stain: true }), classic: f('carved dark nightstand', 'ClassicNightstand_01', { stain: true }), painted: f('blue painted country nightstand', 'painted_wooden_nightstand'),
+  },
+  wardrobe: { flat: f('flat doors with long handles'), fluted: f('ribbed doors'), panelled: f('framed doors with knobs'), mirror: f('sliding doors with mirrors'), cane: f('doors with rattan inserts') },
+  shelf: {
+    open: f('open rack with books'), arch: f('arched built-in niche'),
+    steel: f('black steel frame, wooden shelves', 'steel_frame_shelves_01', { stain: true }), cube: f('wooden cube bookcase', 'wooden_display_shelves_01', { stain: true, turn: true }), worn: f('worn wooden bookcase', 'wooden_bookshelf_worn', { stain: true }),
+    white: f('narrow white painted bookcase', 'Shelf_01'), drawers: f('shelves above drawers in a black frame', 'drawer_cabinet', { bare: true }), chinese: f('Chinese display cabinet', 'chinese_cabinet', { tall: 2.15 }),
+  },
+  dining: {
+    plain: f('plain table on four legs'), oval: f('oval top on one fluted foot'), trestle: f('thick top on crossed metal legs'), slab: f('top on two solid panels'),
+    wood: f('sturdy wooden table', 'wooden_table_02', { stain: true }), painted: f('blue painted farm table', 'painted_wooden_table'),
+  },
+  chair: {
+    plain: f('simple upholstered chair'), round: f('chair with a curved wooden back'), shell: f('moulded shell on thin legs'), cane: f('wooden chair with a rattan back'),
+    tufted: f('brown buttoned leather chair', 'dining_chair_02'), white: f('white wooden chair', 'painted_wooden_chair_01'), blue: f('light blue country chair', 'painted_wooden_chair_02'), school: f('blue plastic and steel chair', 'SchoolChair_01'),
+  },
+  desk: { plain: f('desk with a drawer'), trestle: f('top on crossed metal legs'), slab: f('top on two solid panels'), wood: f('sturdy wooden desk', 'wooden_table_02', { stain: true }), metal: f('grey steel office desk', 'metal_office_desk') },
+  kitchen: { flat: f('flat fronts, closed wall units'), shaker: f('framed fronts with knobs'), open: f('open wooden shelves instead of wall units'), fluted: f('ribbed lower fronts, plain wall units') },
+  plant: {
+    ficus: f('bushy plant in a clay pot', 'potted_plant_01'), leafy: f('low plant with big leaves', 'potted_plant_02', { h: 0.8 }), tree: f('small olive tree'), snake: f('tall sword-shaped leaves'), leaves: f('drawn slim plant'),
+  },
+};
+/** Отделка и декор. Значения lamp, ceiling, art и rug: чей приём взять, ключи стилей и свои рисунки. */
+export const DECOR = {
+  feature: ['plain', 'panels', 'slats', 'brick', 'arches'],
+  floor: ['planks', 'herringbone', 'concrete', 'tile'],
+  rug: { plain: 'plain wool', border: 'plain with a border', lines: 'abstract curved lines', blocks: 'large colour blocks', scandi: 'thin diamond grid', boho: 'kilim zigzags', midcentury: 'half circles', artdeco: 'scallops', mediterranean: 'stripes', oriental: 'medallion', hitech: 'broken stripes', provence: 'small flowers' },
+  rugShape: ['rect', 'oval'],
+  lamp: { scandi: 'wooden tripod', hitech: 'light line', loft: 'black metal', classic: 'classic with a shade' },
+  ceiling: { scandi: 'paper lantern', loft: 'bare bulbs', classic: 'crystal chandelier', provence: 'small chandelier', midcentury: 'sputnik', artdeco: 'glass tiers', boho: 'woven shade', hitech: 'light rings', minimal: 'thin light line', oriental: 'coloured glass lantern' },
+  art: { scandi: 'three small prints', loft: 'large abstract', classic: 'landscape with sconces', minimal: 'brush stroke', japandi: 'ink circle', midcentury: 'sunburst clock', artdeco: 'sunburst mirror', mediterranean: 'plates', boho: 'macrame', provence: 'botanical prints', hitech: 'graphic triptych', oriental: 'wall carpet' },
+};
+const names = list => (Array.isArray(list) ? list : Object.keys(list));
+// Цвета варианта и как они называются в ответе ИИ: sofa и rug там уже заняты моделью и рисунком
+export const COLORS = { wall: 'wall', accent: 'accent', floorColor: 'floorColor', sofa: 'sofaColor', wood: 'wood', rug: 'rugColor', pop: 'pop' };
+export const BATH_FORMS = {
+  vanity: ['legs', 'metal', 'cabinet', 'block', 'fluted', 'console', 'masonry'], mirror: ['round', 'oval', 'rect', 'arch', 'pointed', 'deco', 'grid', 'rattan'],
+  tub: ['oval', 'clad', 'feet'], shower: ['frame', 'grid', 'clear', 'curtain'],
+};
+export const TILES = ['marble', 'large', 'subway', 'small', 'stacked', 'zellige', 'pattern', 'terrazzo', 'cement', 'woodtile'];
+export const FLOOR_TILES = ['large', 'marble', 'checker', 'hex', 'terrazzo', 'pattern', 'cement', 'woodtile'];
+
+// Подборки для случая, когда ИИ недоступен: i-й вариант берёт i-ю запись каждой строки
+const MIX = {
+  scandi: {
+    sofa: 'track bench roll curved', armchair: 'oak barrel rocking sling', coffee: 'inlay nest drum slab', tv: 'slatted floating legs fluted', bed: 'plain slats arch cane', night: 'open drum drawers floating',
+    wardrobe: 'flat cane panelled fluted', shelf: 'cube steel white drawers', dining: 'wood oval plain slab', chair: 'round shell white cane', desk: 'plain slab wood trestle', kitchen: 'flat open shaker fluted', plant: 'ficus tree leafy snake',
+    rug: 'scandi border lines plain', rugShape: 'rect oval rect oval', lamp: 'scandi loft classic hitech', ceiling: 'scandi midcentury boho minimal', art: 'scandi minimal provence japandi', feature: 'plain slats panels plain', floor: 'planks planks herringbone planks',
+  },
+  loft: {
+    sofa: 'leather low track tuxedo', armchair: 'oak sling lounge barrel', coffee: 'industrial slab nest farm', tv: 'rack slatted floating fluted', bed: 'metal wide channel plain', night: 'open drum floating drawers',
+    wardrobe: 'flat mirror fluted panelled', shelf: 'steel drawers worn open', dining: 'trestle wood slab plain', chair: 'tufted school shell plain', desk: 'metal trestle wood slab', kitchen: 'open flat fluted shaker', plant: 'tree ficus leafy snake',
+    rug: 'plain oriental blocks lines', lamp: 'loft hitech scandi loft', ceiling: 'loft midcentury hitech boho', art: 'loft hitech minimal midcentury', feature: 'brick plain slats brick', floor: 'concrete herringbone planks concrete',
+  },
+  classic: {
+    sofa: 'carved tuxedo roll baroque', armchair: 'bergere wing green barrel', coffee: 'marble baroque drum slab', tv: 'panelled fluted legs slatted', bed: 'panelled channel arch plain', night: 'classic drum drawers open',
+    wardrobe: 'panelled mirror fluted flat', shelf: 'worn arch white cube', dining: 'oval wood slab plain', chair: 'tufted round plain cane', desk: 'plain wood slab trestle', kitchen: 'shaker fluted flat open', plant: 'ficus leafy tree snake',
+    rug: 'oriental border artdeco lines', rugShape: 'rect rect rect oval', lamp: 'classic scandi hitech classic', ceiling: 'classic artdeco provence midcentury', art: 'classic artdeco provence minimal', feature: 'panels panels arches slats', floor: 'herringbone planks herringbone planks',
+  },
+  minimal: {
+    sofa: 'low curved chaise track', armchair: 'barrel sling soft oak', coffee: 'slab drum nest marble', tv: 'floating fluted legs slatted', bed: 'wide channel plain slats', night: 'floating drum drawers open',
+    wardrobe: 'flat fluted mirror cane', shelf: 'open arch cube steel', dining: 'slab oval plain trestle', chair: 'shell plain round cane', desk: 'slab trestle plain wood', kitchen: 'flat fluted open flat', plant: 'tree snake ficus leafy',
+    rug: 'plain lines blocks border', rugShape: 'rect oval rect rect', lamp: 'hitech loft scandi hitech', ceiling: 'minimal hitech scandi midcentury', art: 'minimal japandi loft hitech', feature: 'plain slats plain panels', floor: 'concrete planks herringbone concrete',
+  },
+  japandi: {
+    sofa: 'bench low curved chaise', armchair: 'oak barrel cane sling', coffee: 'nest slab drum inlay', tv: 'slatted floating fluted legs', bed: 'slats wide cane arch', night: 'floating open drum drawers',
+    wardrobe: 'fluted cane flat panelled', shelf: 'cube open arch steel', dining: 'wood slab oval plain', chair: 'round cane plain shell', desk: 'wood slab plain trestle', kitchen: 'flat open fluted shaker', plant: 'tree snake leafy ficus',
+    rug: 'plain border lines blocks', rugShape: 'rect oval rect oval', lamp: 'scandi hitech loft scandi', ceiling: 'scandi minimal boho hitech', art: 'japandi minimal scandi boho', feature: 'slats plain slats plain', floor: 'planks concrete planks herringbone',
+  },
+  midcentury: {
+    sofa: 'bench tuxedo track curved', armchair: 'lounge barrel oak sling', coffee: 'inlay nest marble drum', tv: 'slatted legs fluted floating', bed: 'plain slats channel cane', night: 'drawers open drum floating',
+    wardrobe: 'flat cane fluted mirror', shelf: 'steel drawers cube open', dining: 'plain oval wood trestle', chair: 'plain shell round tufted', desk: 'plain wood trestle slab', kitchen: 'flat open fluted shaker', plant: 'ficus tree leafy snake',
+    rug: 'midcentury blocks lines border', rugShape: 'rect rect oval rect', lamp: 'scandi loft classic hitech', ceiling: 'midcentury scandi hitech boho', art: 'midcentury scandi loft minimal', feature: 'plain slats panels plain', floor: 'herringbone planks herringbone planks',
+  },
+  artdeco: {
+    sofa: 'curved tuxedo leather carved', armchair: 'barrel wing green bergere', coffee: 'marble drum baroque nest', tv: 'fluted panelled floating legs', bed: 'channel arch panelled plain', night: 'drum drawers classic floating',
+    wardrobe: 'mirror fluted panelled flat', shelf: 'arch open worn steel', dining: 'oval slab plain wood', chair: 'tufted plain round shell', desk: 'plain slab trestle wood', kitchen: 'fluted flat shaker open', plant: 'tree leafy ficus snake',
+    rug: 'artdeco border lines oriental', rugShape: 'rect oval rect rect', lamp: 'classic hitech classic loft', ceiling: 'artdeco classic midcentury hitech', art: 'artdeco classic loft hitech', feature: 'panels slats arches panels', floor: 'herringbone tile herringbone planks',
+  },
+  mediterranean: {
+    sofa: 'cane roll low bench', armchair: 'cane rocking soft oak', coffee: 'farm drum nest slab', tv: 'legs panelled slatted floating', bed: 'arch cane slats plain', night: 'open drawers painted drum',
+    wardrobe: 'cane panelled flat fluted', shelf: 'arch worn cube white', dining: 'wood painted slab oval', chair: 'cane white round blue', desk: 'wood slab plain trestle', kitchen: 'open shaker flat fluted', plant: 'ficus tree leafy snake',
+    rug: 'mediterranean plain boho border', rugShape: 'rect oval rect oval', lamp: 'scandi classic loft scandi', ceiling: 'boho provence loft scandi', art: 'mediterranean boho provence scandi', feature: 'arches plain brick arches', floor: 'concrete tile planks tile',
+  },
+  boho: {
+    sofa: 'cane divan low roll', armchair: 'cane rocking barrel oak', coffee: 'drum farm nest inlay', tv: 'slatted legs rack fluted', bed: 'cane wide arch slats', night: 'drum open drawers floating',
+    wardrobe: 'cane flat fluted panelled', shelf: 'cube worn steel arch', dining: 'wood oval slab plain', chair: 'cane round white plain', desk: 'wood trestle plain slab', kitchen: 'open flat shaker fluted', plant: 'tree ficus leafy snake',
+    rug: 'boho oriental lines blocks', rugShape: 'rect rect oval rect', lamp: 'scandi loft classic scandi', ceiling: 'boho oriental scandi midcentury', art: 'boho oriental mediterranean japandi', feature: 'plain arches brick slats', floor: 'planks concrete planks herringbone',
+  },
+  provence: {
+    sofa: 'roll painted carved cane', armchair: 'bergere wing rocking soft', coffee: 'farm drum marble inlay', tv: 'panelled legs slatted fluted', bed: 'panelled arch plain cane', night: 'painted classic drawers open',
+    wardrobe: 'panelled cane mirror fluted', shelf: 'white worn arch cube', dining: 'painted wood oval plain', chair: 'white blue cane round', desk: 'wood plain slab trestle', kitchen: 'shaker open flat fluted', plant: 'ficus leafy tree snake',
+    rug: 'provence border plain mediterranean', rugShape: 'rect oval rect rect', lamp: 'classic scandi classic loft', ceiling: 'provence classic boho scandi', art: 'provence mediterranean classic scandi', feature: 'panels plain panels brick', floor: 'planks herringbone tile planks',
+  },
+  hitech: {
+    sofa: 'low chaise curved tuxedo', armchair: 'sling barrel lounge soft', coffee: 'slab marble nest industrial', tv: 'floating fluted rack legs', bed: 'wide channel plain metal', night: 'floating drum drawers open',
+    wardrobe: 'mirror flat fluted panelled', shelf: 'steel open arch drawers', dining: 'slab trestle oval plain', chair: 'shell school plain tufted', desk: 'trestle metal slab plain', kitchen: 'flat fluted open flat', plant: 'snake tree leafy ficus',
+    rug: 'hitech lines plain blocks', rugShape: 'rect oval rect rect', lamp: 'hitech loft hitech loft', ceiling: 'hitech minimal loft midcentury', art: 'hitech minimal loft midcentury', feature: 'plain slats panels plain', floor: 'concrete tile planks concrete',
+  },
+  oriental: {
+    sofa: 'divan chinese roll baroque', armchair: 'green chinese barrel cane', coffee: 'chinese drum baroque slab', tv: 'chinese fluted panelled altar', bed: 'arch panelled channel slats', night: 'classic drum open drawers',
+    wardrobe: 'panelled cane fluted mirror', shelf: 'chinese arch worn cube', dining: 'wood oval slab plain', chair: 'tufted cane round plain', desk: 'wood plain slab trestle', kitchen: 'shaker fluted open flat', plant: 'ficus tree leafy snake',
+    rug: 'oriental boho border artdeco', rugShape: 'rect rect oval rect', lamp: 'classic scandi classic loft', ceiling: 'oriental artdeco boho classic', art: 'oriental boho mediterranean artdeco', feature: 'arches slats panels arches', floor: 'herringbone tile planks herringbone',
+  },
+};
+const SET_DECOR = ['rug', 'rugShape', 'lamp', 'ceiling', 'art'];
+
+/** Вариант по правилам. look: цвета варианта из каталога; seed: сдвиг подборок, у каждой встречи свой. */
+export function ownDesign(style, i, plan, look, seed = 0) {
+  const has = new Set(plan.items.map(it => it.type)), set = {}, out = { ...look, set };
+  const pick = (key, k) => { const list = MIX[style][key].split(' '); return list[(i + seed * (1 + k % 3)) % list.length]; };
+  Object.keys(MIX[style]).forEach((key, k) => {
+    if (FORMS[key]) { if (has.has(key)) set[key] = pick(key, k); } else if (SET_DECOR.includes(key)) set[key] = MIX[style][key] && pick(key, k);
+  });
+  set.rugShape ??= 'rect';
+  if (isWet(plan)) { // первый вариант остаётся таким, как задуман стиль
+    const own = BATHS[style];
+    Object.entries(BATH_FORMS).forEach(([key, list]) => {
+      const rest = [own[key], ...list.filter(x => x !== own[key])];
+      (key === 'mirror' ? out : set)[key] = rest[(i + seed) % rest.length]; // зеркало клиент меняет сам, оно лежит рядом с отделкой
+    });
+  } else { out.feature = pick('feature', 0); out.floor = pick('floor', 1); }
+  return sound(out);
+}
+// Бетон бывает серым или бежевым: насыщенный коричневый на нём похож на грязный ковёр, это цвет доски или терракоты
+function sound(look) {
+  const n = parseInt(look.floorColor?.slice(1), 16), rgb = [n >> 16, n >> 8 & 255, n & 255], top = Math.max(...rgb);
+  if (look.floor === 'concrete' && top && (top - Math.min(...rgb)) / top > 0.24) look.floor = 'tile';
+  return look;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const text = (v, max) => (typeof v === 'string' ? v.replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const light = hex => { const n = parseInt(hex.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255)) / 255; };
+/** Приводит ответ ИИ к четырём вариантам. Всё незнакомое заменяется вариантом по правилам; null, если ответ непригоден. */
+export function cleanDesigns(list, style, plan, looks) {
+  const rows = (Array.isArray(list) ? list : []).filter(o => o && typeof o === 'object').slice(0, 4), wet = isWet(plan);
+  if (rows.length < 4) return null;
+  const taken = {}; // чтобы четыре дивана не оказались одинаковыми
+  return rows.map((o, i) => {
+    const own = ownDesign(style, i, plan, looks[i]), out = { ...own, set: { ...own.set } };
+    const said = Object.keys(COLORS).filter(k => HEX.test(o[COLORS[k]]));
+    if (said.length >= 5) for (const k of said) out[k] = o[COLORS[k]].toLowerCase(); // отдельные цвета из другой палитры не смешиваем
+    if (light(out.wall) < 0.22) out.wall = own.wall; // в почти чёрной комнате ничего не видно
+    const choose = (target, key, allowed, free) => { if (allowed.includes(o[key]) && (free || !taken[key]?.has(o[key]))) target[key] = o[key]; (taken[key] ||= new Set()).add(target[key]); };
+    for (const key of Object.keys(out.set)) {
+      if (FORMS[key]) {
+        const all = Object.keys(FORMS[key]);
+        choose(out.set, key, all, key !== 'sofa' && key !== 'bed');
+        if ((key === 'sofa' || key === 'bed') && rows.slice(0, i).length && [...taken[key]].length <= i) { // правило тоже попало в занятое
+          const spare = MIX[style][key].split(' ').concat(all).find(x => !taken[key].has(x));
+          if (spare) { out.set[key] = spare; taken[key].add(spare); }
+        }
+      } else if (DECOR[key]) choose(out.set, key, names(DECOR[key]), true);
+      else if (BATH_FORMS[key]) choose(out.set, key, BATH_FORMS[key], true);
+    }
+    if (wet) { choose(out, 'mirror', BATH_FORMS.mirror, true); choose(out, 'tile', TILES, true); choose(out, 'tile2', TILES, true); choose(out, 'tileFloor', FLOOR_TILES, true); if (HEX.test(o.stone)) out.stone = o.stone.toLowerCase(); }
+    else { choose(out, 'feature', DECOR.feature, true); choose(out, 'floor', DECOR.floor, true); }
+    for (const [key, max] of [['name', 40], ['why', 200]]) {
+      const said = Object.fromEntries(['en', 'ru', 'az'].map(l => [l, text(o[key]?.[l], max)]));
+      if (Object.values(said).every(Boolean)) out[key] = said;
+    }
+    return sound(out);
+  });
+}
+
+/** Что из пожеланий уходит в ИИ: без имени клиента, телефонов, почты и ссылок. */
+export function plainWishes(wishes, client = '') {
+  let s = wishes.replace(/\S+@\S+|https?:\S+/g, ' ').replace(/\+?\d[\d\s()-]{6,}\d/g, ' ');
+  for (const part of client.split(/\s+/).filter(p => p.length > 2)) s = s.replaceAll(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\p{L}*', 'giu'), ' ');
+  return s.replace(/[ \t]+/g, ' ').trim().slice(0, 1000);
+}
+export const styleNames = Object.keys(STYLES);

@@ -295,18 +295,19 @@ export function checkPlan(plan, room, only) {
 }
 
 const WEIGHT = { must: 3, own: 3, soft: 1, comfort: 1 };
-const score = (plan, room) => checkPlan(plan, room).issues.reduce((s, i) => s + (HARD.includes(i.key) ? 5 : WEIGHT[i.level]) * (i.names?.length || 1), 0);
+/** Чем больше, тем хуже план: сумма замечаний по весу. */
+export const planScore = (plan, room) => checkPlan(plan, room).issues.reduce((s, i) => s + (HARD.includes(i.key) ? 5 : WEIGHT[i.level]) * (i.names?.length || 1), 0);
 
 /** Ищет место вдоль стен, где предмет не добавляет замечаний. Возвращает {x, y, rot, ok}. */
 export function findPlace(plan, room, item) {
-  const rest = plan.items.filter(it => it !== item), base = score({ ...plan, items: rest }, room), { w, l } = plan;
+  const rest = plan.items.filter(it => it !== item), base = planScore({ ...plan, items: rest }, room), { w, l } = plan;
   let best = null;
   const attempt = (x, y, rot) => {
     if (best?.ok) return;
     const side = rot % 180 ? [item.d, item.w] : [item.w, item.d];
     if (side[0] > w + 0.005 || side[1] > l + 0.005) return;
     const it = { ...item, x: Math.min(w - side[0] / 2, Math.max(side[0] / 2, x)), y: Math.min(l - side[1] / 2, Math.max(side[1] / 2, y)), rot };
-    const cost = score({ ...plan, items: [...rest, it] }, room) - base;
+    const cost = planScore({ ...plan, items: [...rest, it] }, room) - base;
     if (!best || cost < best.cost) best = { x: it.x, y: it.y, rot, cost, ok: cost <= 0 };
   };
   if (item.rot % 90 === 0) attempt(item.x, item.y, item.rot); // может быть, уже стоит хорошо

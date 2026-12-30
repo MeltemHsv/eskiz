@@ -1,0 +1,29 @@
+const { test, expect } = require('@playwright/test');
+
+const words = { en: 'a', ru: 'b', az: 'c' };
+const call = async (body, answer) => {
+  const { design } = await import('../server/design.js');
+  let sent;
+  const tools = {
+    gemini: async (env, b) => { sent = b; return Response.json({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(answer) }] }] }); },
+    json: o => Response.json(o), fail: (status, error) => Response.json({ error }, { status }),
+  };
+  const r = await design({}, body, tools);
+  return { status: r.status, body: await r.json(), sent };
+};
+const room = { room: 'living', w: 5, l: 4, style: 'scandi', items: ['sofa', 'rug', 'pier'], wishes: 'green' };
+
+test('design endpoint asks with known parts only and drops what it does not know', async () => {
+  const one = { name: words, why: words, wall: '#ffffff', sofaColor: 'red', sofa: 'curved', rug: 'lines', feature: 'gold', extra: 'x' };
+  const { status, body, sent } = await call(room, { designs: [one, one, one, one] });
+  expect(status).toBe(200);
+  expect(body.designs).toHaveLength(4);
+  expect(body.designs[0]).toEqual({ name: words, why: words, wall: '#ffffff', sofa: 'curved', rug: 'lines' });
+  const fields = sent.response_format.schema.properties.designs.items.properties;
+  expect(Object.keys(fields)).toEqual(expect.arrayContaining(['sofa', 'sofaColor', 'rug', 'rugColor', 'feature']));
+  expect(fields.pier).toBeUndefined();
+  expect(sent.input[0].text).toContain('"green"');
+  expect((await call(room, { designs: [one] })).status).toBe(502);
+  expect((await call({ ...room, style: 'constructor' }, {})).status).toBe(422);
+  expect((await call({ ...room, wishes: 'x'.repeat(1001) }, {})).status).toBe(422);
+});
