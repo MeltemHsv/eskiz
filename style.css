@@ -500,8 +500,18 @@ input[type=range] { accent-color: var(--accent); }
 .egs button { border-radius: 99px; }
 
 /* первая страница */
-.pitch { padding-top: 28px; }
-.pitch h1 { font-size: clamp(2.2rem, 1rem + 4vw, 4.2rem); letter-spacing: -.05em; }
+/* заголовок, картинка и стили помещаются в первый экран: картинка занимает высоту, что осталась под шапкой */
+.first { display: flex; flex-direction: column; min-height: calc(100vh - 66px); min-height: calc(100svh - 66px); }
+.first .wipe { flex: 1 0 240px; aspect-ratio: auto; max-height: calc((100vw - 2 * clamp(16px, 4vw, 48px)) * 900 / 1680); }
+.first .hero-styles { padding-block: 10px; gap: 2px 4px; }
+.first .hero-styles button { min-height: 40px; padding: 6px clamp(9px, 2vw - 18px, 20px); font-size: clamp(.88rem, .5rem + .55vw, 1rem); }
+@media (min-width: 821px) {
+  .first .pitch { grid-template-columns: auto minmax(240px, 1fr); gap: 16px 48px; align-items: center; padding-block: clamp(6px, 2.4vh, 40px) clamp(12px, 2.6vh, 28px); }
+  .first .pitch h1 { font-size: clamp(2rem, min(3.9vw, 8.6vh), 5.6rem); }
+  .first .pitch p { justify-self: end; }
+}
+@media (max-width: 380px) { .at-home .langs button { min-width: 32px; padding: 0 5px; } .at-home #clients-link { padding-inline: 4px; } } /* шапка в одну строку */
+@media (min-width: 821px) and (max-aspect-ratio: 1/1) { .first { min-height: 0; } .first .wipe { flex: none; aspect-ratio: 1680/900; } }
 .wipe { width: calc(100% - 2 * clamp(16px, 4vw, 48px)); margin-inline: clamp(16px, 4vw, 48px); border: 0; border-radius: 28px; box-shadow: var(--shadow); --pencil: #2f55e8; }
 .hero-styles { padding-top: 18px; justify-content: center; }
 .hero-styles button { border-radius: 99px; background: none; }
@@ -537,7 +547,10 @@ input[type=range] { accent-color: var(--accent); }
   #sheetSvg { width: 860px; max-height: none; touch-action: auto; }
   #steps button[aria-current] { flex: 0 1 auto; gap: 6px; padding: 4px 10px 4px 4px; font-size: .9rem; }
   .pitch h1 { font-size: 2.3rem; }
-  .wipe { border-radius: 22px; }
+  .first .pitch { padding-block: clamp(8px, 2vh, 28px) 18px; }
+  .first .pitch h1 { font-size: clamp(2rem, min(9.6vw, 6vh), 3.4rem); }
+  .first .pitch button { margin-top: 14px; }
+  .first .wipe { border-radius: 22px; max-height: calc((100vw - 32px) * 5 / 4); }
   .hero-styles { justify-content: flex-start; }
   .planner { grid-template-columns: minmax(0, 1fr); }
   .planner aside { display: contents; }
