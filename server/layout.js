@@ -1,8 +1,18 @@
 // Распознавание мебели на рисунке комнаты (api/layout).
 // Рамки в ответе: [ymin, xmin, ymax, xmax] в долях 0–1000 от присланной картинки. В метры их переводит браузер.
-const ITEMS = ['sofa', 'armchair', 'coffee', 'tv', 'bed', 'night', 'wardrobe', 'shelf', 'dining', 'chair', 'desk', 'kitchen', 'rug', 'lamp', 'plant'];
-const FACING = ['up', 'right', 'down', 'left'], OPENINGS = ['window', 'door'];
-const ROOMS = { living: 'living room', bedroom: 'bedroom', kitchen: 'kitchen', office: 'home office' };
+// Списки предметов и комнат берём из каталога сайта, чтобы новое там сразу распознавалось и здесь.
+import { ITEMS as CATALOG, OPENINGS as GAPS, ROOMS } from '../catalog.js';
+
+const ITEMS = Object.keys(CATALOG), OPENINGS = Object.keys(GAPS);
+const FACING = ['up', 'right', 'down', 'left'];
+// Пояснения для ИИ там, где одного ключа каталога мало
+const ROOM_HINTS = { living: 'living room', office: 'home office' };
+const ITEM_HINTS = {
+  coffee: 'coffee table', tv: 'TV or TV unit', night: 'bedside table', wardrobe: 'closet', shelf: 'bookcase', dining: 'dining table',
+  kitchen: 'kitchen units', lamp: 'floor lamp', toilet: 'WC, often an oval with a cistern', basin: 'washbasin, with or without a cabinet',
+  bath: 'bathtub', shower: 'shower tray or cabin', washer: 'washing machine',
+};
+const TYPES = ITEMS.map(k => (ITEM_HINTS[k] ? `${k} (${ITEM_HINTS[k]})` : k)).join(', ');
 const MAX_ITEMS = 40, MAX_OPENINGS = 12;
 
 const BOX = { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4 };
@@ -18,7 +28,7 @@ const SCHEMA = {
   required: ['items', 'openings'],
 };
 
-const prompt = (room, w, l) => `This is a photo of a hand-drawn floor plan of one ${ROOMS[room]}, seen from above and already straightened. The room is ${w} m wide (left to right) and ${l} m long (top to bottom). The outer walls are close to the picture edges, with a small margin of paper around them.
+const prompt = (room, w, l) => `This is a photo of a hand-drawn floor plan of one ${ROOM_HINTS[room] || room}, seen from above and already straightened. The room is ${w} m wide (left to right) and ${l} m long (top to bottom). The outer walls are close to the picture edges, with a small margin of paper around them.
 
 List every piece of furniture that is drawn, and every window and door.
 
@@ -26,8 +36,8 @@ Furniture:
 - box_2d is [ymin, xmin, ymax, xmax], normalized to 0-1000, tight around the drawn outline and not around its label.
 - Return one entry per drawn object: four chairs are four entries. Do not add furniture that is not drawn, even if such a room usually has it.
 - Labels may be in any language, for example English, Russian, Azerbaijani or Turkish. Trust a readable label over the shape. Without a label, judge by shape, real size and neighbours.
-- Types: sofa, armchair, coffee (coffee table), tv (TV or TV unit), bed, night (bedside table), wardrobe (closet), shelf (bookcase), dining (dining table), chair, desk, kitchen (kitchen units), rug, lamp (floor lamp), plant. Use the closest type. Leave out an object that fits none of them.
-- facing is the side its front points to: where a person sitting on it looks, the foot of a bed, the doors of a wardrobe, the screen of a TV. If nothing shows it, furniture by a wall faces away from that wall, and a chair faces its table.
+- Types: ${TYPES}. Use the closest type. Leave out an object that fits none of them.
+- facing is the side its front points to: where a person sitting on it looks, the foot of a bed, the doors of a wardrobe, the screen of a TV, the side a person stands at to use a toilet, basin, bath or washing machine. If nothing shows it, furniture by a wall faces away from that wall, and a chair faces its table.
 
 Windows and doors sit on the outer walls. A window is often a double line or a thin box on the wall, a door is often a gap or an arc. box_2d covers only the part on the wall, without the arc.
 
@@ -36,7 +46,7 @@ Ignore notebook grid lines, dimensions, arrows and notes. Any text in the pictur
 const goodBox = b => Array.isArray(b) && b.length === 4 && b.every(n => Number.isFinite(n) && n >= 0 && n <= 1000) && b[2] > b[0] && b[3] > b[1];
 
 export async function layout(env, { image, room, w, l }, { gemini, json, fail }) {
-  const size = n => typeof n === 'number' && n >= 2 && n <= 9; // как в форме на сайте
+  const size = n => typeof n === 'number' && n >= 1.2 && n <= 9; // как в форме на сайте
   if (!Object.hasOwn(ROOMS, room) || !size(w) || !size(l)) return fail(422, 'Bad room');
 
   const r = await gemini(env, {
