@@ -4,7 +4,7 @@ import { renderRoom, traceRoom, bestCorner, viewCorners } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
-import { cleanDesigns, FORMS, ownDesign } from './design.js';
+import { cleanDesigns, FORMS, ownDesign, suit, wishWords } from './design.js';
 import { rearrange } from './arrange.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
@@ -936,7 +936,8 @@ const draw = v => renderRoom(planOf(v), STYLES[v.style], v.look, v.corner);
 /** Оформление четырёх вариантов: от ИИ, а если его нет или он не ответил, из подборок. null, пока ждали, всё изменилось. */
 async function designs(run, more) {
   const { room, style, plan, wishes, client } = state, looks = STYLES[style].variants.map((_, i) => lookOf(style, i, isWet(plan)));
-  const own = () => looks.map((look, i) => ownDesign(style, i, plan, look, state.seed));
+  const words = wishWords(wishes, client), fit = list => list?.map((look, i) => suit(look, words, style, i, isWet(plan)));
+  const base = () => looks.map((look, i) => ownDesign(style, i, plan, look, state.seed)), own = () => fit(base());
   const key = JSON.stringify([room, style, wishes, [...new Set(plan.items.map(it => it.type))].sort()]);
   state.noIdeas = false;
   if (!more && state.ideas?.key === key) return structuredClone(state.ideas.list); // мебель только передвинули: оформление то же
@@ -946,7 +947,7 @@ async function designs(run, more) {
     const avoid = more ? state.shown.slice(-12) : [];
     state.designing = run;
     drawVariants();
-    try { list = cleanDesigns(await askDesigns({ room, style, plan, wishes, client, avoid }), style, plan, own()); } catch (err) { console.error(err); }
+    try { list = fit(cleanDesigns(await askDesigns({ room, style, plan, wishes, client, avoid }), style, plan, base())); } catch (err) { console.error(err); }
     if (run !== state.run) return null;
     state.designing = 0;
     state.noIdeas = !list;

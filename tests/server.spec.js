@@ -27,3 +27,12 @@ test('design endpoint asks with known parts only and drops what it does not know
   expect((await call({ ...room, style: 'constructor' }, {})).status).toBe(422);
   expect((await call({ ...room, wishes: ['Leyla lives alone'] }, {})).status).toBe(422);
 });
+
+test('design endpoint asks once more when Gemini is overloaded, but not when the limit is used up', async () => {
+  const { design } = await import('../server/design.js');
+  for (const [status, times] of [[503, 2], [429, 1]]) {
+    let n = 0;
+    const r = await design({}, room, { gemini: async () => { n++; return Response.json({}, { status }); }, json: o => Response.json(o), fail: (s, error) => Response.json({ error }, { status: s }) });
+    expect([r.status, n]).toEqual([status, times]);
+  }
+});

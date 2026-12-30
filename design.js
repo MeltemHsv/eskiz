@@ -177,7 +177,13 @@ export function cleanDesigns(list, style, plan, looks) {
   return rows.map((o, i) => {
     const own = ownDesign(style, i, plan, looks[i]), out = { ...own, set: { ...own.set } };
     const said = Object.keys(COLORS).filter(k => HEX.test(o[COLORS[k]]));
-    if (said.length >= 5) for (const k of said) out[k] = o[COLORS[k]].toLowerCase(); // отдельные цвета из другой палитры не смешиваем
+    if (said.length >= 5) { // отдельные цвета из другой палитры не смешиваем
+      ownPalette(out, style);
+      for (const k of said) out[k] = o[COLORS[k]].toLowerCase();
+      if (!said.includes('wood')) out.wood = own.wood;
+      const [h, s, l] = hsl(out.wood), top = 0.38 / (1 - Math.abs(2 * l - 1) || 1);
+      if (s > top || s > 0.3 && h > 38 && h < 75) out.wood = hex(h > 38 && h < 75 ? 34 : h, Math.min(s, top), l); // дерево не бывает ярко-жёлтым или оранжевым
+    }
     if (light(out.wall) < 0.22) out.wall = own.wall; // в почти чёрной комнате ничего не видно
     const choose = (target, key, allowed, free) => { if (allowed.includes(o[key]) && (free || !taken[key]?.has(o[key]))) target[key] = o[key]; (taken[key] ||= new Set()).add(target[key]); };
     for (const key of Object.keys(out.set)) {
@@ -199,6 +205,60 @@ export function cleanDesigns(list, style, plan, looks) {
     }
     return sound(out);
   });
+}
+
+/** Убирает из варианта каталога мелкие цвета его прежней палитры: второй цвет плитки, экран ванны, подсветку. Их подберёт сцена. */
+function ownPalette(out, style) {
+  for (const k of ['second', 'clad', 'cladTile', 'cladWood', 'tubOut', 'vessel', 'ceramic']) delete out[k];
+  if (style !== 'hitech') out.led = '#ffd6a0';
+}
+function hsl(c) {
+  const n = parseInt(c.slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255].map(v => v / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b), l = max - d / 2;
+  const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l];
+}
+function hex(h, s, l) {
+  const f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+// Цвет: [от, до, основной тон, имена]. Оттенки от 340 до 380 проходят через ноль
+const HUES = {
+  green: [72, 175, 140, ['green', 'зелёный', 'yaşıl']], blue: [180, 255, 210, ['blue', 'синий', 'mavi']], purple: [256, 310, 275, ['purple', 'фиолетовый', 'bənövşəyi']],
+  pink: [311, 349, 340, ['pink', 'розовый', 'çəhrayı']], red: [340, 372, 360, ['red', 'красный', 'qırmızı']], orange: [373, 398, 384, ['orange', 'оранжевый', 'narıncı']], yellow: [399, 431, 407, ['yellow', 'жёлтый', 'sarı']],
+};
+// Светлый красный это розовый, тёмный розовый это бордовый
+const isHue = (c, name) => { const [h, s, l] = hsl(c), at = h < 72 ? h + 360 : h, pale = l > 0.68; if (at >= 340 && at <= 372) return s > 0.12 && name === (pale ? 'pink' : 'red'); const [a, b] = HUES[name]; return s > 0.12 && (at >= a && at <= b || h >= a && h <= b); };
+const TONES = [[0, 0.7, ['Soft', 'Мягкий', 'Yumşaq']], [-10, 0.56, ['Fresh', 'Свежий', 'Təravətli']], [8, 0.42, ['Deep', 'Глубокий', 'Dolğun']], [-4, 0.62, ['Muted', 'Приглушённый', 'Sakit']]];
+const LIGHT = [['Light and calm', 'Светлый и спокойный', 'İşıqlı və sakit'], ['Light and warm', 'Светлый и тёплый', 'İşıqlı və isti'], ['Soft contrast', 'Мягкий контраст', 'Yumşaq kontrast'], ['Fresh and clear', 'Свежий и ясный', 'Təravətli və aydın']];
+const PLAIN = [['Warm neutral', 'Тёплый нейтральный', 'İsti neytral'], ['Sand and stone', 'Песок и камень', 'Qum və daş'], ['Quiet beige', 'Спокойный беж', 'Sakit bej'], ['Natural tones', 'Природные тона', 'Təbii tonlar']];
+const named = ([en, ru, az]) => ({ en, ru, az });
+/** Подгоняет вариант под известные пожелания: words из wishWords. Нужно и подборкам, и ответу ИИ, если он пожелание пропустил. */
+export function suit(look, words, style, i, wet) {
+  const out = { ...look, set: { ...look.set } }, has = k => words.includes(k), big = ['wall', 'accent', 'sofa', 'rug', 'floorColor'];
+  let changed = '';
+  const want = Object.keys(HUES).filter(has);
+  if (want.length && !(wet ? ['accent', 'wall'] : ['accent', 'sofa', 'rug', 'wall']).some(k => want.some(c => isHue(out[k], c)))) {
+    const c = want[i % want.length], [shift, l, tone] = TONES[i % 4];
+    ownPalette(out, style);
+    out.accent = hex((HUES[c][2] + shift + 360) % 360, i === 3 ? 0.16 : 0.26, l);
+    if (out.feature === 'brick') out.feature = 'panels'; // цветной кирпич выглядит ненастоящим
+    changed = named(tone.map((w, k) => `${w} ${HUES[c][3][k]}`));
+  }
+  for (const c of Object.keys(HUES)) if (has(`no ${c}`)) for (const k of [...big, 'pop', 'second', 'clad', 'tubOut', 'vessel', 'stone', 'led']) if (out[k] && isHue(out[k], c)) {
+    out[k] = hex(36, 0.14, Math.max(hsl(out[k])[2], k === 'accent' || k === 'clad' ? 0.5 : 0));
+    if (k === 'accent' || k === 'wall') { changed = named(PLAIN[i % 4]); delete out.name; }
+  }
+  if (has('no dark') || has('light') && !has('dark')) {
+    const least = { wall: [0.82, 0.12], accent: [0.55, 0.3], sofa: [0.5, 0.2], rug: [0.6, 0.2], floorColor: [0.66, 0.12], wood: [0.42, 0.35], stone: [0.8, 0.08] }, low = Object.keys(least).filter(k => out[k] && hsl(out[k])[2] < least[k][0]); // [светлота, насыщенность]
+    if (low.some(k => k !== 'wood') || ['second', 'clad', 'tubOut'].some(k => out[k] && hsl(out[k])[2] < 0.4)) { ownPalette(out, style); changed ||= named(LIGHT[i % 4]); }
+    for (const k of low) { const [h, s] = hsl(out[k]); out[k] = hex(k === 'wood' ? 30 : h, k === 'wood' ? least.wood[1] : Math.min(s, want.length && k !== 'accent' && !want.some(c => isHue(out[k], c)) ? 0.06 : least[k][1]), least[k][0] + (k === 'accent' ? i * 0.04 : 0)); }
+    if (!out.second) { const [h, s, l] = hsl(out.accent); out.second = hex(h, Math.min(s, 0.3), Math.max(0.45, l - 0.2)); } // иначе второй цвет шашек и узора почти чёрный
+  } else if (has('no black')) for (const k of [...big, 'wood', 'stone', 'clad', 'second']) if (out[k] && hsl(out[k])[2] < 0.15) { const [h, s] = hsl(out[k]); out[k] = hex(h, s, 0.3); }
+  if (has('no brick') && out.feature === 'brick') out.feature = 'plain';
+  if (has('no marble')) for (const k of ['tile', 'tile2', 'tileFloor', 'cladTile']) if (out[k] === 'marble') out[k] = 'large';
+  if ((has('no leather') || has('no dark')) && out.set.sofa === 'leather') out.set.sofa = 'track';
+  if (changed && !out.name) out.name = changed; // прежнее имя называет другой цвет
+  return out;
 }
 
 /** Темы пожеланий. Текст клиента в ИИ не уходит: только эти готовые слова, их же проверяет сервер. fact: о семье, отрицание не передаём. */
