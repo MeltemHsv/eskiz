@@ -35,6 +35,7 @@
   <nav id="steps" data-ta="aria-label:steps">
     <button data-go="photo" data-t="step.photo"></button>
     <button data-go="brief" data-t="step.brief"></button>
+    <button data-go="talk" data-t="step.talk"></button>
     <button data-go="plan" data-t="step.plan"></button>
     <button data-go="result" data-t="step.result"></button>
     <button data-go="offer" data-t="step.offer"></button>
@@ -97,10 +98,25 @@
       <fieldset class="row">
         <legend data-t="brief.about"></legend>
         <label><span data-t="brief.client"></span><input id="client" type="text" autocomplete="off" data-ta="placeholder:brief.optional"></label>
-        <label class="grow"><span data-t="brief.wishes"></span><textarea id="wishes" rows="2" data-ta="placeholder:brief.wishesEg"></textarea></label>
       </fieldset>
       <div class="actions"><button class="primary" data-t="brief.next"></button></div>
     </form>
+  </section>
+
+  <section id="talk" class="screen" hidden>
+    <h1 data-t="talk.h1"></h1>
+    <p id="talkLead" class="lead"></p>
+    <label class="talk-label" for="wishes" data-t="talk.notes"></label>
+    <textarea id="wishes" rows="5" data-ta="placeholder:brief.wishesEg"></textarea>
+    <div class="egs"><span data-t="talk.eg"></span><span id="egs"></span></div>
+    <div class="actions">
+      <button id="talkCheck" type="button" class="primary" data-t="talk.check"></button>
+      <label class="talk-std"><span data-t="check.std"></span> <select id="talkStd"></select></label>
+    </div>
+    <h2 id="talkSum" tabindex="-1" aria-live="polite"></h2>
+    <ol id="verdicts" class="verdicts"></ol>
+    <p id="talkNote" class="fine" data-t="talk.note" hidden></p>
+    <div class="actions"><button id="talkNext" type="button" data-t="brief.nextPlan"></button></div>
   </section>
 
   <section id="photo" class="screen" hidden>
@@ -137,10 +153,27 @@
         <section class="check">
           <div class="titlebar"><h2 id="checkTitle" aria-live="polite"></h2><label><span data-t="check.std"></span> <select id="stdSwitch"></select></label></div>
           <p id="stdNote" class="lead"></p>
+          <div id="kept"></div>
           <ol id="issues" class="issues"></ol>
+          <h3 data-t="land.h"></h3>
+          <p class="fine" data-t="land.lead"></p>
+          <ul id="countries" class="tell lands"></ul>
           <details id="rulesBox"><summary data-t="check.rules"></summary><div id="ruleTable" class="rule-table"></div></details>
           <details><summary data-t="check.heights"></summary><p data-t="check.heightsText"></p></details>
           <p class="fine" data-t="check.note"></p>
+        </section>
+        <section class="check light">
+          <h2 id="powerTitle"></h2>
+          <p id="powerSum" class="lead"></p>
+          <button id="placePower" type="button" data-t="power.place"></button>
+          <ul id="powerNeeds" class="tell"></ul>
+          <dl><div><dt data-t="power.what"></dt><dd id="powerWhat"></dd></div>
+            <div><dt data-t="power.where"></dt><dd data-t="power.whereText"></dd></div>
+            <div><dt data-t="power.safe"></dt><dd data-t="power.safeText"></dd></div></dl>
+          <details><summary data-t="power.people"></summary><p data-t="power.shock"></p><p data-t="power.fire"></p><p data-t="power.child"></p></details>
+          <details><summary data-t="power.other"></summary><p data-t="power.bath"></p><p data-t="power.hall"></p></details>
+          <p class="fine" data-t="power.note"></p>
+          <p id="powerSources" class="fine"></p>
         </section>
         <section class="check light">
           <h2 id="lightTitle"></h2>

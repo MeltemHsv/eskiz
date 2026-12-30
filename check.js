@@ -1,13 +1,13 @@
 // Техническая проверка плана: двери, проходы, место у мебели, размеры комнаты.
 import { ITEMS } from './catalog.js';
-import { rulesFor } from './standards.js';
+import { rulesFor, STANDARDS } from './standards.js';
 
 export const windowHeight = h => Math.min(1.5, h - 0.95); // высота окна на картинках, м
 export const ROOM_H = 2.75;        // высота потолка, если её не указали
 const LEAF = 0.05;                 // полотно и притвор: чистый проход уже двери (826 мм полотно даёт 775 мм, AD M)
 
 // Не норма и не вкус: так просто не встанет или не откроется
-const HARD = ['noDoor', 'doorway', 'swing', 'doors', 'overlap', 'big'];
+const HARD = ['noDoor', 'doorway', 'swing', 'doors', 'overlap', 'big', 'pointOpening'];
 
 // ---------- геометрия ----------
 const place = (it, x, y) => {
@@ -108,8 +108,8 @@ function walk({ nx, ny, field }, starts, half) {
   return queue.map(at);
 }
 
-/** Возвращает {rules, issues}. issue: {key, level, at, vars, names, zone, fix, door}. */
-export function checkPlan(plan, room) {
+/** Возвращает {rules, issues}. issue: {key, level, at, vars, names, zone, fix, door}. only: нужны только эти замечания, без проходов. */
+export function checkPlan(plan, room, only) {
   const rules = rulesFor(plan), issues = [], { w, l, items, openings } = plan;
   const add = (key, rule, vars = {}, more = {}) => issues.push({ key, level: rule?.level || (HARD.includes(key) ? 'fact' : 'comfort'), at: rule?.at, vars, ...more });
   const doors = openings.filter(o => o.type === 'door'), windows = openings.filter(o => o.type === 'window');
@@ -195,6 +195,30 @@ export function checkPlan(plan, room) {
     }
   }
 
+  // ---------- розетки, выключатели, газ, мойка ----------
+  const AZE = 'Elektrik qurğularının quraşdırılması Qaydaları (2024)', home = ['az', 'azh'].includes(plan.std);
+  const points = plan.points || [], pointZone = p => [[-0.15, 0], [0.15, 0], [0.15, 0.3], [-0.15, 0.3]].map(([x, y]) => wallPoint(plan, p, x, y));
+  for (const p of points.filter(o => o.type === 'socket' || o.type === 'switch')) {
+    const [x, y] = wallPoint(plan, p, 0, 0), zone = pointZone(p);
+    for (const g of points.filter(o => o.type === 'gas')) {
+      const [a, b] = wallPoint(plan, g, 0, 0), have = Math.hypot(a - x, b - y);
+      if (have < 0.495) add('gasNear', { level: home ? 'must' : 'soft', at: `${AZE}, 237.4` }, { have, need: 0.5 }, { names: [p.type], zone });
+    }
+    if (p.type === 'socket' && points.some(s => s.type === 'sink' && s.wall === p.wall && Math.abs(s.t - p.t) < s.w / 2 + p.w / 2))
+      add('sinkNear', { level: 'soft', at: 'СП 256.1325800.2016, 15.30; NF C 15-100 (Legrand)' }, {}, { zone });
+    const hole = openings.find(o => o.wall === p.wall && Math.abs(o.t - p.t) < o.w / 2 + p.w / 2 && (o.type === 'door' || p.type === 'switch'));
+    if (hole) add('pointOpening', null, {}, { names: [p.type, hole.type], zone });
+    const back = wallPoint(plan, p, 0, 0.12), front = [[-0.05, 0.03], [0.05, 0.03], [0.05, 0.12], [-0.05, 0.12]].map(([u, v]) => wallPoint(plan, p, u, v));
+    const cover = solid.filter(it => ITEMS[it.type].tall && !(p.type === 'socket' && it.type === 'kitchen') && (overlap(front, body(it), 0) || away(it, ...back) < 0.05));
+    if (cover.length) add('pointHidden', null, {}, { names: [p.type, ...cover.map(it => it.type)], zone });
+    if (p.type === 'switch') for (const o of doors) {
+      if (o.wall !== p.wall || o.swing === 'slide' || o.swing === 'out') continue;
+      const side = (p.t - o.t) * (o.wall < 2 ? 1 : -1) * (o.hinge ? -1 : 1); // больше нуля: со стороны ручки
+      if (side < -o.w / 2 && side > -o.w / 2 - 0.6) add('switchHinge', { level: home ? 'soft' : 'comfort', at: `${AZE}, 237.5` }, {}, { zone, door: o, fix: ['hinge'] });
+    }
+  }
+  if (only) return { rules, issues: issues.filter(i => only.includes(i.key)) };
+
   // ---------- проходы ----------
   const map = clearance(plan);
   if (rules.turn && Math.max(...map.field) < rules.turn.v / 2 - 0.05) add('turn', rules.turn, { need: rules.turn.v });
@@ -235,4 +259,48 @@ export function findPlace(plan, room, item) {
       attempt(...(rot === 0 ? [t, 0] : rot === 180 ? [t, l] : rot === 90 ? [w, t] : [0, t]), rot);
   }
   return best;
+}
+
+// ---------- объяснения ----------
+export const collide = (a, b) => overlap(body(a), body(b), 0.03);
+export const toLocal = local;
+const sign = i => [i.key, (i.names || []).join(), Math.round((i.vars.have || 0) * 100)].join('|');
+const without = (plan, kind, i) => { const k = { item: 'items', opening: 'openings', point: 'points' }[kind]; return { ...plan, [k]: plan[k].filter((_, n) => n !== i) }; };
+
+/** Замечания, которые появились из-за этого предмета, проёма или точки. */
+export function causedBy(plan, room, kind, i) {
+  const rest = new Set(checkPlan(without(plan, kind, i), room).issues.map(sign));
+  const far = kind === 'opening' ? ['path', 'turn', 'glazing'] : [];
+  return checkPlan(plan, room).issues.filter(x => !rest.has(sign(x)) && !far.includes(x.key));
+}
+
+/** Как ещё может открываться дверь и чему она тогда помешает. Возвращает [{act, now, names, doors}]. */
+export function doorWays(plan, i) {
+  const o = plan.openings[i], now = o.swing || 'in';
+  return [['in', 0], ['in', 1], ['out', o.hinge ? 1 : 0], ['slide', o.hinge ? 1 : 0]].map(([swing, hinge]) => {
+    const door = { ...o, swing, hinge }, openings = plan.openings.map((x, n) => (n === i ? door : x));
+    const own = causedBy({ ...plan, openings }, 'living', 'opening', i).filter(x => ['swing', 'doors', 'doorway', 'switchHinge'].includes(x.key));
+    return { swing, hinge, now: now === swing && (swing !== 'in' || !!o.hinge === !!hinge), names: [...new Set(own.flatMap(x => x.names || []))], doors: own.some(x => x.key === 'doors') };
+  });
+}
+
+/** Свободное место перед предметом, м, не больше 2. */
+export const frontSpace = (plan, it) => gap(plan, it, 'front', 2, []);
+
+/** Что видно от двери: смотрит ли вошедший прямо на предмет. null, если двери нет. */
+export function seenFromDoor(plan, it) {
+  const doors = plan.openings.filter(o => o.type === 'door');
+  if (!doors.length) return null;
+  return doors.some(o => {
+    const [x, y] = wallPoint(plan, o, 0, 0), [ax, ay] = wallPoint(plan, o, 0, 1), dx = it.x - x, dy = it.y - y;
+    return (dx * (ax - x) + dy * (ay - y)) / Math.hypot(dx, dy) > Math.cos(25 * Math.PI / 180);
+  });
+}
+
+/** Тот же план по документам всех стран: [{std, must, soft}], в списках ключи замечаний. */
+export function byCountry(plan, room) {
+  return Object.keys(STANDARDS).filter(k => k !== 'comfort' && k !== 'custom').map(std => {
+    const { issues } = checkPlan({ ...plan, std }, room), keys = level => [...new Set(issues.filter(i => i.level === level).map(i => i.key))];
+    return { std, must: keys('must'), soft: keys('soft') };
+  });
 }

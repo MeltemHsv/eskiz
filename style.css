@@ -1,8 +1,8 @@
 /* Чертежи остаются светлым листом бумаги и в тёмной теме */
-:root, .stage, .story svg, .offer-doc {
+:root, .stage, .story svg, .ways svg, .offer-doc {
   --ink: #1a2024; --soft: #58636a; --line: #cfd5d8; --bg: #eceff0; --paper: #fff;
   --on-ink: #fff; --ink-hover: #333d43; --hint: #6d787e; --empty: #d9dee0; --edge: #0003; --focus: #3b7dd8;
-  --pencil: #c2321f; --on-pencil: #fff; /* красный карандаш: выделение и отметки */
+  --pencil: #c2321f; --on-pencil: #fff; --good: #1f7a3f; /* красный карандаш: выделение и отметки */
 }
 :root { color-scheme: light; }
 @media screen {
@@ -10,7 +10,7 @@
     color-scheme: dark;
     --ink: #edf0f1; --soft: #a5afb5; --line: #3b454b; --bg: #13171a; --paper: #1d2327;
     --on-ink: #14191c; --ink-hover: #cfd5d8; --hint: #8d989e; --empty: #2a3237; --edge: #fff4; --focus: #7db2ff;
-    --pencil: #f47a66; --on-pencil: #1a2024;
+    --pencil: #f47a66; --on-pencil: #1a2024; --good: #6fcf8f;
   }
   :root[data-theme=dark] .stage { --paper: #f3f2ee; border-color: transparent; }
 }
@@ -314,3 +314,50 @@ textarea { width: 100%; resize: vertical; }
 .light dd { margin: 2px 0 0; max-width: 65ch; }
 .light details p { max-width: 65ch; }
 .light .fine a { margin-right: 12px; }
+.point { cursor: grab; }
+.point path, .point circle, .point rect { fill: #fff; stroke: #1c5fb0; stroke-width: .025; }
+.point .gas { fill: #e8a200; stroke: #6b4a00; }
+.point .hit { fill: transparent; stroke: none; }
+.point.on path, .point.on circle, .point.on rect:not(.hit) { stroke: var(--pencil); stroke-width: .045; }
+.tell { list-style: none; margin: 12px 0; padding: 0; }
+.tell li { position: relative; padding: 6px 0 6px 26px; max-width: 65ch; }
+.tell li::before { position: absolute; left: 0; font-weight: 700; }
+.tell .yes::before { content: "✓"; color: var(--good); }
+.tell .no::before { content: "✕"; color: var(--pencil); }
+.tell .info::before { content: "•"; color: var(--soft); left: 5px; }
+.selected .tell { margin-bottom: 0; border-top: 1px solid var(--line); padding-top: 8px; font-size: .95rem; }
+.check h3 { font-size: 1rem; margin: 16px 0 2px; }
+.lands button { min-height: 40px; padding: 6px 11px; font-size: .9rem; }
+.lands button[aria-pressed=true] { border-color: var(--pencil); box-shadow: 0 0 0 1px var(--pencil); }
+.lands li { padding-left: 26px; }
+.lands li::before { top: 14px; }
+.lands span { display: block; margin-top: 4px; }
+
+/* ---------- пожелания клиента ---------- */
+.talk-label { display: block; font-weight: 600; margin-bottom: 8px; }
+.egs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; color: var(--soft); }
+.egs > span:last-child { display: contents; }
+.egs button { min-height: 40px; padding: 6px 12px; font-size: .9rem; color: var(--ink); }
+.talk-std { display: flex; align-items: center; gap: 10px; color: var(--soft); flex-wrap: wrap; }
+.talk-std select { max-width: 100%; min-width: 0; }
+#talkSum { font-size: 1.25rem; margin: 32px 0 4px; outline: 0; }
+.verdicts { list-style: none; margin: 0; padding: 0; }
+.verdicts > li { padding: 20px 0; border-top: 1px solid var(--line); }
+.verdicts header { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+.verdicts header i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); font-style: normal; font-weight: 600; font-size: .9rem; }
+.verdicts header strong { overflow-wrap: anywhere; }
+.verdicts header p { margin: 2px 0 0; max-width: 65ch; }
+.verdicts .good { color: var(--good); }
+.verdicts .bad { color: var(--pencil); }
+.verdicts .tell, .verdicts .ways { margin-left: 40px; }
+.verdicts small { display: block; color: var(--soft); }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 340px)); gap: 20px; margin-top: 12px; }
+.ways figure { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.ways figcaption { color: var(--soft); }
+.ways .on figcaption { color: var(--ink); }
+.ways svg { width: 100%; max-height: 260px; background: #f3f2ee; border-radius: 6px; margin-top: auto; }
+.ways [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.ways [aria-pressed=true]::before { content: "✓"; margin-right: 8px; }
+.ways .tell { margin: 0; }
+.ways figure:only-of-type svg { margin-top: 0; }
+@media (max-width: 820px) { .verdicts .tell, .verdicts .ways { margin-left: 0; } }
