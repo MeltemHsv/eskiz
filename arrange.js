@@ -1,7 +1,7 @@
 // Другая расстановка той же мебели: план отражается или поворачивается целиком, мешающие предметы ищут новое место.
 // Двери, окна, колонны и короба не двигаются. Годится только расстановка, у которой замечаний не больше, чем у исходной.
 import { isBuilt } from './catalog.js';
-import { findPlace, planScore, toLocal } from './check.js';
+import { checkPlan, findPlace, planScore, toLocal } from './check.js';
 
 // Предмет у стены остаётся на том же расстоянии от неё, остальное сдвигается по длине комнаты
 const carry = (v, from, to) => (v < from * 0.35 ? v : v > from * 0.65 ? to - (from - v) : v / from * to);
@@ -39,6 +39,7 @@ const shading = plan => plan.openings.filter(o => o.type === 'window' && plan.it
 
 /** До count расстановок, заметно отличающихся от исходной и друг от друга. Каждая: список предметов в том же порядке. */
 export function rearrange(plan, room, count = 2) {
+  const known = new Set(checkPlan(plan, room).issues.map(q => q.key)), blocks = p => checkPlan(p, room).issues.some(q => ['doorway', 'swing', 'path', 'overlap', 'big'].includes(q.key) && !known.has(q.key)); // чужие замечания не должны меняться на закрытую дверь
   const limit = planScore(plan, room), shaded = shading(plan), found = [], loose = it => !isBuilt(it) && !PAIRED.includes(it.type);
   for (let kind = 1; kind < 8; kind++) {
     const next = { ...plan, items: plan.items.map(it => (isBuilt(it) ? it : turned(plan, it, kind))) };
@@ -54,7 +55,7 @@ export function rearrange(plan, room, count = 2) {
       const now = planScore(next, room);
       if (now < cost) cost = now; else next.items.forEach((o, i) => Object.assign(o, old[i]));
     }
-    if (cost <= limit && shading(next) <= shaded && (!watching(plan) || watching(next))) found.push(next.items);
+    if (cost <= limit && !blocks(next) && shading(next) <= shaded && (!watching(plan) || watching(next))) found.push(next.items);
   }
   const far = (a, b) => a.reduce((s, it, i) => s + (loose(it) ? Math.hypot(it.x - b[i].x, it.y - b[i].y) * it.w * it.d : 0), 0) / (a.reduce((s, it) => s + (loose(it) ? it.w * it.d : 0), 0) || 1);
   const out = [];
