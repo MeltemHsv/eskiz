@@ -1,0 +1,628 @@
+import { ITEMS, OPENINGS, ROOMS, STYLES } from './catalog.js';
+import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
+import { renderRoom, traceRoom, bestCorner } from './scene.js';
+import { getLang, locale, setLang, t, translatePage } from './i18n.js';
+import { loadAssets } from './assets.js';
+import { aiReady, makePhoto } from './ai.js';
+import { deleteMeeting, getMeeting, listMeetings, putMeeting } from './store.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const tick = () => new Promise(r => setTimeout(r, 30));
+
+const state = {
+  id: null, created: 0, notes: '',        // карточка встречи
+  room: 'living', style: 'scandi', client: '', wishes: '',
+  plan: { w: 5, l: 4, items: [], openings: [] },
+  screen: 'home', ai: false, isSample: false, planReady: false,
+  photo: null, quad: null, under: null,   // исходное фото, углы, распрямлённое фото
+  sel: null, variants: [], fav: null, open: null, run: 0,
+};
+
+// ---------- навигация ----------
+const reachable = {
+  photo: () => true, brief: () => !!state.photo, plan: () => state.planReady, result: () => state.variants.length > 0,
+};
+function go(name) {
+  state.screen = name;
+  document.body.classList.toggle('at-home', name === 'home');
+  document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== name; });
+  const tab = name === 'detail' ? 'result' : name;
+  document.querySelectorAll('#steps button').forEach(b => {
+    b.toggleAttribute('aria-current', b.dataset.go === tab);
+    b.disabled = name !== 'home' && !reachable[b.dataset.go]();
+  });
+  if (name === 'photo') showPhoto();
+  if (name === 'plan') drawPlan();
+  if (name === 'result') drawVariants();
+  if (name === 'clients') drawClients();
+  $('steps').hidden = name === 'clients' && !state.id;
+  scrollTo(0, 0);
+}
+$('steps').onclick = e => {
+  const to = e.target.dataset.go;
+  if (!to) return;
+  if (!$('brief').hidden && (to === 'plan' || to === 'result') && !saveBrief()) return;
+  if (!reachable[to]()) return go('plan'); // пожелания изменились, варианты устарели
+  go(to);
+};
+
+// ---------- пожелания ----------
+const roomName = () => t('room.' + state.room);
+const lookName = i => t(`look.${state.variants[i].style}.${i}`);
+
+// Всё, что зависит от языка. Вызывается при запуске и при смене языка.
+function renderTexts() {
+  translatePage();
+  themeLabel();
+  document.querySelectorAll('#langs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === getLang()));
+  const f = $('briefForm').elements, room = f.room?.value || state.room, style = f.style?.value || state.style;
+  $('rooms').innerHTML = Object.keys(ROOMS).map(k =>
+    `<label><input type="radio" name="room" value="${k}" ${k === room ? 'checked' : ''}><span>${t('room.' + k)}</span></label>`).join('');
+  $('styles').innerHTML = Object.entries(STYLES).map(([k, s]) => {
+    const v = s.variants[1];
+    return `<label><input type="radio" name="style" value="${k}" ${k === style ? 'checked' : ''}><span><i>${
+      [v.wall, v.accent, v.sofa, v.wood, v.pop].map(c => `<b style="background:${c}"></b>`).join('')}</i><em>${t('style.' + k)}</em></span></label>`;
+  }).join('');
+  $('styleSwitch').innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${t('style.' + k)}</option>`).join('');
+  $('palette').innerHTML = [...Object.keys(ITEMS), ...Object.keys(OPENINGS)]
+    .map(k => `<button type="button" data-add="${k}">${t('item.' + k)}</button>`).join('');
+  $('heroStyles').innerHTML = Object.keys(STYLES)
+    .map(k => `<button data-style="${k}" aria-pressed="${k === heroStyle}">${t('style.' + k)}</button>`).join('');
+  $('storyPlan').setAttribute('viewBox', planBox(heroPlan));
+  $('storyPlan').innerHTML = planMarkup(false, heroPlan);
+  $('storySketch').src = $('pickSketch').src = samplePhoto(heroPlan).canvas.toDataURL('image/jpeg', .88);
+  $('photoError').textContent = $('planError').textContent = $('resultError').textContent = $('detailError').textContent = '';
+  showPhoto();
+  if (state.planReady) drawPlan();
+  drawVariants();
+  if (state.screen === 'detail') drawDetail();
+  if (state.screen === 'clients') drawClients();
+}
+function themeLabel() {
+  const text = t(document.documentElement.dataset.theme === 'dark' ? 'theme.light' : 'theme.dark');
+  $('theme').title = text;
+  $('theme').setAttribute('aria-label', text);
+}
+new MutationObserver(themeLabel).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+$('theme').onclick = () => {
+  const root = document.documentElement, next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  root.dataset.theme = next;
+  try { localStorage.setItem('theme', next); } catch { /* тема останется до перезагрузки */ }
+};
+$('langs').onclick = e => { if (e.target.dataset.lang) { setLang(e.target.dataset.lang); renderTexts(); } };
+
+function roomSize() {
+  const r = ROOMS[$('briefForm').elements.room.value];
+  $('roomW').value = r.w; $('roomL').value = r.l;
+}
+$('rooms').onchange = roomSize;
+
+function template() {
+  const { w, l } = state.plan, base = ROOMS[state.room].layout(w, l);
+  state.plan.items = base.items.map(([type, x, y, rot]) => fit({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d }));
+  state.plan.openings = base.openings.map(([type, wall, at, ow]) => fitOpening({ type, wall, t: at, w: ow }));
+  state.sel = null;
+}
+
+function saveBrief() {
+  if (!$('briefForm').reportValidity()) return false;
+  const f = $('briefForm').elements, w = +$('roomW').value, l = +$('roomL').value;
+  const changed = f.room.value !== state.room || w !== state.plan.w || l !== state.plan.l;
+  if (f.style.value !== state.style || changed) { state.variants = []; state.fav = null; state.run++; }
+  Object.assign(state, { room: f.room.value, style: f.style.value, client: $('client').value.trim(), wishes: $('wishes').value.trim() });
+  if (changed || !state.planReady) {
+    // Новое фото или другая комната: начинаем с типовой расстановки
+    state.plan = { w, l, items: [], openings: [] };
+    template();
+    if (state.isSample) ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
+  }
+  state.under = straighten(state.photo, state.quad, w, l);
+  state.planReady = true;
+  save();
+  return true;
+}
+$('briefForm').onsubmit = e => { e.preventDefault(); if (saveBrief()) go('plan'); };
+
+// ---------- фото ----------
+function showPhoto() {
+  $('photoPick').hidden = !!state.photo;
+  $('photoAlign').hidden = !state.photo;
+  $('photoTitle').textContent = t(state.photo ? 'align.h1' : 'photo.h1');
+  $('photoError').textContent = '';
+  if (state.photo) drawAlign();
+}
+function newPhoto() {
+  state.planReady = false; state.under = null;
+  state.variants = []; state.fav = null; state.run++;
+  go('photo');
+}
+async function takeFile(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    state.photo = await loadPhoto(file);
+    const { width: w, height: h } = state.photo;
+    state.quad = [[.12, .12], [.88, .12], [.88, .88], [.12, .88]].map(([x, y]) => [x * w, y * h]);
+    state.isSample = false;
+    newPhoto();
+  } catch {
+    $('photoError').textContent = t('photo.error');
+  }
+}
+$('camera').onchange = $('gallery').onchange = takeFile;
+$('sample').onclick = () => {
+  template();
+  ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
+  state.isSample = true;
+  newPhoto();
+};
+$('retake').onclick = () => { state.photo = null; newPhoto(); };
+
+function svgPoint(svg, e) {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  return [p.x, p.y];
+}
+function drawAlign() {
+  const { width: w, height: h } = state.photo, r = Math.max(w, h) / 45;
+  $('align').setAttribute('viewBox', `0 0 ${w} ${h}`);
+  $('align').innerHTML = `<image href="${state.photo.toDataURL('image/jpeg', .85)}" width="${w}" height="${h}"/>
+    <polygon fill="#c2321f22" stroke="#c2321f" stroke-width="${r / 5}"/>` +
+    state.quad.map((_, i) => `<circle class="handle" data-i="${i}" r="${r}" fill="#fff" fill-opacity=".55" stroke="#c2321f" stroke-width="${r / 4}"/>`).join('');
+  placeHandles();
+}
+function placeHandles() {
+  $('align').querySelector('polygon').setAttribute('points', state.quad.map(p => p.join()).join(' '));
+  $('align').querySelectorAll('circle').forEach((c, i) => {
+    c.setAttribute('cx', state.quad[i][0]); c.setAttribute('cy', state.quad[i][1]);
+  });
+}
+$('align').onpointerdown = e => {
+  const svg = $('align'), p = svgPoint(svg, e);
+  // Берём ближайший угол: пальцем не нужно попадать точно в точку
+  const dist = state.quad.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]));
+  const i = dist.indexOf(Math.min(...dist)), start = state.quad[i];
+  svg.setPointerCapture(e.pointerId);
+  svg.onpointermove = ev => {
+    const n = svgPoint(svg, ev), next = [...state.quad];
+    next[i] = [clamp(start[0] + n[0] - p[0], 0, state.photo.width), clamp(start[1] + n[1] - p[1], 0, state.photo.height)];
+    if (isConvex(next)) { state.quad = next; placeHandles(); }
+  };
+  svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = null; };
+};
+$('aligned').onclick = () => go('brief');
+
+// ---------- план ----------
+function fit(it) {
+  const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const hw = (it.w * c + it.d * s) / 2, hd = (it.w * s + it.d * c) / 2, { w, l } = state.plan;
+  it.x = hw * 2 > w ? w / 2 : clamp(it.x, hw, w - hw);
+  it.y = hd * 2 > l ? l / 2 : clamp(it.y, hd, l - hd);
+  return it;
+}
+function fitOpening(o) {
+  const len = o.wall % 2 ? state.plan.l : state.plan.w;
+  o.w = Math.min(o.w, len - 0.2);
+  o.t = clamp(o.t, o.w / 2 + 0.05, len - o.w / 2 - 0.05);
+  return o;
+}
+
+function itemSvg(it, i, on) {
+  const { w, d } = it, x = -w / 2, y = -d / 2;
+  const line = (x1, y1, x2, y2) => `<path d="M${x1} ${y1}L${x2} ${y2}"/>`;
+  const round = it.type === 'plant' || it.type === 'lamp';
+  let s = round ? `<circle r="${w / 2}"/>` : `<rect x="${x}" y="${y}" width="${w}" height="${d}" rx=".04"/>`;
+  if (['sofa', 'armchair', 'chair'].includes(it.type)) s += line(x, y + d * .22, -x, y + d * .22);
+  if (it.type === 'bed') s += line(x, y + .55, -x, y + .55);
+  if (['wardrobe', 'shelf', 'kitchen', 'tv', 'desk'].includes(it.type)) s += line(x, -y - .06, -x, -y - .06);
+  const flip = it.rot > 90 && it.rot < 270 ? 180 : 0;
+  const name = t('item.' + it.type), size = Math.min(.17, it.w * 1.6 / name.length);
+  const label = it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : 0}">${name}</text>` : '';
+  return `<g class="item ${it.type} ${on ? 'on' : ''}" data-item="${i}" transform="translate(${it.x} ${it.y}) rotate(${it.rot})">${s}${label}</g>`;
+}
+function openingSvg(o, i, on, { w, l }) {
+  const h = o.w / 2;
+  const at = [[o.t, 0, 0], [w, o.t, 90], [o.t, l, 180], [0, o.t, 270]][o.wall];
+  const mark = o.type === 'window'
+    ? `<path class="leaf" d="M${-h} -.09H${h}"/>`
+    : `<path class="leaf" d="M${-h} 0V${o.w}A${o.w} ${o.w} 0 0 0 ${h} 0"/>`;
+  return `<g class="opening ${on ? 'on' : ''}" data-opening="${i}" transform="translate(${at[0]} ${at[1]}) rotate(${at[2]})">
+    <rect class="gap" x="${-h}" y="-.18" width="${o.w}" height=".18"/>${mark}<rect class="hit" x="${-h}" y="-.3" width="${o.w}" height=".5"/></g>`;
+}
+function planMarkup(withPhoto, plan = state.plan) {
+  const { w, l, items, openings } = plan, is = (kind, i) => withPhoto && state.sel?.kind === kind && state.sel.i === i;
+  const order = items.map((it, i) => [it, i]).sort((a, b) => (b[0].type === 'rug') - (a[0].type === 'rug'));
+  return `<rect x="-.18" y="-.18" width="${w + .36}" height="${l + .36}" fill="#1a2024"/>
+    <rect width="${w}" height="${l}" fill="#fff"/>
+    ${withPhoto && state.under ? `<image href="${state.under}" width="${w}" height="${l}" preserveAspectRatio="none" opacity="${$('photoOpacity').value}"/>` : ''}
+    ${openings.map((o, i) => openingSvg(o, i, is('opening', i), plan)).join('')}
+    ${order.map(([it, i]) => itemSvg(it, i, is('item', i))).join('')}`;
+}
+const planBox = (plan = state.plan) => `-.35 -.35 ${plan.w + .7} ${plan.l + .7}`;
+
+function drawPlan() {
+  $('planSvg').setAttribute('viewBox', planBox());
+  $('planSvg').innerHTML = planMarkup(true);
+  $('planLead').textContent = t(state.isSample ? 'plan.lead' : 'plan.leadOwn');
+  const s = state.sel, o = s && (s.kind === 'item' ? state.plan.items[s.i] : state.plan.openings[s.i]);
+  const act = name => `<button data-act="${name}">${t('plan.' + name)}</button>`;
+  $('selected').innerHTML = !o ? `<p>${t('plan.none')}</p>` :
+    `<strong>${t('item.' + o.type)}</strong>, ${Math.round(o.w * 100)} ${t('cm')}
+     <div>${s.kind === 'item' ? act('rotate') : ''}${act('remove')}</div>
+     <div>${act('less')}${act('more')}</div>`;
+}
+function planChanged() { $('planError').textContent = ''; drawPlan(); save(); }
+
+$('selected').onclick = e => {
+  const act = e.target.dataset.act, s = state.sel;
+  if (!act || !s) return;
+  const list = s.kind === 'item' ? state.plan.items : state.plan.openings, o = list[s.i];
+  const base = (ITEMS[o.type] || OPENINGS[o.type]).w;
+  if (act === 'rotate') o.rot = (o.rot + 45) % 360;
+  if (act === 'remove') { list.splice(s.i, 1); state.sel = null; }
+  if (act === 'less') o.w = Math.max(base * 0.6, o.w - 0.1);
+  if (act === 'more') o.w = Math.min(base * 1.8, o.w + 0.1);
+  if (act !== 'remove') s.kind === 'item' ? fit(o) : fitOpening(o);
+  planChanged();
+};
+
+$('palette').onclick = e => {
+  const type = e.target.dataset.add, { w, l, items, openings } = state.plan;
+  if (!type) return;
+  if (ITEMS[type]) {
+    items.push(fit({ type, x: w / 2, y: l / 2, rot: 0, w: ITEMS[type].w, d: ITEMS[type].d }));
+    state.sel = { kind: 'item', i: items.length - 1 };
+  } else {
+    openings.push(fitOpening({ type, wall: 0, t: w / 2, w: OPENINGS[type].w }));
+    state.sel = { kind: 'opening', i: openings.length - 1 };
+  }
+  planChanged();
+};
+$('autofill').onclick = () => { template(); planChanged(); };
+$('photoOpacity').oninput = drawPlan;
+
+$('planSvg').onpointerdown = e => {
+  const svg = $('planSvg'), g = e.target.closest('[data-item],[data-opening]');
+  if (!g) { state.sel = null; return drawPlan(); }
+  const kind = g.dataset.item !== undefined ? 'item' : 'opening', i = +(g.dataset.item ?? g.dataset.opening);
+  state.sel = { kind, i };
+  const p = svgPoint(svg, e), o = (kind === 'item' ? state.plan.items : state.plan.openings)[i];
+  const dx = o.x - p[0], dy = o.y - p[1], { w, l } = state.plan;
+  svg.setPointerCapture(e.pointerId);
+  drawPlan();
+  svg.onpointermove = ev => {
+    const [x, y] = svgPoint(svg, ev);
+    if (kind === 'item') { o.x = x + dx; o.y = y + dy; fit(o); }
+    else {
+      const d = [Math.abs(y), Math.abs(w - x), Math.abs(l - y), Math.abs(x)];
+      o.wall = d.indexOf(Math.min(...d));
+      o.t = o.wall % 2 ? y : x;
+      fitOpening(o);
+    }
+    drawPlan();
+  };
+  svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = null; save(); };
+};
+
+// ---------- варианты ----------
+const draw = v => renderRoom(state.plan, STYLES[v.style], v.look, v.corner);
+
+async function generate() {
+  if (!state.plan.items.length) {
+    $('planError').textContent = t('plan.empty');
+    return;
+  }
+  const run = ++state.run, corner = bestCorner(state.plan), style = STYLES[state.style];
+  state.fav = null;
+  state.variants = style.variants.map(look => ({ style: state.style, look: { ...look }, corner, url: null, photo: null, busy: false }));
+  $('resultError').textContent = '';
+  go('result');
+  drawVariants();
+  try {
+    await loadAssets(state.plan, state.style);
+    for (const v of state.variants) {
+      await tick();
+      if (run !== state.run) return;
+      v.url = draw(v);
+      drawVariants();
+    }
+    save();
+  } catch (err) {
+    console.error(err);
+    $('resultError').textContent = t('result.error');
+  }
+}
+$('generate').onclick = generate;
+$('styleSwitch').onchange = e => {
+  state.style = e.target.value;
+  $('briefForm').elements.style.value = state.style;
+  generate();
+};
+
+const shown = v => v.photo || v.preview || v.url;
+const busyText = v => (state.ai ? t('ai.busy') : t('trace.busy', { n: Math.round((v.progress || 0) * 100) }));
+
+function drawVariants() {
+  const { variants } = state;
+  $('resultLead').textContent = t('result.lead');
+  $('traceHint').hidden = state.ai;
+  $('photoAll').disabled = !variants.some(v => v.url && !v.photo && !v.busy);
+  $('styleSwitch').value = state.style;
+  $('resultTitle').textContent = state.client ? t('result.for', { room: roomName(), client: state.client }) : roomName();
+  $('variants').innerHTML = variants.map((v, i) => `
+    <article class="variant ${state.fav === i ? 'fav' : ''}">
+      <button class="open ${v.busy ? 'busy' : ''}" data-open="${i}" data-busy="${busyText(v)}" ${v.url ? '' : 'disabled'} aria-label="${t('result.open', { name: lookName(i) })}">${v.url ? `<img src="${shown(v)}" alt="">` : t('result.wait')}</button>
+      <footer>${lookName(i)}<button class="like" data-like="${i}" aria-pressed="${state.fav === i}" ${v.url ? '' : 'disabled'}>${t(state.fav === i ? 'result.liked' : 'result.like')}</button></footer>
+    </article>`).join('');
+}
+
+// Фотореалистичная версия. Без ключа ИИ: честный расчёт света на этом устройстве, бесплатно.
+let queue = Promise.resolve(); // видеокарта считает по одной картинке
+function addPhoto(v) {
+  const source = v.url, run = state.run, i = state.variants.indexOf(v);
+  // Пока считали, вариант изменили или открыли другую встречу
+  const signal = { get aborted() { return v.url !== source || run !== state.run; } };
+  v.busy = true; v.progress = 0;
+  refresh();
+  const job = queue.then(async () => {
+    try {
+      if (signal.aborted) return;
+      if (!state.ai) await loadAssets(state.plan, v.style);
+      const photo = state.ai
+        ? await makePhoto(source, {
+          room: t('room.' + state.room, {}, 'en'), style: t('style.' + v.style, {}, 'en'),
+          look: t(`look.${v.style}.${i}`, {}, 'en'), evening: !!v.look.evening, wishes: state.wishes,
+        })
+        : await traceRoom(structuredClone(state.plan), STYLES[v.style], { ...v.look }, v.corner, {
+          signal, onProgress: (done, picture) => { v.progress = done; v.preview = picture; showProgress(v); },
+        });
+      if (photo && !signal.aborted) { v.photo = photo; save(); }
+    } finally {
+      v.busy = false; v.preview = null;
+      if (run === state.run) refresh();
+    }
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+// Обновляем только картинку, чтобы не сбивать нажатия и фокус
+function showProgress(v) {
+  const i = state.variants.indexOf(v), card = $('variants').querySelector(`[data-open="${i}"]`);
+  const frames = [card, state.screen === 'detail' && state.open === i && $('detailFrame')];
+  for (const f of frames) if (f) { f.dataset.busy = busyText(v); f.querySelector('img').src = shown(v); }
+}
+function refresh() {
+  drawVariants();
+  if (state.screen === 'detail') drawDetail();
+}
+function photoFailed(err) {
+  console.error(err);
+  const key = { key: 'ai.errorKey', limit: 'ai.errorLimit' }[err.reason] || 'ai.error';
+  $('resultError').textContent = $('detailError').textContent = t(key);
+}
+$('photoAll').onclick = async () => {
+  const run = state.run;
+  $('resultError').textContent = '';
+  try {
+    for (const v of state.variants) {
+      if (run !== state.run) return;
+      if (v.url && !v.photo && !v.busy) await addPhoto(v);
+    }
+  } catch (err) { if (run === state.run) photoFailed(err); }
+};
+
+$('variants').onclick = e => {
+  const open = e.target.closest('[data-open]'), like = e.target.closest('[data-like]');
+  if (like) { const i = +like.dataset.like; state.fav = state.fav === i ? null : i; drawVariants(); save(); }
+  if (open) { state.open = +open.dataset.open; go('detail'); drawDetail(); }
+};
+
+// ---------- один вариант ----------
+const TWEAKS = {
+  sofa: ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'],
+  accent: ['#efeeea', '#c9c0b1', '#7f8f86', '#2f5748', '#2d425f', '#a85a3f'],
+  floorColor: ['#d9c19c', '#b98f60', '#8a5d3a', '#5a4030', '#b5b2ac', '#77787a'],
+};
+function drawDetail() {
+  const v = state.variants[state.open], fav = state.fav === state.open;
+  $('detailTitle').textContent = lookName(state.open);
+  $('detailImg').src = shown(v);
+  $('detailImg').alt = `${roomName()}, ${t('style.' + v.style)}, ${lookName(state.open)}`;
+  $('detailFrame').classList.toggle('busy', v.busy);
+  $('detailFrame').dataset.busy = busyText(v);
+  const own = STYLES[v.style].variants[state.open];
+  $('tweaks').innerHTML = Object.entries(TWEAKS).map(([key, colors]) => `<h2>${t('detail.' + key)}</h2><div class="swatches">${
+    [own[key], ...colors.filter(c => c !== own[key])].map((c, i) =>
+      `<button data-key="${key}" data-color="${c}" style="--c:${c}" aria-pressed="${v.look[key] === c}" aria-label="${t('detail.' + key)}: ${i ? t('detail.color', { n: i + 1 }) : t('detail.original')}"></button>`).join('')}</div>`).join('') +
+    `<h2>${t('detail.light')}</h2><div class="segments"><button data-light="0" aria-pressed="${!v.look.evening}">${t('detail.day')}</button><button data-light="1" aria-pressed="${!!v.look.evening}">${t('detail.evening')}</button></div>
+     <h2>${t('detail.view')}</h2><div class="segments">${[0, 1, 2, 3].map(i => `<button data-corner="${i}" aria-pressed="${v.corner === i}" aria-label="${t('detail.view')} ${i + 1}">${i + 1}</button>`).join('')}</div>
+     <div class="actions"><button data-do="photo" class="primary" ${v.photo || v.busy ? 'disabled' : ''}>${t('ai.one')}</button>
+     <button class="like" data-do="like" aria-pressed="${fav}">${t(fav ? 'detail.liked' : 'detail.like')}</button>
+     <button data-do="save">${t('detail.save')}</button><button data-do="print">${t('detail.print')}</button></div>`;
+}
+$('tweaks').onclick = async e => {
+  const b = e.target.closest('button'), v = state.variants[state.open];
+  if (!b) return;
+  const d = b.dataset;
+  $('detailError').textContent = '';
+  if (d.do === 'photo') return addPhoto(v).catch(photoFailed);
+  if (d.do === 'like') { state.fav = state.fav === state.open ? null : state.open; save(); return drawDetail(); }
+  if (d.do === 'save') {
+    const a = document.createElement('a');
+    a.href = shown(v); a.download = `${roomName()}, ${lookName(state.open)}.${shown(v).startsWith('data:image/png') ? 'png' : 'jpg'}`;
+    return a.click();
+  }
+  if (d.do === 'print') return printSheet(v);
+  if (!d.key && !d.light && !d.corner) return;
+  if (d.key) v.look[d.key] = d.color;
+  if (d.light) v.look.evening = d.light === '1';
+  if (d.corner) v.corner = +d.corner;
+  await loadAssets(state.plan, v.style);
+  await tick();
+  v.url = draw(v);
+  v.photo = v.preview = null; v.busy = false;
+  drawDetail();
+  save();
+};
+$('back').onclick = () => { go('result'); drawVariants(); };
+
+async function printSheet(v) {
+  const size = [state.plan.w, state.plan.l].map(n => n.toLocaleString(locale())).join(' × ');
+  const rows = [
+    ['sheet.client', state.client], ['brief.room', `${roomName()}, ${size} ${t('m')}`],
+    ['brief.style', `${t('style.' + v.style)}, ${lookName(state.open)}`], ['brief.wishes', state.wishes],
+    ['sheet.date', new Date().toLocaleDateString(locale())],
+  ].filter(r => r[1]);
+  $('sheet').innerHTML = `<h1>${roomName()}</h1><img src="${shown(v)}" alt="">
+    <div class="cols"><svg viewBox="${planBox()}">${planMarkup(false)}</svg>
+    <dl>${rows.map(([k, text]) => `<dt>${t(k)}</dt><dd>${esc(text)}</dd>`).join('')}</dl></div>
+    <p>${t('sheet.note')}</p>`;
+  await $('sheet').querySelector('img').decode();
+  print();
+}
+
+// ---------- карточки клиентов ----------
+let saving = 0;
+function save() {
+  clearTimeout(saving);
+  saving = setTimeout(saveNow, 400);
+}
+async function saveNow() {
+  clearTimeout(saving);
+  saving = 0;
+  if (!state.planReady) return;
+  state.id ??= crypto.randomUUID();
+  state.created ||= Date.now();
+  const { id, created, notes, room, style, client, wishes, isSample, quad, under, fav } = state;
+  try {
+    await putMeeting({
+      id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, quad, under, fav,
+      plan: structuredClone(state.plan), photo: state.photo.toDataURL('image/jpeg', .85),
+      variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, corner: v.corner, url: v.url, photo: v.photo })),
+    });
+    $('saveError').textContent = '';
+  } catch (err) {
+    console.error(err);
+    $('saveError').textContent = t('clients.saveError');
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && saving) saveNow(); });
+$('notes').oninput = e => { state.notes = e.target.value; save(); };
+
+async function startMeeting() {
+  if (saving) await saveNow();
+  Object.assign(state, {
+    id: null, created: 0, notes: '', client: '', wishes: '', isSample: false,
+    photo: null, quad: null, sel: null, open: null,
+  });
+  $('client').value = $('wishes').value = $('notes').value = '';
+  newPhoto();
+}
+
+async function openMeeting(id) {
+  if (saving) await saveNow();
+  const m = await getMeeting(id);
+  if (!m) return drawClients();
+  const image = new Image();
+  image.src = m.photo;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+  canvas.getContext('2d').drawImage(image, 0, 0);
+  const { updated, variants, photo, ...rest } = m;
+  Object.assign(state, rest, {
+    photo: canvas, planReady: true, sel: null, open: null, run: state.run + 1,
+    variants: variants.every(v => v.url) ? variants.map(v => ({ ...v, busy: false })) : [],
+  });
+  const f = $('briefForm').elements;
+  f.room.value = state.room; f.style.value = state.style;
+  $('roomW').value = state.plan.w; $('roomL').value = state.plan.l;
+  $('client').value = state.client; $('wishes').value = state.wishes; $('notes').value = state.notes;
+  $('resultError').textContent = '';
+  go(state.variants.length ? 'result' : 'plan');
+}
+
+async function drawClients() {
+  let list;
+  try { list = await listMeetings(); } catch (err) {
+    console.error(err);
+    $('clientList').innerHTML = `<p class="error">${t('clients.loadError')}</p>`;
+    return;
+  }
+  $('clientList').innerHTML = list.map(m => {
+    const v = m.variants[m.fav ?? 0], image = v?.photo || v?.url || m.under;
+    const name = m.client ? esc(m.client) : t('clients.noName');
+    return `<article class="client">
+      <button class="open" data-meeting="${m.id}" aria-label="${t('clients.open', { name })}"><img src="${image}" alt=""></button>
+      <h2>${name}</h2>
+      <p>${t('room.' + m.room)}, ${t('style.' + m.style)}. ${new Date(m.created).toLocaleDateString(locale())}</p>
+      ${m.fav === null ? '' : `<p class="chosen">${t('clients.chosen', { name: t(`look.${v.style}.${m.fav}`) })}</p>`}
+      ${m.wishes ? `<p><b>${t('brief.wishes')}:</b> ${esc(m.wishes)}</p>` : ''}
+      ${m.notes ? `<p><b>${t('notes')}:</b> ${esc(m.notes)}</p>` : ''}
+      <button data-delete="${m.id}" data-name="${name}">${t('clients.delete')}</button>
+    </article>`;
+  }).join('') || `<p class="lead">${t('clients.empty')}</p>`;
+}
+$('clientList').onclick = async e => {
+  const open = e.target.closest('[data-meeting]'), del = e.target.closest('[data-delete]');
+  if (open) return openMeeting(open.dataset.meeting);
+  if (!del || !confirm(t('clients.confirm', { name: del.dataset.name }))) return;
+  if (del.dataset.delete === state.id) { // открытая встреча: не дать автосохранению вернуть её
+    clearTimeout(saving); saving = 0;
+    Object.assign(state, { id: null, planReady: false, photo: null, variants: [], run: state.run + 1 });
+  }
+  await deleteMeeting(del.dataset.delete);
+  go('clients');
+};
+$('clients-link').onclick = async () => { if (saving) await saveNow(); go('clients'); };
+
+// ---------- первая страница ----------
+// Стили, для которых есть картинки, посчитанные заранее через traceRoom (hero-<стиль>.jpg и hero-<стиль>-pencil.jpg).
+// Остальные рисуются сразу на странице.
+const HERO_FILES = [];
+const HERO = { scandi: 1, loft: 0, classic: 1, minimal: 2, japandi: 0, midcentury: 1 };
+const heroPlan = { w: 5, l: 4, items: [], openings: [] }, heroCache = {};
+let heroStyle = null;
+
+async function heroPictures(key) {
+  if (HERO_FILES.includes(key)) return [`hero-${key}-pencil.jpg`, `hero-${key}.jpg`];
+  await loadAssets(heroPlan, key);
+  const s = STYLES[key], look = s.variants[HERO[key]], corner = bestCorner(heroPlan), size = { width: 1680, height: 900 };
+  return [renderRoom(heroPlan, s, look, corner, { ...size, pencil: true }), renderRoom(heroPlan, s, look, corner, size)];
+}
+
+async function heroShow(key) {
+  heroStyle = key;
+  document.querySelectorAll('#heroStyles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === key));
+  const next = heroCache[key] ||= await heroPictures(key);
+  await Promise.all(next.map(src => Object.assign(new Image(), { src }).decode()));
+  if (heroStyle !== key) return;
+  [$('heroPencil').src, $('heroRender').src] = next;
+  $('wipe').classList.add('ready');
+}
+const setWipe = v => { $('wipe').style.setProperty('--x', v + '%'); };
+$('wipeRange').oninput = e => { $('wipe').classList.remove('auto'); setWipe(e.target.value); };
+$('heroStyles').onclick = e => { if (e.target.dataset.style) heroShow(e.target.dataset.style).catch(console.error); };
+document.querySelectorAll('[data-start]').forEach(b => { b.onclick = startMeeting; });
+$('home-link').onclick = () => go('home');
+
+async function startHome() {
+  // Типовая гостиная для показа; рабочий план остаётся пустым
+  template();
+  heroPlan.items = state.plan.items; heroPlan.openings = state.plan.openings;
+  state.plan.items = []; state.plan.openings = [];
+  renderTexts();
+  roomSize();
+  aiReady().then(ok => { state.ai = ok; refresh(); });
+  try {
+    await heroShow('classic');
+    $('storyResult').src = heroCache.classic[1];
+  } catch (err) {
+    console.error(err);
+    $('wipe').hidden = true;
+  }
+}
+go('home');
+startHome();

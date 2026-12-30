@@ -1,0 +1,887 @@
+// 3D-сцена комнаты по плану. renderRoom() возвращает готовую картинку (data URL).
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ITEMS } from './catalog.js';
+import { itemModel, model, surface } from './assets.js';
+import { createDenoiser } from './denoise.js';
+
+const H = 2.75;               // высота потолка
+let renderer, env;
+
+function init() {
+  if (renderer && !renderer.getContext().isContextLost()) return; // после сбоя видеокарты начинаем заново
+  RectAreaLightUniformsLib.init();
+  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+}
+
+// ---------- текстуры ----------
+function seeded(seed) {
+  return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+}
+
+function shade(hex, k) {
+  const c = new THREE.Color(hex);
+  const hsl = c.getHSL({});
+  return '#' + c.setHSL(hsl.h, hsl.s, Math.min(1, Math.max(0, hsl.l + k))).getHexString();
+}
+
+function texture(size, draw, metres) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size, seeded(7));
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.repeat.set(1 / metres, 1 / metres); // UV поверхностей заданы в метрах
+  return t;
+}
+
+function grain(g, x, y, w, h, rnd, color) {
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.fillStyle = shade(color, (rnd() - 0.5) * 0.09);
+  g.fillRect(x, y, w, h);
+  for (let i = 0; i < 14; i++) {
+    g.strokeStyle = shade(color, -0.12);
+    g.globalAlpha = 0.05 + rnd() * 0.13;
+    g.lineWidth = 0.6 + rnd() * 1.6;
+    const yy = y + rnd() * h;
+    g.beginPath(); g.moveTo(x, yy);
+    g.bezierCurveTo(x + w * 0.3, yy + (rnd() - 0.5) * 9, x + w * 0.7, yy + (rnd() - 0.5) * 9, x + w, yy);
+    g.stroke();
+  }
+  g.globalAlpha = 0.35;
+  g.strokeStyle = shade(color, -0.25);
+  g.lineWidth = 1.2;
+  g.strokeRect(x, y, w, h);
+  g.restore();
+}
+
+function floorTexture(kind, color) {
+  if (kind === 'planks') return texture(1024, (g, s, rnd) => {
+    const rows = 8, h = s / rows;
+    for (let r = 0; r < rows; r++) {
+      const off = -rnd() * s;
+      for (let x = off; x < s; x += s) grain(g, x, r * h, s, h, seeded(r * 97 + 11), color);
+    }
+  }, 1.5);
+  if (kind === 'herringbone') return texture(1024, (g, s, rnd) => {
+    // Доска 4:1; рисунок повторяется каждые 8 ширин доски
+    const u = s / 8;
+    for (let k = -8; k < 16; k++) for (let j = -2; j < 3; j++) {
+      const x = k * u + j * 8 * u, y = k * u, id = (k + 8) % 8;
+      grain(g, x, y, 4 * u, u, seeded(id * 53 + 9), color);
+      g.save(); g.translate(x + 7 * u, y); g.rotate(Math.PI / 2);
+      grain(g, 0, -u, 4 * u, u, seeded(id * 71 + 400), color);
+      g.restore();
+    }
+  }, 1.0);
+  return texture(1024, (g, s, rnd) => {
+    g.fillStyle = color; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 240; i++) {
+      const x = rnd() * s, y = rnd() * s, r = 40 + rnd() * 150;
+      const tone = shade(color, (rnd() - 0.5) * 0.12);
+      for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) {
+        if (x + dx + r < 0 || x + dx - r > s || y + dy + r < 0 || y + dy - r > s) continue;
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, tone + '30'); gr.addColorStop(1, tone + '00');
+        g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+      }
+    }
+  }, 3);
+}
+
+function brickTexture(color) {
+  return texture(1024, (g, s, rnd) => {
+    g.fillStyle = shade(color, 0.14); g.fillRect(0, 0, s, s);
+    const rows = 16, cols = 4, h = s / rows, w = s / cols;
+    for (let r = 0; r < rows; r++) for (let c = -1; c < cols; c++) {
+      g.fillStyle = shade(color, (seeded(r * 31 + ((c + cols) % cols) * 7 + 3)() - 0.5) * 0.16);
+      g.fillRect(c * w + (r % 2) * w / 2 + 3, r * h + 3, w - 6, h - 6);
+      if (c === cols - 1 && r % 2) g.fillRect(-w / 2 + 3, r * h + 3, w - 6, h - 6);
+    }
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = rnd() > 0.5 ? '#ffffff12' : '#00000016';
+      g.fillRect(rnd() * s, rnd() * s, 2.5, 2.5);
+    }
+  }, 1.12);
+}
+
+function weaveTexture(color) {
+  return texture(512, (g, s, rnd) => {
+    g.fillStyle = color; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 4) for (let x = 0; x < s; x += 4) {
+      g.fillStyle = shade(color, (rnd() - 0.5) * 0.13);
+      g.fillRect(x + ((y / 4) % 2) * 2, y, 3, 3);
+    }
+  }, 0.5);
+}
+
+// ---------- материалы ----------
+function materials(style, o) {
+  const std = (color, roughness, metalness = 0, extra = {}) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+  // Настоящий материал, а если библиотека недоступна, нарисованный
+  const real = (id, color, extra, fallback) => surface(id, color, extra) || fallback();
+  const oak = (color, extra = {}) => real('oak_veneer_01', color, extra, () => std(color, 0.55));
+  const FLOORS = { planks: 'laminate_floor_02', herringbone: 'herringbone_parquet', concrete: 'concrete_floor_02' };
+  return {
+    wall: real('painted_plaster_wall', o.wall, { map: null, color: o.wall, relief: 0.35 }, () => std(o.wall, 0.94)),
+    accent: style.feature === 'brick'
+      ? real('red_brick_03', o.accent, { relief: 1.4 }, () => std('#fff', 0.95, 0, { map: brickTexture(o.accent) }))
+      : real('painted_plaster_wall', o.accent, { map: null, color: o.accent, relief: 0.35 }, () => std(o.accent, 0.92)),
+    accentWood: style.feature === 'slats' ? oak(o.accent) : std(o.accent, 0.6),
+    ceiling: std('#f6f5f2', 1),
+    trim: std(shade(o.wall, 0.05), 0.6),
+    floor: real(FLOORS[style.floor], o.floorColor, { relief: 0.7 },
+      () => std('#fff', 0.5, 0, { map: floorTexture(style.floor, o.floorColor) })),
+    wood: oak(o.wood),
+    front: oak(style.legs === 'plinth' ? o.wood : shade(o.wood, 0.03)),
+    metal: std(style.metal, 0.32, 0.75),
+    dark: std('#17181a', 0.35, 0.3),
+    screen: std('#08090b', 0.12, 0.4),
+    fabric: real('rough_linen', o.sofa, { relief: 1.2 }, () => std('#fff', 0.96, 0, { map: weaveTexture(o.sofa) })),
+    pop: real('rough_linen', o.pop, { relief: 1.2 }, () => std(o.pop, 0.9)),
+    linen: real('rough_linen', '#efece6', { relief: 0.8 }, () => std('#f3f0ea', 0.95)),
+    rug: real('curly_teddy_natural', o.rug, { relief: 1.5 }, () => std(o.rug, 1)),
+    curtain: real('rough_linen', shade(o.rug, 0.04), { side: THREE.DoubleSide }, () => std(shade(o.rug, 0.04), 1, 0, { side: THREE.DoubleSide })),
+    leaf: std('#4c6b45', 0.75, 0, { side: THREE.DoubleSide }),
+    pot: std(shade(o.accent, 0.08), 0.8),
+    stone: std('#d9d6d0', 0.25),
+    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 2.2 : 1.1) }),
+    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#141a26' : '#eaf4ff').multiplyScalar(o.evening ? 1 : 3.5) }),
+    glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.18 }),
+  };
+}
+
+// ---------- геометрия ----------
+// Развёртка в метрах: рисунок материала одного масштаба на всех предметах, волокна вдоль длинной стороны
+function metricUV(geo, size) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+  const at = [p.getX.bind(p), p.getY.bind(p), p.getZ.bind(p)];
+  for (let i = 0; i < p.count; i++) {
+    const a = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
+    const face = a.indexOf(Math.max(...a));
+    const [s, l] = [0, 1, 2].filter(k => k !== face).sort((x, y) => size[x] - size[y]);
+    uv.setXY(i, at[s](i), at[l](i)); // у oak_veneer волокна идут по вертикали картинки
+  }
+}
+
+// Мягкая подушка: скруглённая форма, чуть выпуклая сверху
+function puff(parent, w, h, d, x, y, z, mat, { n = 5, dome = 0.14 } = {}) {
+  const geo = new THREE.BoxGeometry(2, 2, 2, 22, 10, 22), p = geo.attributes.position, nor = geo.attributes.normal;
+  const pow = v => Math.sign(v) * Math.abs(v) ** (n - 1), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const a = p.getX(i), b = p.getY(i), c = p.getZ(i);
+    const k = (Math.abs(a) ** n + Math.abs(b) ** n + Math.abs(c) ** n) ** (-1 / n);
+    const X = a * k, Y = b * k, Z = c * k;
+    const bulge = 1 - dome + dome * Math.cos(X * 1.45) * Math.cos(Z * 1.45);
+    const fold = 0.012 * Math.sin(X * 7 + Z * 3) * Math.sin(Z * 6 - X * 2);
+    p.setXYZ(i, X * w / 2, Y * h / 2 * (bulge + fold), Z * d / 2);
+    v.set(pow(X) / w, pow(Y) / h, pow(Z) / d).normalize();
+    nor.setXYZ(i, v.x, v.y, v.z);
+  }
+  metricUV(geo, [w, h, d]);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y + h / 2, z);
+  mesh.userData.size = [w, h, d];
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function box(parent, w, h, d, x, y, z, mat, r = 0.012) {
+  const geo = r > 0
+    ? new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01))
+    : new THREE.BoxGeometry(w, h, d);
+  metricUV(geo, [w, h, d]);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y + h / 2, z); // y: низ предмета
+  mesh.userData.size = [w, h, d];
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function cyl(parent, r1, r2, h, x, y, z, mat, seg = 24) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), mat);
+  mesh.position.set(x, y + h / 2, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function legs(g, w, d, h, m, kind, inset = 0.07) {
+  if (kind === 'plinth') return box(g, w - 0.12, h, d - 0.12, 0, 0, 0, m.dark, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * (w / 2 - inset), z = sz * (d / 2 - inset);
+    if (kind === 'metal') box(g, 0.025, h, 0.025, x, 0, z, m.metal, 0);
+    else cyl(g, 0.022, 0.013, h, x, 0, z, m.wood, 12);
+  }
+}
+
+function pillow(g, x, y, z, mat, tilt, s = 0.42) {
+  const p = puff(g, s, 0.17, s, x, y + s / 2 - 0.085, z, mat, { n: 3.2, dome: 0.45 });
+  p.rotation.x = Math.PI / 2 + tilt;
+  return p;
+}
+
+const build = {
+  sofa(g, w, d, m, k) {
+    legs(g, w, d, 0.13, m, k);
+    box(g, w, 0.17, d, 0, 0.13, 0, m.fabric, 0.05);
+    box(g, w, 0.52, 0.2, 0, 0.28, -d / 2 + 0.1, m.fabric, 0.08);
+    for (const s of [-1, 1]) box(g, 0.17, 0.4, d, s * (w / 2 - 0.085), 0.2, 0, m.fabric, 0.07);
+    const n = w > 1.9 ? 3 : 2, cw = (w - 0.36) / n;
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + 0.18 + cw * (i + 0.5);
+      puff(g, cw - 0.004, 0.2, d - 0.22, x, 0.28, 0.1, m.fabric, { n: 7 });
+      puff(g, cw - 0.01, 0.2, 0.42, x, 0.56, -d / 2 + 0.27, m.fabric, { n: 5, dome: 0.25 }).rotation.x = Math.PI / 2 - 0.16;
+    }
+    pillow(g, -w / 2 + 0.44, 0.45, 0.02, m.pop, -0.32);
+    pillow(g, w / 2 - 0.44, 0.45, 0.02, m.linen, -0.32);
+  },
+  armchair(g, w, d, m, k) {
+    legs(g, w, d, 0.16, m, k === 'plinth' ? 'metal' : k);
+    box(g, w, 0.14, d, 0, 0.16, 0, m.pop, 0.05);
+    box(g, w, 0.56, 0.17, 0, 0.26, -d / 2 + 0.09, m.pop, 0.08).rotation.x = -0.1;
+    for (const s of [-1, 1]) box(g, 0.12, 0.34, d - 0.06, s * (w / 2 - 0.06), 0.24, 0, m.pop, 0.055);
+    box(g, w - 0.26, 0.16, d - 0.2, 0, 0.29, 0.07, m.pop, 0.06);
+  },
+  coffee(g, w, d, m, k) {
+    if (k === 'plinth') box(g, w, 0.32, d, 0, 0, 0, m.wood, 0.02);
+    else { legs(g, w, d, 0.36, m, k); box(g, w, 0.04, d, 0, 0.36, 0, m.wood, 0.015); }
+    const y = k === 'plinth' ? 0.32 : 0.4;
+    box(g, 0.28, 0.03, 0.2, -w / 5, y, 0.02, m.pop, 0.004);
+    box(g, 0.24, 0.025, 0.17, -w / 5, y + 0.03, 0.02, m.linen, 0.004);
+    cyl(g, 0.055, 0.04, 0.16, w / 4, y, -0.05, m.stone);
+  },
+  tv(g, w, d, m, k, fromBehind) {
+    legs(g, w, d, 0.14, m, k);
+    box(g, w, 0.36, d, 0, 0.14, 0, m.wood);
+    for (let i = 0; i < 3; i++) box(g, w / 3 - 0.02, 0.32, 0.015, (i - 1) * w / 3, 0.16, d / 2, m.front, 0.004);
+    const sw = Math.min(1.45, w * 0.8);
+    // Экран висит на стене; если стена срезана со стороны камеры, срезан и он
+    if (!fromBehind) box(g, sw, sw * 0.57, 0.03, 0, 0.72, -d / 2 + 0.05, m.screen, 0.008);
+    cyl(g, 0.05, 0.07, 0.22, w / 2 - 0.18, 0.5, 0, m.pop);
+  },
+  bed(g, w, d, m, k) {
+    legs(g, w, d, 0.12, m, k);
+    box(g, w, 0.2, d, 0, 0.12, 0, m.wood, 0.02);
+    box(g, w + 0.06, 1.05, 0.12, 0, 0.1, -d / 2 + 0.04, k === 'wood' ? m.fabric : m.accentWood, 0.04);
+    puff(g, w - 0.04, 0.27, d - 0.1, 0, 0.29, 0.05, m.linen, { n: 9, dome: 0.03 });
+    puff(g, w + 0.07, 0.27, d * 0.68, 0, 0.34, d * 0.165, m.linen, { n: 8, dome: 0.08 });
+    puff(g, w + 0.1, 0.27, d * 0.27, 0, 0.36, d * 0.33, m.pop, { n: 9, dome: 0.08 });
+    for (const s of [-1, 1]) {
+      puff(g, w / 2 - 0.12, 0.2, 0.46, s * w / 4, 0.55, -d / 2 + 0.36, m.linen, { n: 3.4, dome: 0.4 }).rotation.x = 0.45;
+      pillow(g, s * w / 5, 0.54, -d / 2 + 0.62, m.fabric, -0.45, 0.4);
+    }
+  },
+  night(g, w, d, m, k) {
+    legs(g, w, d, 0.14, m, k, 0.05);
+    box(g, w, 0.34, d, 0, 0.14, 0, m.wood);
+    box(g, w - 0.03, 0.14, 0.015, 0, 0.17, d / 2, m.front, 0.004);
+    box(g, w - 0.03, 0.14, 0.015, 0, 0.32, d / 2, m.front, 0.004);
+    cyl(g, 0.012, 0.05, 0.2, 0, 0.48, 0, m.metal);
+    cyl(g, 0.08, 0.12, 0.17, 0, 0.67, 0, m.glow).castShadow = false;
+    return [0, 0.8, 0.05, 0.6];
+  },
+  wardrobe(g, w, d, m) {
+    box(g, w, 2.3, d, 0, 0, 0, m.wood);
+    const n = Math.max(2, Math.round(w / 0.5));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + (i + 0.5) * w / n;
+      box(g, w / n - 0.008, 2.2, 0.02, x, 0.07, d / 2, m.front, 0.004);
+      box(g, 0.014, 0.4, 0.025, x + (i % 2 ? -1 : 1) * (w / n / 2 - 0.05), 0.95, d / 2 + 0.02, m.metal, 0);
+    }
+  },
+  shelf(g, w, d, m, k) {
+    const h = 1.95, post = k === 'metal' ? m.metal : m.wood;
+    for (const s of [-1, 1]) for (const z of [-1, 1])
+      box(g, 0.03, h, 0.03, s * (w / 2 - 0.015), 0, z * (d / 2 - 0.015), post, 0);
+    const rnd = seeded(23), mats = [m.pop, m.linen, m.front, m.fabric, m.stone];
+    for (let i = 0; i < 5; i++) {
+      const y = 0.1 + i * 0.455;
+      box(g, w, 0.028, d, 0, y, 0, m.wood, 0.004);
+      if (i === 4) break;
+      let x = -w / 2 + 0.07;
+      const end = x + (w - 0.14) * (0.35 + rnd() * 0.4);
+      while (x < end) {
+        const bw = 0.022 + rnd() * 0.03, bh = 0.19 + rnd() * 0.11;
+        box(g, bw, bh, d * 0.62, x + bw / 2, y + 0.028, 0, mats[(rnd() * 5) | 0], 0.003);
+        x += bw + 0.002;
+      }
+      cyl(g, 0.05, 0.075, 0.14 + rnd() * 0.1, w / 2 - 0.17, y + 0.028, 0, mats[(rnd() * 5) | 0]);
+    }
+  },
+  dining(g, w, d, m, k) {
+    legs(g, w, d, 0.71, m, k === 'plinth' ? 'metal' : k, 0.09);
+    box(g, w, 0.04, d, 0, 0.71, 0, m.wood, 0.015);
+    cyl(g, 0.17, 0.09, 0.07, 0, 0.75, 0, m.stone);
+    cyl(g, 0.006, 0.006, H - 1.75, 0, 1.75, 0, m.dark, 8);
+    cyl(g, 0.06, 0.22, 0.2, 0, 1.58, 0, m.metal);
+    cyl(g, 0.17, 0.17, 0.01, 0, 1.585, 0, m.glow).castShadow = false;
+    return [0, 1.5, 0, 1.3];
+  },
+  chair(g, w, d, m, k) {
+    legs(g, w, d, 0.43, m, k === 'plinth' ? 'metal' : k, 0.045);
+    box(g, w, 0.06, d, 0, 0.42, 0, m.fabric, 0.028);
+    for (const s of [-1, 1]) box(g, 0.025, 0.42, 0.025, s * (w / 2 - 0.045), 0.44, -d / 2 + 0.03, k === 'wood' ? m.wood : m.metal, 0);
+    box(g, w - 0.02, 0.24, 0.04, 0, 0.62, -d / 2 + 0.04, m.fabric, 0.018);
+  },
+  desk(g, w, d, m, k) {
+    legs(g, w, d, 0.7, m, k === 'plinth' ? 'metal' : k);
+    box(g, w, 0.035, d, 0, 0.7, 0, m.wood);
+    box(g, 0.4, 0.13, d - 0.1, w / 2 - 0.26, 0.565, 0, m.front, 0.004);
+    box(g, 0.6, 0.35, 0.02, 0, 0.86, -d / 2 + 0.17, m.screen, 0.006);
+    box(g, 0.05, 0.14, 0.03, 0, 0.735, -d / 2 + 0.15, m.metal, 0);
+    box(g, 0.42, 0.015, 0.13, 0, 0.735, 0.06, m.dark, 0.004);
+    cyl(g, 0.07, 0.07, 0.015, -w / 2 + 0.17, 0.735, -d / 4, m.metal);
+    cyl(g, 0.009, 0.009, 0.34, -w / 2 + 0.17, 0.75, -d / 4, m.metal, 8);
+    cyl(g, 0.05, 0.1, 0.12, -w / 2 + 0.17, 1.08, -d / 4, m.glow).castShadow = false;
+    return [-w / 2 + 0.17, 1.15, -d / 4 + 0.05, 0.5];
+  },
+  kitchen(g, w, d, m) {
+    box(g, w, 0.08, d - 0.08, 0, 0, -0.04, m.dark, 0);
+    box(g, w, 0.78, d - 0.02, 0, 0.08, -0.01, m.wood, 0);
+    box(g, w + 0.02, 0.035, d, 0, 0.86, 0, m.stone, 0.005);
+    box(g, w, 0.56, 0.015, 0, 0.895, -d / 2 + 0.01, m.stone, 0);
+    box(g, w, 0.72, 0.34, 0, 1.46, -d / 2 + 0.17, m.wood, 0);
+    const n = Math.max(3, Math.round(w / 0.6)), c = w / n;
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + (i + 0.5) * c;
+      box(g, c - 0.008, 0.74, 0.018, x, 0.1, d / 2 - 0.02, i === 1 ? m.screen : m.front, 0.003);
+      box(g, c - 0.008, 0.7, 0.018, x, 1.47, -d / 2 + 0.345, m.front, 0.003);
+      box(g, c * 0.4, 0.012, 0.02, x, 0.79, d / 2 - 0.005, m.metal, 0);
+    }
+    box(g, 0.56, 0.008, 0.48, -w / 2 + 1.5 * c, 0.895, 0, m.screen, 0.003);
+    box(g, 0.5, 0.006, 0.38, w / 2 - 1.2 * c, 0.894, 0, m.metal, 0.002);
+    cyl(g, 0.012, 0.012, 0.28, w / 2 - 1.2 * c, 0.9, -0.22, m.metal, 10);
+    box(g, 0.022, 0.022, 0.2, w / 2 - 1.2 * c, 1.17, -0.13, m.metal, 0.008);
+    box(g, w - 0.1, 0.012, 0.03, 0, 1.447, -d / 2 + 0.2, m.glow, 0).castShadow = false;
+  },
+  rug(g, w, d, m) {
+    const geo = new THREE.BoxGeometry(w, 0.022, d);
+    metricUV(geo, [w, 0.022, d]);
+    const mesh = new THREE.Mesh(geo, m.rug);
+    mesh.position.y = 0.012;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  },
+  lamp(g, w, d, m) {
+    cyl(g, 0.14, 0.15, 0.02, 0, 0, 0, m.metal);
+    cyl(g, 0.011, 0.011, 1.4, 0, 0.02, 0, m.metal, 10);
+    cyl(g, 0.14, 0.2, 0.27, 0, 1.36, 0, m.glow).castShadow = false;
+    return [0, 1.5, 0, 1.6];
+  },
+  plant(g, w, d, m) {
+    const r = Math.min(w, d) / 2, rnd = seeded(5);
+    cyl(g, r * 0.62, r * 0.46, 0.34, 0, 0, 0, m.pot);
+    cyl(g, r * 0.56, r * 0.56, 0.01, 0, 0.335, 0, m.dark);
+    for (let i = 0; i < 26; i++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), m.leaf);
+      const a = i * 2.4, h = 0.55 + rnd() * 0.75, out = r * (0.25 + rnd() * 0.75);
+      leaf.scale.set(0.055, 0.006, 0.15 + rnd() * 0.05);
+      leaf.position.set(Math.cos(a) * out, h, Math.sin(a) * out);
+      leaf.rotation.set(0.5 - rnd() * 0.9, Math.PI / 2 - a, 0, 'YXZ');
+      leaf.castShadow = true;
+      g.add(leaf);
+      const from = new THREE.Vector3(0, 0.33, 0), dir = leaf.position.clone().sub(from);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, dir.length(), 5), m.leaf);
+      stem.position.copy(from).addScaledVector(dir, 0.5);
+      stem.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      g.add(stem);
+    }
+  },
+};
+
+// ---------- отсканированные модели ----------
+const HEIGHT = { plant: 1.35 };
+const TALL = { dining: 0.75, desk: 0.75, coffee: 0.42, tv: 0.52, shelf: 1.95 };
+
+// Книги и вазы на полках: доски находим лучом сверху вниз
+function fillShelf(g, o, m) {
+  const { x: w, z: d } = o.userData.size, rnd = seeded(31), mats = [m.pop, m.linen, m.front, m.fabric, m.stone, m.dark];
+  const ray = new THREE.Raycaster(), n = new THREE.Vector3();
+  o.updateMatrixWorld(true);
+  [-0.32, 0, 0.32].forEach((f, col) => {
+    ray.set(new THREE.Vector3(f * w, 3, 0.02), new THREE.Vector3(0, -1, 0));
+    const boards = ray.intersectObject(o, true)
+      .filter(h => n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.8).map(h => h.point.y)
+      .filter((y, i, a) => i === 0 || a[i - 1] - y > 0.15);
+    boards.slice(1).forEach((y, i) => {
+      if ((i + col) % 4 === 3) return put(g, 'ceramic_vase_04', { h: 0.2 }, f * w, y, 0);
+      let x = f * w - 0.12;
+      const end = x + 0.12 + rnd() * 0.12;
+      while (x < end) {
+        const bw = 0.018 + rnd() * 0.026, bh = 0.17 + rnd() * 0.08;
+        box(g, bw, bh, Math.min(0.2, d * 0.6), x + bw / 2, y, 0, mats[(rnd() * mats.length) | 0], 0.002);
+        x += bw + 0.001;
+      }
+    });
+  });
+}
+
+function put(g, id, size, x, y, z, turn = 0) {
+  const o = model(id, size);
+  if (!o) return;
+  o.position.set(x, y, z);
+  o.rotation.y = turn;
+  g.add(o);
+}
+
+/** Ставит модель вместо простой формы. Возвращает [лампа] или null, если модели нет. */
+function placeReal(g, it, m, styleKey, fromBehind) {
+  const { type, w, d } = it;
+  const o = itemModel(type, styleKey, HEIGHT[type] ? { h: HEIGHT[type] } : { w, maxD: d * 1.25, tall: TALL[type] });
+  if (!o) return null;
+  g.add(o);
+  const size = o.userData.size, top = size.y;
+  if (type === 'tv') {
+    const sw = Math.min(1.45, w * 0.8);
+    if (!fromBehind) box(g, sw, sw * 0.57, 0.03, 0, top + 0.18, -d / 2 + 0.05, m.screen, 0.008);
+    put(g, 'ceramic_vase_02', {}, w / 2 - 0.25, top, 0);
+  }
+  if (type === 'coffee') put(g, 'ceramic_vase_04', { h: 0.2 }, w * 0.12, top, 0);
+  if (type === 'shelf') {
+    put(g, 'ceramic_vase_01', {}, size.x * 0.22, top, 0);
+    fillShelf(g, o, m);
+  }
+  if (type === 'night') {
+    cyl(g, 0.012, 0.05, 0.2, 0, top, 0, m.metal);
+    cyl(g, 0.08, 0.12, 0.17, 0, top + 0.19, 0, m.glow).castShadow = false;
+    return [[0, top + 0.32, 0.05, 0.6]];
+  }
+  if (type === 'desk') {
+    box(g, 0.6, 0.35, 0.02, 0, top + 0.12, -size.z / 2 + 0.17, m.screen, 0.006);
+    box(g, 0.05, 0.14, 0.03, 0, top, -size.z / 2 + 0.15, m.metal, 0);
+    box(g, 0.42, 0.015, 0.13, 0, top, 0.06, m.dark, 0.004);
+  }
+  if (type === 'dining') {
+    put(g, 'ceramic_vase_01', {}, 0.1, top, 0);
+    const lamp = model('modern_ceiling_lamp_01');
+    if (lamp) { lamp.position.y = H - lamp.userData.size.y; g.add(lamp); }
+    return [[0, H - 1.1, 0, 1.3]];
+  }
+  return [null];
+}
+
+function plane(w, h, mat) {
+  const geo = new THREE.PlaneGeometry(w, h);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// Локальные координаты стены: x вдоль, y вверх, z внутрь комнаты.
+function wallFrame(i, W, L) {
+  const g = new THREE.Group();
+  if (i === 0) g.position.set(W / 2, 0, 0);
+  if (i === 1) { g.position.set(W, 0, L / 2); g.rotation.y = -Math.PI / 2; }
+  if (i === 2) { g.position.set(W / 2, 0, L); g.rotation.y = Math.PI; }
+  if (i === 3) { g.position.set(0, 0, L / 2); g.rotation.y = Math.PI / 2; }
+  return g;
+}
+
+function buildWall(i, W, L, m, style, isAccent, openings, evening) {
+  const g = wallFrame(i, W, L);
+  const len = i % 2 ? L : W;
+  const wall = plane(len, H, isAccent ? m.accent : m.wall);
+  wall.position.y = H / 2;
+  g.add(wall);
+
+  const spots = openings.filter(o => o.wall === i).map(o => {
+    const flip = i === 1 || i === 0 ? 1 : -1; // направление оси стены относительно плана
+    return { ...o, x: flip * (o.t - len / 2) };
+  });
+  const free = (a, b, y0, y1) => !spots.some(o =>
+    b > o.x - o.w / 2 - 0.12 && a < o.x + o.w / 2 + 0.12 && (o.type === 'door' ? y0 < 2.2 : y1 > 0.7 && y0 < 2.4));
+
+  if (isAccent && style.feature === 'slats')
+    for (let x = -len / 2 + 0.04; x < len / 2 - 0.02; x += 0.075)
+      if (free(x - 0.02, x + 0.02, 0, H)) box(g, 0.038, H, 0.028, x, 0, 0.014, m.accentWood, 0);
+  if (style.feature === 'panels') {
+    const n = Math.max(2, Math.round(len / 1.1)), c = len / n, mat = isAccent ? m.accentWood : m.trim;
+    for (let k = 0; k < n; k++) {
+      const x = -len / 2 + (k + 0.5) * c, w = c - 0.2;
+      for (const [y, h] of [[0.2, 0.62], [1.0, 1.5]]) {
+        if (!free(x - w / 2, x + w / 2, y, y + h)) continue;
+        for (const s of [0, 1]) {
+          box(g, w, 0.025, 0.02, x, y + s * (h - 0.025), 0.01, mat, 0.006);
+          box(g, 0.025, h, 0.02, x + (s ? 1 : -1) * (w / 2 - 0.0125), y, 0.01, mat, 0.006);
+        }
+      }
+    }
+    box(g, len, 0.09, 0.07, 0, H - 0.09, 0.035, m.trim, 0.02);
+  }
+
+  // плинтус с разрывом у дверей
+  let from = -len / 2;
+  const doors = spots.filter(o => o.type === 'door').sort((a, b) => a.x - b.x);
+  for (const o of [...doors, null]) {
+    const to = o ? o.x - o.w / 2 - 0.05 : len / 2;
+    if (to - from > 0.02) box(g, to - from, 0.08, 0.018, (from + to) / 2, 0, 0.009, m.trim, 0);
+    if (o) from = o.x + o.w / 2 + 0.05;
+  }
+
+  for (const o of spots) {
+    if (o.type === 'door') {
+      box(g, o.w + 0.14, 2.17, 0.05, o.x, 0, 0.025, m.trim, 0.006);
+      box(g, o.w, 2.08, 0.06, o.x, 0.005, 0.032, m.trim, 0.004);
+      for (const [y, h] of [[0.2, 0.7], [1.1, 0.8]]) box(g, o.w - 0.3, h, 0.012, o.x, y, 0.064, m.trim, 0.005);
+      box(g, 0.13, 0.02, 0.03, o.x + o.w / 2 - 0.11, 1.0, 0.085, m.metal, 0.006);
+      continue;
+    }
+    const y = 0.8, h = 1.5;
+    const sky = plane(o.w, h, m.sky);
+    sky.position.set(o.x, y + h / 2, 0.012);
+    g.add(sky);
+    const bar = 0.05;
+    for (const s of [0, 1]) {
+      box(g, o.w + bar, bar, 0.07, o.x, y + s * (h - bar), 0.03, m.trim, 0.004);
+      box(g, bar, h, 0.07, o.x + (s ? 1 : -1) * (o.w / 2), y, 0.03, m.trim, 0.004);
+    }
+    const n = o.w > 1.3 ? 3 : 2;
+    for (let k = 1; k < n; k++) box(g, 0.04, h, 0.05, o.x - o.w / 2 + k * o.w / n, y, 0.03, m.trim, 0.004);
+    box(g, o.w + 0.16, 0.03, 0.2, o.x, y - 0.03, 0.1, m.trim, 0.006);
+    for (const s of [-1, 1]) {
+      const cw = 0.42, geo = new THREE.PlaneGeometry(cw, 2.55, 60, 1), p = geo.attributes.position;
+      for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) / cw * Math.PI * 11) * 0.035);
+      geo.computeVertexNormals();
+      const c = new THREE.Mesh(geo, m.curtain);
+      c.position.set(o.x + s * (o.w / 2 + 0.2), 1.3, 0.13);
+      c.castShadow = c.receiveShadow = true;
+      g.add(c);
+    }
+    cylRod(g, o.w + 1, o.x, 2.59, 0.13, m.metal);
+    const light = new THREE.RectAreaLight(evening ? '#41557d' : '#eaf3ff', evening ? 0.6 : 5, o.w, h);
+    light.position.set(o.x, y + h / 2, 0.2);
+    light.rotation.y = Math.PI;
+    g.add(light);
+  }
+  return g;
+}
+
+function cylRod(g, len, x, y, z, mat) {
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, len, 10), mat);
+  rod.rotation.z = Math.PI / 2;
+  rod.position.set(x, y, z);
+  g.add(rod);
+}
+
+const CORNERS = [[1, 1], [0, 1], [0, 0], [1, 0]]; // доли W и L
+
+const ACROSS = 72 * Math.PI / 180; // угол зрения по горизонтали
+
+// Направление взгляда: по диагонали комнаты, но так, чтобы ближние стены не попадали в кадр
+function lookTurn(w, l) {
+  return Math.min(Math.PI / 4 + 0.05, Math.max(Math.PI / 4 - 0.05, Math.atan2(l, w)));
+}
+
+// Расстояние по лучу до предмета на плане; 0, если камера внутри него
+function hitItem(it, x, z, dx, dz) {
+  const a = -it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), px = x - it.x, pz = z - it.y;
+  const o = [px * c - pz * s, px * s + pz * c], d = [dx * c - dz * s, dx * s + dz * c];
+  const half = [it.w / 2 + 0.12, it.d / 2 + 0.12];
+  let near = 0, far = Infinity;
+  for (const k of [0, 1]) {
+    if (Math.abs(d[k]) < 1e-6) { if (Math.abs(o[k]) > half[k]) return Infinity; continue; }
+    const t1 = (-half[k] - o[k]) / d[k], t2 = (half[k] - o[k]) / d[k];
+    near = Math.max(near, Math.min(t1, t2)); far = Math.min(far, Math.max(t1, t2));
+  }
+  return near <= far ? near : Infinity;
+}
+
+/** Место камеры для угла: если мебель закрывает вид, камера отходит вдоль одной из ближних стен.
+ *  blocked: какая доля кадра закрыта вплотную стоящей мебелью. */
+function cameraSpot(plan, corner) {
+  const { w, l } = plan, [cx, cz] = CORNERS[corner], turn = lookTurn(w, l), rays = 36;
+  let best = null;
+  const attempt = (sx, sz) => {
+    const x = cx ? w - 0.03 - sx : 0.03 + sx, z = cz ? l - 0.03 - sz : 0.03 + sz;
+    let blocked = 0;
+    for (let i = 0; i < rays; i++) {
+      const a = turn + ((i + 0.5) / rays - 0.5) * ACROSS, dx = (cx ? -1 : 1) * Math.cos(a), dz = (cz ? -1 : 1) * Math.sin(a);
+      let worst = 0;
+      for (const it of plan.items) {
+        if (it.type === 'rug') continue;
+        const reach = ITEMS[it.type].tall ? 2.2 : it.type === 'lamp' || it.type === 'plant' ? 1.2 : 0.7;
+        worst = Math.max(worst, 1 - hitItem(it, x, z, dx, dz) / reach);
+      }
+      blocked += worst / rays;
+    }
+    const cost = blocked + 0.06 * (sx + sz);
+    if (!best || cost < best.cost - 1e-6) best = { x, z, blocked, cost };
+  };
+  attempt(0, 0);
+  for (let s = 0.15; s <= 0.65 * Math.max(w, l); s += 0.15) {
+    if (s <= 0.65 * w) attempt(s, 0);
+    if (s <= 0.65 * l) attempt(0, s);
+  }
+  // Высокая мебель, которая всё равно заслоняет комнату, на этом виде не рисуется
+  best.hidden = plan.items.filter(it => {
+    if (!ITEMS[it.type].tall) return false;
+    let share = 0;
+    for (let i = 0; i < rays; i++) {
+      const a = turn + ((i + 0.5) / rays - 0.5) * ACROSS;
+      if (hitItem(it, best.x, best.z, (cx ? -1 : 1) * Math.cos(a), (cz ? -1 : 1) * Math.sin(a)) < 1.6) share += 1 / rays;
+    }
+    return share > 0.07;
+  });
+  return best;
+}
+// Угол, из которого высокие предметы меньше всего закрывают комнату, а окна видны.
+export function bestCorner(plan) {
+  const { w, l } = plan;
+  let best = 0, bestScore = -Infinity;
+  CORNERS.forEach(([cx, cz], i) => {
+    const X = cx * w, Z = cz * l;
+    let score = -8 * cameraSpot(plan, i).cost;
+    for (const it of plan.items) {
+      const dist = Math.hypot(it.x - X, it.y - Z);
+      const a = it.rot * Math.PI / 180, facing = [-Math.sin(a), Math.cos(a)];
+      const big = it.type === 'sofa' || it.type === 'bed' || it.type === 'kitchen';
+      if (big) score += 1.6 * ((X - it.x) * facing[0] + (Z - it.y) * facing[1]) / (dist || 1);
+    }
+    for (const o of plan.openings) if (o.type === 'window') {
+      const hidden = [cz === 0, cx === 1, cz === 1, cx === 0][o.wall];
+      score += hidden ? -1.5 : 1;
+    }
+    if (score > bestScore) { bestScore = score; best = i; }
+  });
+  return best;
+}
+
+// Карандашный эскиз: бумажные поверхности и рёбра, проведённые дважды с лёгкой дрожью.
+function toPencil(scene) {
+  const paper = new THREE.MeshBasicMaterial({ color: '#fbfaf6', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const lead = new THREE.LineBasicMaterial({ color: '#3a4046', transparent: true, opacity: 0.62 });
+  const meshes = [], rnd = seeded(41);
+  scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const mesh of meshes) {
+    const size = mesh.userData.size;
+    mesh.userData.shared = false;
+    const edges = new THREE.EdgesGeometry(size ? new THREE.BoxGeometry(...size) : mesh.geometry, 24);
+    const p = edges.attributes.position, pts = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+    for (let i = 0; i < p.count; i += 2) {
+      a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1);
+      d.subVectors(b, a);
+      const len = d.length(), long = len > 0.15, j = long ? 0.007 : 0.001;
+      if (long) d.multiplyScalar(0.03 / len); else d.set(0, 0, 0);
+      for (let k = 0; k < (long ? 2 : 1); k++) {
+        const w = () => (rnd() - 0.5) * j * 2 * k;
+        pts.push(a.x - d.x + w(), a.y - d.y + w(), a.z - d.z + w(), b.x + d.x + w(), b.y + d.y + w(), b.z + d.z + w());
+      }
+    }
+    edges.dispose();
+    mesh.material = paper;
+    mesh.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), lead));
+  }
+}
+
+function dispose(scene) {
+  scene.traverse(o => {
+    if (o.userData.shared) return; // модели и материалы библиотеки живут до закрытия страницы
+    o.geometry?.dispose();
+    if (o.material) { if (!o.material.map?.userData.shared) o.material.map?.dispose(); o.material.dispose(); }
+    o.shadow?.map?.dispose();
+  });
+}
+
+function buildScene(plan, style, look, corner, width, height, closed) {
+  const { w: W, l: L } = plan, evening = !!look.evening;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(evening ? '#1b1c20' : shade(look.wall, -0.06));
+  scene.environment = env;
+  scene.environmentIntensity = evening ? 0.16 : 0.5;
+  const m = materials(style, look);
+
+  const floor = plane(W, L, m.floor);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(W / 2, 0, L / 2);
+  const ceiling = plane(W, L, m.ceiling);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set(W / 2, H, L / 2);
+  scene.add(floor, ceiling);
+
+  const [cx, cz] = CORNERS[corner], spot = cameraSpot(plan, corner);
+  const seen = [cz === 1, cx === 0, cz === 0, cx === 1]; // стены напротив камеры
+  // акцентная стена: видимая, предпочтительно без окон
+  const visible = [0, 1, 2, 3].filter(i => seen[i]);
+  const windows = i => plan.openings.filter(o => o.wall === i).length;
+  const accent = visible.sort((a, b) => windows(a) - windows(b) || (b % 2 ? L : W) - (a % 2 ? L : W))[0];
+  for (const i of visible) scene.add(buildWall(i, W, L, m, style, i === accent, plan.openings, evening));
+
+  // Для честного расчёта света комната замкнута: ближние стены видны только изнутри
+  if (closed) for (const i of [0, 1, 2, 3].filter(k => !seen[k])) {
+    const g = wallFrame(i, W, L), wall = plane(i % 2 ? L : W, H, m.wall);
+    wall.position.y = H / 2;
+    g.add(wall);
+    scene.add(g);
+  }
+
+  for (const it of plan.items) {
+    if (spot.hidden.includes(it)) continue;
+    const g = new THREE.Group();
+    const a = it.rot * Math.PI / 180;
+    const fromBehind = -Math.sin(a) * (cx * W - it.x) + Math.cos(a) * (cz * L - it.y) < 0;
+    const real = placeReal(g, it, m, style.key, fromBehind);
+    const lamp = real ? real[0] : build[it.type](g, it.w, it.d, m, style.legs, fromBehind);
+    g.position.set(it.x, 0, it.y);
+    g.rotation.y = -it.rot * Math.PI / 180;
+    if (lamp && evening) {
+      const p = new THREE.PointLight('#ffc078', lamp[3] * 4.5, 7, 1.8);
+      p.position.set(lamp[0], lamp[1], lamp[2]);
+      g.add(p);
+    }
+    scene.add(g);
+  }
+
+  // Солнце светит из окна, если оно есть, иначе со стороны камеры
+  const win = plan.openings.find(o => o.type === 'window' && seen[o.wall]);
+  const dir = win ? [[0.25, -1], [1, 0.25], [0.25, 1], [-1, 0.25]][win.wall] : [cx - 0.5, cz - 0.5];
+  const sun = new THREE.DirectionalLight(evening ? '#ffcf9a' : '#fff1dc', evening ? 0.35 : 2.1);
+  sun.position.set(W / 2 + dir[0] * 4, 5.5, L / 2 + dir[1] * 4);
+  sun.target.position.set(W / 2, 0, L / 2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 16 });
+  sun.shadow.radius = 7;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target);
+  scene.add(new THREE.HemisphereLight('#ffffff', shade(look.floorColor, 0.05), evening ? 0.18 : 0.65));
+  if (evening) {
+    const main = new THREE.PointLight('#ffd6a0', 9, 0, 1.8);
+    main.position.set(W / 2, H - 0.35, L / 2);
+    main.castShadow = true;
+    main.shadow.mapSize.set(1024, 1024);
+    main.shadow.radius = 6;
+    main.shadow.normalBias = 0.03;
+    scene.add(main);
+  }
+
+  // Камера стоит внутри комнаты. Угол зрения уже угла комнаты, поэтому ближние стены не попадают в кадр.
+  const aspect = width / height, turn = lookTurn(W, L);
+  const camera = new THREE.PerspectiveCamera(2 * Math.atan(Math.tan(ACROSS / 2) / Math.max(aspect, 1.5)) * 180 / Math.PI, aspect, 0.05, 40);
+  camera.position.set(spot.x, 1.7, spot.z);
+  camera.lookAt(spot.x + (cx ? -1 : 1) * Math.cos(turn), 1.4, spot.z + (cz ? -1 : 1) * Math.sin(turn));
+  camera.updateMatrixWorld();
+  return { scene, camera };
+}
+
+/** plan: {w, l, items:[{type,x,y,rot,w,d}], openings:[{type,wall,t,w}]}
+ *  look: вариант стиля + {evening}; corner: 0..3; pencil: карандашный эскиз */
+export function renderRoom(plan, style, look, corner, { width = 1200, height = 800, pencil = false } = {}) {
+  init();
+  renderer.setSize(width, height, false);
+  const evening = !!look.evening;
+  const { scene, camera } = buildScene(plan, style, look, corner, width, height, false);
+  if (pencil) {
+    toPencil(scene);
+    scene.background = new THREE.Color('#fbfaf6');
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.render(scene, camera);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const drawing = renderer.domElement.toDataURL('image/jpeg', 0.92);
+    dispose(scene);
+    return drawing;
+  }
+
+  const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
+  const composer = new EffectComposer(renderer, target);
+  composer.addPass(new RenderPass(scene, camera));
+  const ao = new GTAOPass(scene, camera, width, height);
+  ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.4, thickness: 1, scale: 1.1 });
+  composer.addPass(ao);
+  composer.addPass(new OutputPass());
+  renderer.toneMappingExposure = evening ? 1.1 : 1.08;
+  composer.render();
+  const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
+
+  composer.passes.forEach(p => p.dispose?.());
+  composer.dispose();
+  target.dispose();
+  dispose(scene);
+  return url;
+}
+
+/** Честный расчёт света (path tracing), как в Corona и V-Ray. Долго, но бесплатно и на самом устройстве.
+ *  onProgress(доля, картинка); signal останавливает расчёт. */
+export async function traceRoom(plan, style, look, corner, { width = 1200, height = 800, samples = 64, onProgress, signal } = {}) {
+  init();
+  const { WebGLPathTracer, GradientEquirectTexture } = await import('three-gpu-pathtracer');
+  const evening = !!look.evening;
+  const { scene, camera } = buildScene(plan, style, look, corner, width, height, true);
+  const drop = [];
+  scene.traverse(o => {
+    if (o.isHemisphereLight || o.isDirectionalLight) drop.push(o); // весь свет идёт из окна и ламп
+    if (o.isRectAreaLight) o.intensity *= evening ? 1 : 3.2;
+    if (o.isMesh && o.material.isMeshBasicMaterial)
+      o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: o.material.color, roughness: 1 });
+  });
+  drop.forEach(o => o.removeFromParent());
+  const sky = new GradientEquirectTexture();
+  sky.topColor.set(scene.background); sky.bottomColor.set(scene.background);
+  sky.update();
+  scene.environment = sky; scene.environmentIntensity = 0.4;
+
+  const own = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  own.setSize(width, height, false);
+  own.toneMapping = THREE.ACESFilmicToneMapping;
+  own.toneMappingExposure = evening ? 1.1 : 1.15;
+  const tracer = new WebGLPathTracer(own);
+  // Небольшие куски: на слабой видеокарте длинный кусок Windows принимает за зависание и сбрасывает драйвер
+  const tiles = Math.ceil(Math.sqrt(width * height / 60000));
+  tracer.tiles.set(tiles, tiles);
+  tracer.bounces = 6;
+  tracer.filterGlossyFactor = 0.6;
+  tracer.renderDelay = 0; tracer.fadeDuration = 0; tracer.minSamples = 1;
+  tracer.dynamicLowRes = false;
+  tracer.renderToCanvas = false;
+  const denoiser = createDenoiser(own, scene, camera, width, height);
+  const picture = quality => {
+    denoiser.show(tracer.target.texture, tracer.samples);
+    return own.domElement.toDataURL('image/jpeg', quality);
+  };
+  try {
+    tracer.setScene(scene, camera);
+    const gl = own.getContext();
+    // Ждём, пока видеокарта доделает кусок: очередь не копится, страница отзывается на нажатия
+    const settle = async () => {
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      do await new Promise(r => setTimeout(r)); while (sync && !gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED);
+      if (gl.isContextLost()) throw new Error('WebGL context lost');
+      gl.deleteSync(sync);
+    };
+    let shown = 0;
+    while (tracer.samples < samples && !signal?.aborted) {
+      tracer.renderSample();
+      await settle();
+      const done = Math.floor(tracer.samples);
+      if (done >= shown + 8 && done < samples) { shown = done; onProgress?.(done / samples, picture(0.85)); }
+    }
+    if (signal?.aborted) return null;
+    const final = picture(0.94);
+    await settle();
+    return final;
+  } finally {
+    denoiser.dispose(); sky.dispose(); // память расчёта освобождает forceContextLoss: tracer.dispose() в 0.0.23 падает
+    dispose(scene);
+    own.dispose(); own.forceContextLoss();
+  }
+}

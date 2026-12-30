@@ -1,0 +1,121 @@
+// Отсканированные модели и материалы Poly Haven (лицензия CC0, можно в коммерческих проектах).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const ROOT = 'https://dl.polyhaven.org/file/ph-assets/';
+const manager = new THREE.LoadingManager();
+// В библиотеке текстуры моделей лежат отдельно от gltf
+manager.setURLModifier(url => url.replace(/Models\/gltf\/1k\/([^/]+)\/textures\//, 'Models/jpg/1k/$1/'));
+const gltf = new GLTFLoader(manager), images = new THREE.TextureLoader(manager);
+
+// Размер рисунка в метрах
+const SURFACES = {
+  laminate_floor_02: 1.7, herringbone_parquet: 3.4, concrete_floor_02: 2, red_brick_03: 1,
+  whitewashed_brick: 2, painted_plaster_wall: 2, oak_veneer_01: 1.83, rough_linen: 0.27, curly_teddy_natural: 0.33,
+};
+
+// Модель для каждого предмета: общая и особые для стиля
+const MODELS = {
+  armchair: { any: 'modern_arm_chair_01', midcentury: 'mid_century_lounge_chair', classic: 'ArmChair_01' },
+  coffee: { any: 'modern_coffee_table_01', loft: 'industrial_coffee_table', minimal: 'coffee_table_round_01', classic: 'coffee_table_round_01' },
+  tv: { any: 'modern_wooden_cabinet' },
+  night: { any: 'side_table_01', classic: 'ClassicNightstand_01' },
+  shelf: { any: 'steel_frame_shelves_01', scandi: 'wooden_display_shelves_01', japandi: 'wooden_display_shelves_01' },
+  dining: { any: 'wooden_table_02' },
+  chair: { any: 'dining_chair_02' },
+  desk: { any: 'wooden_table_02', loft: 'metal_office_desk' },
+  plant: { any: 'potted_plant_01' },
+};
+const DECOR = ['modern_ceiling_lamp_01', 'ceramic_vase_01', 'ceramic_vase_02', 'ceramic_vase_04', 'hanging_picture_frame_01'];
+
+const loaded = new Map(); // id -> готовый ресурс или null, если не загрузился
+const pending = new Map();
+
+function once(id, load) {
+  if (!pending.has(id)) pending.set(id, load().then(r => { loaded.set(id, r); }, err => {
+    console.warn('Poly Haven', id, err);
+    pending.delete(id); // в следующий раз попробуем снова
+  }));
+  return pending.get(id);
+}
+
+function averageColor(image) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const g = c.getContext('2d');
+  g.drawImage(image, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data, sum = new THREE.Color(0, 0, 0), one = new THREE.Color();
+  for (let i = 0; i < d.length; i += 4) sum.add(one.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace));
+  return sum.multiplyScalar(4 / d.length);
+}
+
+async function loadSurface(id) {
+  const [map, normalMap, roughnessMap] = await Promise.all(['diff', 'nor_gl', 'rough'].map(kind =>
+    images.loadAsync(`${ROOT}Textures/jpg/1k/${id}/${id}_${kind}_1k.jpg`)));
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, normalMap, roughnessMap]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.setScalar(1 / SURFACES[id]);
+    t.anisotropy = 8;
+    t.userData.shared = true;
+  }
+  return { map, normalMap, roughnessMap, average: averageColor(map.image) };
+}
+
+async function loadModel(id) {
+  const { scene } = await gltf.loadAsync(`${ROOT}Models/gltf/1k/${id}/${id}_1k.gltf`);
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    o.userData.shared = true;
+    for (const t of Object.values(o.material)) if (t?.isTexture) { t.anisotropy = 8; t.userData.shared = true; }
+  });
+  return { scene, box: new THREE.Box3().setFromObject(scene) };
+}
+
+const modelId = (type, style) => MODELS[type] && (MODELS[type][style] || MODELS[type].any);
+
+/** Загружает всё нужное для плана. Без интернета сцена построится из простых форм. */
+export function loadAssets(plan, style) {
+  const ids = new Set([...plan.items.map(i => modelId(i.type, style)).filter(Boolean), ...DECOR]);
+  return Promise.all([
+    ...Object.keys(SURFACES).map(id => once(id, () => loadSurface(id))),
+    ...[...ids].map(id => once(id, () => loadModel(id))),
+  ]);
+}
+
+/** Материал из библиотеки, перекрашенный в нужный цвет с сохранением рисунка. */
+export function surface(id, color, extra = {}) {
+  const s = loaded.get(id);
+  if (!s) return null;
+  const c = new THREE.Color(color), a = s.average;
+  const { relief = 1, ...rest } = extra;
+  return new THREE.MeshStandardMaterial({
+    color: new THREE.Color(c.r / a.r, c.g / a.g, c.b / a.b),
+    map: s.map, normalMap: s.normalMap, roughnessMap: s.roughnessMap,
+    normalScale: new THREE.Vector2(relief, relief), ...rest,
+  });
+}
+
+/** Копия модели: стоит на полу, центр в нуле. size: {w} или {h} в метрах, maxD ограничивает глубину,
+ *  tall задаёт высоту отдельно (столы разной ширины одинаковой высоты). */
+export function model(id, { w, h, maxD = Infinity, tall } = {}) {
+  const m = loaded.get(id);
+  if (!m) return null;
+  const size = m.box.getSize(new THREE.Vector3()), mid = m.box.getCenter(new THREE.Vector3());
+  let k = w ? w / size.x : h ? h / size.y : 1;
+  k = Math.min(k, maxD / size.z);
+  const g = new THREE.Group(), copy = m.scene.clone(true);
+  copy.position.sub(new THREE.Vector3(mid.x, m.box.min.y, mid.z));
+  g.add(copy);
+  g.scale.setScalar(k);
+  if (tall) g.scale.y = tall / size.y;
+  g.userData.size = size.multiply(g.scale);
+  return g;
+}
+
+export const itemModel = (type, style, size) => {
+  const id = modelId(type, style);
+  return id ? model(id, size) : null;
+};
