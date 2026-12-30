@@ -36,3 +36,23 @@ test('a chair pushed deep into the table is reported', async () => {
   expect(keys(2)).toContain('overlap');
   expect(keys(1.5)).not.toContain('overlap');
 });
+
+test('a kitchen run keeps a worktop between sink and hob, and sockets stay clear of both', async () => {
+  const { typical } = await import('../layouts.js'), { kitchenParts } = await import('../catalog.js'), { placePower } = await import('../power.js');
+  for (const [w, l] of SIZES.kitchen) {
+    const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical('kitchen', { w, l }) };
+    const it = plan.items.find(i => i.type === 'kitchen'), k = kitchenParts(it, plan), wall = it.rot / 90;
+    expect(k.fridge, `${w} x ${l} m`).toBeTruthy();
+    expect(Math.abs(k.sink - k.hob)).toBeGreaterThan(1);
+    const start = wall === 0 ? it.x : it.y, dir = wall === 3 ? -1 : 1;
+    for (const p of placePower(plan, 'kitchen').filter(q => q.type === 'socket' && q.wall === wall))
+      for (const i of [k.sink, k.hob]) expect(Math.abs(p.t - start - dir * (k.x + k.at(i))), `${w} x ${l} m`).toBeGreaterThan(0.3);
+  }
+});
+
+test('the sink follows the pipe marked on the plan', async () => {
+  const { kitchenParts } = await import('../catalog.js');
+  const it = { type: 'kitchen', x: 2, y: 0.33, rot: 0, w: 3, d: 0.62 }, plan = { w: 4, l: 4, openings: [], points: [{ type: 'sink', wall: 0, t: 3.2, w: 0.6 }] };
+  const k = kitchenParts(it, plan);
+  expect(Math.abs(2 + k.x + k.at(k.sink) - 3.2)).toBeLessThan(0.31);
+});

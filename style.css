@@ -526,17 +526,17 @@ input[type=range] { accent-color: var(--accent); }
 .paper { overflow: hidden; }
 #sheetSvg { max-height: 78vh; }
 #sheetSvg *, svg.sheet * { fill: none; stroke: #1a2024; stroke-width: 8; }
-#sheetSvg text, svg.sheet text { stroke: none; fill: #1a2024; text-anchor: middle; dominant-baseline: central; font-family: Arial, sans-serif; }
+#sheetSvg text[class], svg.sheet text[class] { stroke: #fff; stroke-width: 34; stroke-linejoin: round; paint-order: stroke; }
+#sheetSvg text, svg.sheet text { fill: #1a2024; text-anchor: middle; dominant-baseline: central; font-family: Arial, sans-serif; }
 #sheetSvg .WALLS_FILL, svg.sheet .WALLS_FILL { fill: #c4c9cf; stroke: none; }
 #sheetSvg :is(.WALLS, .STRUCTURE), svg.sheet :is(.WALLS, .STRUCTURE) { stroke-width: 18; }
 #sheetSvg :is(.DIM_ROOM, .DIM_OPENINGS), svg.sheet :is(.DIM_ROOM, .DIM_OPENINGS) { stroke-width: 6; }
 #sheetSvg .DIM_POINTS, svg.sheet .DIM_POINTS, #sheetSvg .ELECTRIC, svg.sheet .ELECTRIC { stroke: #1c5fb0; }
 #sheetSvg .DIM_FURNITURE, svg.sheet .DIM_FURNITURE { stroke: #8b1a8f; stroke-width: 6; }
 #sheetSvg .DIM_POSITION, svg.sheet .DIM_POSITION { stroke: #a84d00; stroke-width: 6; }
-#sheetSvg text.DIM_POINTS, svg.sheet text.DIM_POINTS { fill: #1c5fb0; stroke: none; }
-#sheetSvg text.DIM_FURNITURE, svg.sheet text.DIM_FURNITURE { fill: #8b1a8f; stroke: none; }
-#sheetSvg text.DIM_POSITION, svg.sheet text.DIM_POSITION { fill: #a84d00; stroke: none; }
-#sheetSvg text.DIM_ROOM, svg.sheet text.DIM_ROOM, #sheetSvg text.DIM_OPENINGS, svg.sheet text.DIM_OPENINGS { stroke: none; }
+#sheetSvg text.DIM_POINTS, svg.sheet text.DIM_POINTS { fill: #1c5fb0; }
+#sheetSvg text.DIM_FURNITURE, svg.sheet text.DIM_FURNITURE { fill: #8b1a8f; }
+#sheetSvg text.DIM_POSITION, svg.sheet text.DIM_POSITION { fill: #a84d00; }
 
 @media (max-width: 820px) {
   .top { flex-wrap: wrap; padding: 8px 16px; gap: 6px 4px; }

@@ -1,7 +1,7 @@
 // Рабочий чертёж с размерами. Одна модель, два вида: DXF для AutoCAD и SVG для экрана и печати.
 // Миллиметры, ось Y вверх, как в AutoCAD. Начало координат: левый нижний угол комнаты внутри.
 import { leavesOf, wallPoint } from './check.js';
-import { isBuilt } from './catalog.js';
+import { isBuilt, kitchenParts } from './catalog.js';
 
 const MM = 1000, WALL = 180, BIG = 120, SMALL = 95; // толщина стены, высота размерного текста
 const ANGLE = [0, 270, 180, 90]; // поворот блока проёма на каждой стене
@@ -15,7 +15,8 @@ const text = (layer, x, y, h, value, angle = 0, left = false) => ['text', layer,
 const DIGIT = 0.78; // ширина знака относительно высоты
 
 /** Условные обозначения мебели. Спинка сверху (+b), лицо вниз. */
-function symbol({ type, w, d }) {
+function symbol(it, plan) {
+  const { type, w, d } = it;
   const F = 'FURNITURE', a = w * MM / 2, b = d * MM / 2, l = (...p) => line(F, ...p);
   if (ROUND.includes(type)) return [['arc', F, 0, 0, a, 0, 360], ...(type === 'lamp' ? [['arc', F, 0, 0, a * 0.45, 0, 360]] : [0, 45, 90, 135, 180, 225, 270, 315].map(q => { const c = Math.cos(q * Math.PI / 180) * a, s = Math.sin(q * Math.PI / 180) * a; return l(c * 0.6, s * 0.6, c, s); }))];
   if (type === 'column' || type === 'pier') return [['solid', 'WALLS_FILL', [-a, -b], [a, -b], [a, b], [-a, b]], ...box('STRUCTURE', -a, -b, a, b)];
@@ -36,8 +37,10 @@ function symbol({ type, w, d }) {
   if (type === 'chair') s.push(l(-a, b - 70, a, b - 70));
   if (type === 'night') s.push(['arc', F, 0, 0, Math.min(a, b) * 0.5, 0, 360]);
   if (type === 'kitchen') {
-    s.push(...box(F, -a + 250, -b + 120, -a + 750, b - 120)); // мойка
-    for (const [x, y] of [[-140, -110], [140, -110], [-140, 110], [140, 110]]) s.push(['arc', F, a - 500 + x, y, 80, 0, 360]); // плита
+    const k = kitchenParts(it, plan), sx = (k.x + k.at(k.sink)) * MM, hx = (k.x + k.at(k.hob)) * MM;
+    s.push(...box(F, sx - 220, -190, sx + 220, 190)); // мойка
+    for (const [x, y] of [[-130, -110], [130, -110], [-130, 110], [130, 110]]) s.push(['arc', F, hx + x, y, 80, 0, 360]); // плита
+    if (k.fridge) { const x0 = (k.fridge.x - k.fridge.w / 2) * MM, x1 = (k.fridge.x + k.fridge.w / 2) * MM; s.push(...box(F, x0, -b, x1, b), l(x0, -b, x1, b), l(x0, b, x1, -b)); }
   }
   if (type === 'toilet') s.push(l(-a, b - 170, a, b - 170), ['arc', F, 0, -b + a + 30, a * 0.72, 0, 360]);
   if (type === 'basin') s.push(['arc', F, 0, -20, Math.min(a, b) * 0.7, 0, 360], ['arc', F, 0, -20, 22, 0, 360]);
@@ -46,6 +49,25 @@ function symbol({ type, w, d }) {
   if (type === 'washer') s.push(['arc', F, 0, 0, Math.min(a, b) * 0.6, 0, 360], l(-a, -b + 50, a, -b + 50));
   if (type === 'rug') s.push(...box(F, -a + 80, -b + 80, a - 80, b - 80));
   return s;
+}
+
+/** Место для подписи внутри предмета, где её меньше всего пересекают линии знака. */
+function clearest({ shape, rot }, boxAt, x, y, hw, hh) {
+  const r = rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), dots = [];
+  const dot = (u, v) => dots.push([x + u * c - v * s, y + u * s + v * c]);
+  for (const [kind, , ...p] of shape) {
+    if (kind === 'line') { const n = Math.ceil(Math.hypot(p[2] - p[0], p[3] - p[1]) / 25); for (let i = 0; i <= n; i++) dot(p[0] + (p[2] - p[0]) * i / n, p[1] + (p[3] - p[1]) * i / n); }
+    if (kind === 'arc') for (let q = 0; q < 360; q += 15) dot(p[0] + p[2] * Math.cos(q * Math.PI / 180), p[1] + p[2] * Math.sin(q * Math.PI / 180));
+  }
+  let best = [x, y], low = Infinity;
+  const steps = [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.75, -0.75];
+  for (const kx of steps) for (const ky of steps) {
+    const at = [x + kx * hw, y + ky * hh], b = boxAt(...at);
+    if (b[0] < x - hw + 20 || b[2] > x + hw - 20 || b[1] < y - hh + 20 || b[3] > y + hh - 20) continue;
+    const cost = dots.filter(([u, v]) => u > b[0] - 25 && u < b[2] + 25 && v > b[1] - 25 && v < b[3] + 25).length + Math.abs(kx) + Math.abs(ky);
+    if (cost < low) { low = cost; best = at; }
+  }
+  return best;
 }
 
 /** Размер между p1 и p2. q1, q2: концы размерной линии. wall: у какого конца стена (для узких зазоров). */
@@ -142,12 +164,15 @@ export function drawing(plan, { names = t => t.toUpperCase(), info = [], words =
     kind.n++; kinds.set(key, kind);
     const [x, y] = up([it.x, it.y]), turn = it.rot * Math.PI / 180, c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
     const hw = (it.w * c + it.d * s) * MM / 2, hh = (it.w * s + it.d * c) * MM / 2;
-    inserts.push({ name: key, layer: isBuilt(it) ? 'STRUCTURE' : 'FURNITURE', x, y, rot: -it.rot, shape: symbol(it) });
+    const parts = it.type === 'kitchen' ? kitchenParts(it, plan) : null; // у кухонь одного размера порядок шкафов может быть разным
+    inserts.push({ name: parts ? `${key}_${parts.x < 0 ? 'L' : 'R'}${parts.sink}${parts.hob}` : key, layer: isBuilt(it) ? 'STRUCTURE' : 'FURNITURE', x, y, rot: -it.rot, shape: symbol(it, plan) });
     const flat = it.type === 'rug', long = `${kind.no} ${names(it.type)}`, side = hh > hw * 1.4, room = (side ? hh : hw) * 2 - 80;
     const whole = !ROUND.includes(it.type) && !isBuilt(it) && it.type !== 'chair' && it.type !== 'night', value = whole ? long : String(kind.no);
-    const h = Math.min(SMALL, room / (value.length * DIGIT)), ly = flat ? y - hh + 170 : y, len = value.length * h * DIGIT;
-    shapes.push(text('LABELS', x, ly, h, value, side ? 90 : 0));
-    labels.push(side ? [x - h / 2, ly - len / 2, x + h / 2, ly + len / 2] : [x - len / 2, ly - h / 2, x + len / 2, ly + h / 2]);
+    const h = Math.min(SMALL, room / (value.length * DIGIT)), len = value.length * h * DIGIT;
+    const boxAt = (lx, ly) => (side ? [lx - h / 2, ly - len / 2, lx + h / 2, ly + len / 2] : [lx - len / 2, ly - h / 2, lx + len / 2, ly + h / 2]);
+    const [lx, ly] = flat ? [x, y - hh + 170] : whole ? clearest(inserts.at(-1), boxAt, x, y, hw, hh) : [x, y];
+    shapes.push(text('LABELS', lx, ly, h, value, side ? 90 : 0));
+    labels.push(boxAt(lx, ly));
     if (!flat) bodies.push([x - hw, y - hh, x + hw, y + hh]);
   }
 
@@ -242,7 +267,7 @@ export function drawingSvg(model) {
   return { box: `${n(x0 - 20)} ${n(-y1 - 20)} ${n(x1 - x0 + 40)} ${n(y1 - y0 + 40)}`,
     markup: model.shapes.filter(s => s[0] === 'solid').map(s => draw(s)).join('')
       + model.inserts.map(i => `<g transform="translate(${n(i.x)} ${n(-i.y)}) rotate(${-i.rot})">${i.shape.map(s => draw(s)).join('')}</g>`).join('')
-      + model.shapes.filter(s => s[0] !== 'solid').map(s => draw(s)).join('') + model.dims.map(d => d.shape.map(s => draw(s)).join('')).join('') };
+      + [...model.shapes.filter(s => s[0] !== 'solid'), ...model.dims.flatMap(d => d.shape)].sort((a, b) => (a[0] === 'text') - (b[0] === 'text')).map(s => draw(s)).join('') }; // надписи поверх линий
 }
 
 // ---------- DXF ----------
