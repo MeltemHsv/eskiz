@@ -474,13 +474,16 @@ $('tweaks').onclick = async e => {
   if (d.key) v.look[d.key] = d.color;
   if (d.light) v.look.evening = d.light === '1';
   if (d.corner) v.corner = +d.corner;
+  await redraw(v);
+  drawDetail();
+};
+async function redraw(v) {
   await loadAssets(state.plan, v.style);
   await tick();
   v.url = draw(v);
   v.photo = v.preview = null; v.busy = false;
-  drawDetail();
   save();
-};
+}
 $('back').onclick = () => { go('result'); drawVariants(); };
 
 async function printSheet(v) {
@@ -521,6 +524,7 @@ function drawOffer() {
   $('offerNext').value = state.offer.next;
   $('offerOption').innerHTML = state.variants.map((_, i) => `<option value="${i}">${lookName(i)}</option>`).join('');
   $('offerOption').value = offerIndex();
+  $('offerView').innerHTML = [0, 1, 2, 3].map(i => `<button type="button" data-corner="${i}" aria-label="${t('detail.view')} ${i + 1}">${i + 1}</button>`).join('');
   document.querySelectorAll('[data-studio]').forEach(el => { el.value = studio[el.dataset.studio]; });
   $('rates').innerHTML = `<span></span><span>${t('studio.price')}</span><span>${t('studio.weeks')}</span>` + PACKS.map(p => `<b>${t('pack.' + p)}</b>${
     ['price', 'weeks'].map(k => `<input type="number" min="0" step="any" inputmode="decimal" data-rate="${k}" data-pack="${p}" value="${studio[k][p]}" aria-label="${t('pack.' + p)}: ${t('studio.' + k)}">`).join('')}`).join('');
@@ -529,6 +533,9 @@ function drawOffer() {
 function drawOfferDoc() {
   $('packs').innerHTML = PACKS.map(p => `<label><input type="radio" name="pack" value="${p}" ${p === state.offer.pack ? 'checked' : ''}>
     <span><b>${t('pack.' + p)}</b><em>${money(offerArea() * studio.price[p])}</em></span></label>`).join('');
+  const { look, corner } = state.variants[offerIndex()], evening = !!look.evening;
+  $('offerLight').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.light === '1') === evening));
+  $('offerView').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.corner === corner));
   $('studioSample').hidden = !studio.sample;
   $('logoRemove').hidden = !studio.logo;
   $('offerDoc').innerHTML = offerMarkup();
@@ -559,6 +566,14 @@ $('packs').onchange = e => {
 $('offerArea').oninput = e => { state.offer.area = +e.target.value > 0 ? +e.target.value : null; drawOfferDoc(); save(); };
 $('offerNext').oninput = e => { state.offer.next = e.target.value.trim(); drawOfferDoc(); save(); };
 $('offerOption').onchange = e => { state.fav = +e.target.value; drawOfferDoc(); save(); };
+$('offerLight').onclick = $('offerView').onclick = async e => {
+  const { light, corner } = e.target.dataset, v = state.variants[offerIndex()];
+  if (light && !!v.look.evening !== (light === '1')) v.look.evening = light === '1';
+  else if (corner && v.corner !== +corner) v.corner = +corner;
+  else return;
+  await redraw(v);
+  if (state.screen === 'offer') drawOfferDoc();
+};
 $('studio').oninput = e => {
   const { studio: key, rate, pack } = e.target.dataset;
   if (key) studio[key] = e.target.value;
