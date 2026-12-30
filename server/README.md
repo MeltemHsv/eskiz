@@ -1,41 +1,41 @@
-# Yapay zekâ sunucusu: kurulum
+# AI server setup
 
-Sunucu siteyi ve `api/` adreslerini aynı yerden yayınlar, bu yüzden `ai.js` değişmeden çalışır.
+The server publishes the site and the `api/` endpoints from the same address, so the browser code needs no server address.
 
-| Adres | Ne yapar |
+| Endpoint | What it does |
 | --- | --- |
-| `GET api/status` | `{"ai": true}` anahtar ayarlı, `{"ai": false}` ayarlı değil. Anahtarın geçerli olduğunu denetlemez. |
-| `POST api/photo` | `{image, prompt}` alır, Google Gemini'ye iletir, cevabı aynen döndürür. |
-| `POST api/layout` | `{image, room, w, l}` alır, çizimdeki mobilya, pencere ve kapıların yerini döndürür. |
+| `GET api/status` | `"ai": true` when a key is set, `"ai": false` when it is not. `"layout"` says the same for sketch reading. It does not check that the key is valid. |
+| `POST api/photo` | Takes `{image, prompt}`, passes it to Google Gemini and returns the answer unchanged. |
+| `POST api/layout` | Takes `{image, room, w, l}` and returns where the furniture, windows and doors are in the sketch. |
 
-Anahtarı hiçbir zaman sohbete, koda veya GitHub'a yazmayın.
+Never put the key in chat, in code or on GitHub.
 
-## Google anahtarı
+## Google key
 
-1. [Google AI Studio](https://aistudio.google.com/) içinde bir API anahtarı oluşturun.
-2. Projede faturalandırmayı açın: görsel modellerinin ücretsiz katmanı yok.
-3. Aynı yerden aylık bir harcama sınırı koyun.
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/).
+2. Turn on billing for its project: the picture models have no free tier.
+3. Set a monthly spending limit there too.
 
-## Kendi bilgisayarınızda
+## On your computer
 
-[Node.js](https://nodejs.org/) (22 veya üstü) gerekir. Depo klasöründe:
+You need [Node.js](https://nodejs.org/) 22 or newer. In the repository folder:
 
-1. `.dev.vars` adında bir dosya oluşturun, içine `GEMINI_API_KEY=` yazıp anahtarınızı ekleyin. Bu dosya `.gitignore` içindedir ve siteden de açılamaz.
-2. `npx wrangler@4 dev` çalıştırın.
-3. http://localhost:8787 adresini açın. http://localhost:8787/api/status `"ai": true` göstermeli.
+1. Create a file named `.dev.vars` with the line `GEMINI_API_KEY=` followed by your key. Git ignores this file and the site does not serve it.
+2. Run `npx wrangler@4 dev`.
+3. Open http://localhost:8787. http://localhost:8787/api/status should show `"ai": true`.
 
-## İnternette (Cloudflare Workers)
+## On the internet (Cloudflare Workers)
 
-Sıra önemli: giriş koruması açılmadan anahtarı eklemeyin. Yoksa adresi bilen herkes sizin hesabınızdan görsel üretebilir.
+The order matters: do not add the key before sign-in protection is on. Otherwise anyone who knows the address can make pictures at your expense.
 
-1. Ücretsiz bir [Cloudflare](https://dash.cloudflare.com/) hesabı açın ve depo klasöründe `npx wrangler@4 deploy` çalıştırın.
-2. Cloudflare panelinde Workers & Pages > eskiz > Access > "Protect this Worker behind Access" > "All traffic" seçin ve yalnızca izinli e-postaları ekleyin. Bunun için hesapta Zero Trust açık olmalı (50 kullanıcıya kadar ücretsiz).
-3. Gizli pencerede siteyi açın, giriş istediğini görün.
-4. `npx wrangler@4 secret put GEMINI_API_KEY` çalıştırın ve anahtarı sorulduğunda yapıştırın.
-5. Giriş yapıp `api/status` adresinin `"ai": true` gösterdiğini kontrol edin, sonra bir görsel üretin.
+1. Create a free [Cloudflare](https://dash.cloudflare.com/) account and run `npx wrangler@4 deploy` in the repository folder.
+2. In the Cloudflare dashboard, open Workers & Pages > eskiz > Access, choose "Protect this Worker behind Access" and "All traffic", and allow only the emails you want. Zero Trust must be on for the account (free for up to 50 users).
+3. Open the site in a private window and check that it asks you to sign in.
+4. Run `npx wrangler@4 secret put GEMINI_API_KEY` and paste the key when asked.
+5. Sign in, check that `api/status` shows `"ai": true`, then make one picture.
 
-GitHub Pages sunucu kodu çalıştıramaz. Oradaki kopya, `api/status` dosyasındaki `{"ai":false}` ile yapay zekâsız çalışmaya devam eder.
+GitHub Pages cannot run server code. A copy there keeps working without AI, because the `api/status` file says `{"ai":false}`.
 
-## İsteğe bağlı ayarlar
+## Optional settings
 
-`LAYOUT_MODEL` (varsayılan `gemini-3.8-flash`), `PHOTO_MODEL` (varsayılan `gemini-nano-banana-2.1`) ve `PHOTO_SIZE` (varsayılan `1K`, `2K` daha pahalıdır).
+`LAYOUT_MODEL` (default `gemini-3.8-flash`), `PHOTO_MODEL` (default `gemini-nano-banana-2.1`) and `PHOTO_SIZE` (default `1K`; `2K` costs more).
