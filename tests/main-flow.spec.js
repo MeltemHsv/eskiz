@@ -14,6 +14,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('sample drawing gives four options and a saved meeting', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await page.locator('.top-start').click();
   await page.locator('#sample').click();
@@ -21,9 +23,9 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
 
   await page.locator('#client').fill('Test client');
   await page.locator('#briefForm button.primary').click();
-  await page.locator('#wishes').fill('Lots of light');
+  await page.locator('#wishes').fill('Lots of light\nA plant in the corner');
   await page.locator('#talkCheck').click();
-  await expect(page.locator('#verdicts > li')).toHaveCount(1);
+  await expect(page.locator('#verdicts > li')).toHaveCount(2);
   await page.locator('#talkNext').click();
   await expect(page.locator('#planSvg .item')).toHaveCount(9); // eight pieces of furniture and one wall projection
 
@@ -36,6 +38,13 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
 
   await page.locator('[data-like="1"]').click();
   await page.locator('#notes').fill('Likes the second option');
+
+  // The liked option opens the client summary: every wish has its answer there
+  await expect(page.locator('#summary')).toContainText('Lots of light');
+  await expect(page.locator('#summary')).toContainText('A plant in the corner');
+  await page.locator('#summary [data-go=offer]').click();
+  await expect(page.locator('#offer')).toBeVisible();
+
   await page.locator('#clients-link').click();
   await expect(page.locator('#clientList .client')).toHaveCount(1);
 
@@ -49,4 +58,5 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
   await card.locator('.open').click();
   await expect(pictures).toHaveCount(4);
   await expect(page.locator('[data-like="1"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
 });

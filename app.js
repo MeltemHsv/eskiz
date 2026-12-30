@@ -1279,7 +1279,7 @@ const li = (kind, head, text, small) => `<li class="${kind}"><b>${head}</b>${tex
 function wishMarkup(v) {
   const kind = verdictState(v), head = esc(v.ask.text);
   if (kind === 'ask' || kind === 'note') return li('info', head, `<em>${t('sum.ask')}</em>`, kind === 'note' ? t('talk.' + v.ask.what) : v.own.missing ? t('talk.missing', { name: t('item.' + v.own.missing) }) : '');
-  if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good') + (own.swapped ? ` ${t('talk.swapped', { name: t('item.' + own.swapped) })}` : ''));
+  if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good') + (v.own.swapped ? ` ${t('talk.swapped', { name: t('item.' + v.own.swapped) })}` : ''));
   const taken = v.choice === 'advice', cant = !taken && v.issues.some(it => it.level === 'fact');
   const why = `<ul class="tell">${whyList(v)}</ul>`;
   if (taken) return `<li class="turned"><b>${head}</b> <em>${t('sum.changed')}</em> ${adviceText(v.advice)}.${v.advice.swapped ? ` ${t('talk.swapped', { name: t('item.' + v.advice.swapped) })}` : ''}${v.advice.left ? ` ${t('talk.partly')}` : ''}<p>${t('sum.why')}</p>${why}</li>`;
