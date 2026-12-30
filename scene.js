@@ -885,8 +885,15 @@ function cameraSpot(plan, corner) {
 export const bestCorner = plan => cornerScores(plan).reduce((best, s, i, all) => (s > all[best] ? i : best), 0);
 /** Углы от лучшего к худшему; здесь важно ещё и то, сколько мебели попадает в кадр. Явно неудачных углов в списке нет. */
 export function viewCorners(plan) {
-  const scores = cornerScores(plan).map((s, i) => s + 4 * framed(plan, i)), order = [0, 1, 2, 3].sort((a, b) => scores[b] - scores[a]);
+  const scores = cornerScores(plan).map((s, i) => s + 4 * framed(plan, i) + facing(plan, i)), order = [0, 1, 2, 3].sort((a, b) => scores[b] - scores[a]);
   return order.filter(i => scores[i] > scores[order[0]] - 2.5);
+}
+// Зеркало над умывальником видно, только если он повёрнут к камере
+function facing(plan, corner) {
+  const { x, z } = cameraSpot(plan, corner), it = plan.items.find(o => o.type === 'basin');
+  if (!it) return 0;
+  const a = it.rot * Math.PI / 180;
+  return -Math.sin(a) * (x - it.x) + Math.cos(a) * (z - it.y) > 0.3 ? 1.5 : 0;
 }
 // Доля мебели, которая видна из угла: крупные предметы весят больше
 function framed(plan, corner) {

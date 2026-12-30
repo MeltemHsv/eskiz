@@ -24,11 +24,11 @@ ${avoid.length ? `Already shown, propose something else: ${JSON.stringify(avoid)
 Rules:
 - The four designs must differ in mood, palette, wall finish and furniture shapes, not only in colour. Use a different ${types.includes('sofa') ? 'sofa' : types.includes('bed') ? 'bed' : 'main piece'} in each.
 - All four stay recognisable as the style, but avoid its most obvious clichés in at least two of them. Every design needs one clear idea.
-- Colours are #rrggbb: wall (main walls, usually light), accent (one accent wall), floorColor, sofaColor (main upholstery), wood (all wooden furniture), rugColor, pop (small bright accents)${wet ? ', stone (worktop and shower tray)' : ''}. Sofa, rug and floor must be easy to tell apart.
+- Colours are #rrggbb: wall (main walls, usually light), accent (one accent wall), floorColor, sofaColor (main upholstery), wood (all wooden furniture, a natural timber colour, never bright yellow or orange), rugColor, pop (small bright accents)${wet ? ', stone (worktop and shower tray)' : ''}. Sofa, rug and floor must be easy to tell apart.
 - For the other fields use exactly one of these words, never the explanation in brackets:
 ${Object.entries(fields).map(([k, v]) => `  ${k}: ${list(v)}`).join('\n')}
 - Models marked "fixed colour" keep their own colour, so build the palette around them.
-- name: two or three words about the idea of this design. The four names share no word and do not name the style or its region. why: one short plain sentence for the client on why this suits the room${wishes.length ? ' and the wishes' : ''}, without mentioning measurements. Both in English (en), Russian (ru) and Azerbaijani (az).`;
+- name: two or three words about the idea of this design. Plain words for the main colour and material, such as "Sage and brass", not poetic ones such as haven, oasis or sanctuary. A colour in the name must be the accent colour. The four names share no word and do not name the style or its region. why: one short plain sentence for the client on why this suits the room${wishes.length ? ' and the wishes' : ''}, without mentioning measurements. Mention only what you chose. Both in English (en), Russian (ru) and Azerbaijani (az). Azerbaijani must be natural everyday language: mint is nanə, jade is nefrit, sage is adaçayı.`;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export async function design(env, body, { gemini, json, fail }) {
@@ -40,13 +40,20 @@ export async function design(env, body, { gemini, json, fail }) {
   const plain = [...Object.values(COLORS), ...(wet ? ['stone'] : []), ...Object.keys(fields)];
   const properties = { name: words, why: words, ...Object.fromEntries(plain.map(k => [k, string])) };
 
-  const r = await gemini(env, {
+  const ask = {
     model: env.DESIGN_MODEL || env.LAYOUT_MODEL || 'gemini-3.5-flash-lite',
     input: [{ type: 'text', text: prompt({ room, w, l, style, wishes, avoid }, types, fields, wet) }],
     response_format: { type: 'text', mime_type: 'application/json', schema: {
       type: 'object', properties: { designs: { type: 'array', items: { type: 'object', properties, required: Object.keys(properties) } } }, required: ['designs'],
     } },
-  }, 25_000);
+  };
+  // Перегруженный Gemini быстро отвечает 503, и второй запрос обычно проходит. Браузер ждёт 28 секунд
+  const start = Date.now();
+  let r = await gemini(env, ask, 25_000);
+  if ([500, 503].includes(r.status) && Date.now() - start < 8000) {
+    await new Promise(done => setTimeout(done, 800));
+    r = await gemini(env, ask, 16_000);
+  }
   if (!r.ok) return r;
 
   let designs;

@@ -56,6 +56,29 @@ test('AI answers are checked before use', async ({ page }) => {
   expect(out.wishes).toEqual([['green', 'children', 'no dark'], ['light', 'no red', 'pets'], ['green', 'no black', 'pets'], []]);
 });
 
+test('designs follow the known wishes, with and without AI', async ({ page }) => {
+  await page.goto('/');
+  const out = await page.evaluate(async idea0 => {
+    const { cleanDesigns, ownDesign, suit } = await import('/design.js'), { STYLES, lookOf } = await import('/catalog.js');
+    const light = c => { const n = parseInt(c.slice(1), 16), v = [n >> 16, n >> 8 & 255, n & 255]; return (Math.max(...v) + Math.min(...v)) / 510; };
+    const green = c => { const n = parseInt(c.slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255]; return g > r && g >= b; };
+    const red = c => { const n = parseInt(c.slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255]; return r > 1.8 * g && r > 1.8 * b; };
+    const bad = [], plan = { items: ['bath', 'toilet', 'basin'].map(type => ({ type })) }, keys = ['wall', 'accent', 'floorColor', 'stone', 'second', 'clad', 'tubOut'];
+    for (const style of Object.keys(STYLES)) for (let i = 0; i < 4; i++) {
+      const base = ownDesign(style, i, plan, lookOf(style, i, true)), a = suit(base, ['green', 'no dark', 'pets'], style, i, true), b = suit(base, ['no red'], style, i, true), same = suit(base, [], style, i, true);
+      if (![a.accent, a.wall].some(green)) bad.push([style, i, 'not green', a.accent]);
+      for (const k of keys) if (a[k] && light(a[k]) < 0.4) bad.push([style, i, k, a[k]]);
+      for (const k of keys) if (b[k] && red(b[k])) bad.push([style, i, 'red', k, b[k]]);
+      if (JSON.stringify(same) !== JSON.stringify(base)) bad.push([style, i, 'changed without a wish']);
+    }
+    const looks = [0, 1, 2, 3].map(i => ownDesign('artdeco', i, plan, lookOf('artdeco', i, true))), ai = cleanDesigns([1, 2, 3, 4].map(() => ({ ...idea0, wood: '#F39C12' })), 'artdeco', plan, looks);
+    return { bad, left: ai.map(d => d.second || d.clad || d.tubOut || ''), wood: ai[0].wood };
+  }, idea(1));
+  expect(out.bad).toEqual([]);
+  expect(out.left).toEqual(['', '', '', '']); // цвета прежней палитры не остались
+  expect(out.wood).not.toBe('#f39c12');
+});
+
 test('AI designs reach the options, and other ideas keep the chosen one', async ({ page }) => {
   const asked = [];
   await page.route('**/api/status', route => route.fulfill({ json: { ai: false, layout: false, design: true } }));
