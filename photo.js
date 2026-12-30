@@ -111,20 +111,35 @@ export function samplePhoto(plan) {
     path(Array.from({ length: 13 }, (_, i) => i / 12 * Math.PI / 2).map(r => P(...at((-h + o.w * Math.sin(r)) * sx, o.w * Math.cos(r) * sy))));
     g.stroke();
   };
+  const covered = (x, y) => plan.items.some(o => {
+    if (o.type === 'rug') return false;
+    const a = o.rot * Math.PI / 180, dx = x - o.x, dy = y - o.y;
+    return Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < o.w / 2 && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) < o.d / 2;
+  });
+  // Край ковра под мебелью не рисуем: линия поперёк кровати читается как её край
+  const rugEdge = (x1, y1, x2, y2) => {
+    const n = 60, at = i => [x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n];
+    for (let i = 0, from = null; i <= n + 1; i++) {
+      const seen = i <= n && !covered(...at(i));
+      if (seen) from ??= i;
+      else if (from !== null) { if (i - 1 > from) line(...at(from), ...at(i - 1)); from = null; }
+    }
+  };
   for (const it of plan.items) {
     const a = it.rot * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
     const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
       const x = sx * it.w / 2, y = sy * it.d / 2;
       return [it.x + x * cos - y * sin, it.y + x * sin + y * cos];
     });
-    q.forEach((p, i) => line(...p, ...q[(i + 1) % 4]));
-    if (isBuilt(it)) { // колонна и короб на набросках заштрихованы
+    q.forEach((p, i) => (it.type === 'rug' ? rugEdge : line)(...p, ...q[(i + 1) % 4]));
+    if (it.type === 'duct') { line(...q[0], ...q[2]); line(...q[1], ...q[3]); continue; } // короб перечёркнут крест-накрест
+    if (isBuilt(it)) { // колонна и выступ стены на набросках заштрихованы
       for (const k of [0.25, 0.5, 0.75]) line(q[0][0] + (q[1][0] - q[0][0]) * k, q[0][1] + (q[1][1] - q[0][1]) * k, q[3][0] + (q[2][0] - q[3][0]) * k, q[3][1] + (q[2][1] - q[3][1]) * k);
       continue;
     }
     const xs = q.map(p => p[0]), ys = q.map(p => p[1]), left = Math.min(...xs), wide = Math.max(...xs) - left;
     // На ковре обычно стоит мебель, поэтому его подпись в углу
-    if (it.type === 'rug') write(it.type, left + 0.3, Math.min(...ys) + 0.13, 0.6); else write(it.type, it.x, it.y, wide);
+    if (it.type === 'rug') write(it.type, left + 0.22, Math.min(...ys) + 0.13, 0.6); else write(it.type, it.x, it.y, wide);
   }
   for (const o of plan.openings) {
     if (o.type === 'door') { door(o); continue; }
