@@ -262,3 +262,4 @@ textarea { width: 100%; resize: vertical; }
   #offerForm { order: 0; }
 }
 @media print { .offer-doc { border: 0; padding: 0; font-size: 14px; } #sheet .offer-look img { width: 100%; } #sheet .offer-doc svg { max-height: none; } #sheet .offer-doc dl { margin: 20px 0; } }
+#readSketch { margin-bottom: 8px; }

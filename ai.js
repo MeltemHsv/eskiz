@@ -1,10 +1,57 @@
-// Фотореалистичная картинка из кадра 3D-сцены. Ключ хранится только на сервере (serve.ps1).
+// Запросы к ИИ: чтение наброска и фотореалистичная картинка. Ключ хранится только на сервере (server/worker.js).
+import { ITEMS, OPENINGS } from './catalog.js';
 
-export async function aiReady() {
+/** Что умеет сервер: photo — фотореалистичные картинки, layout — чтение наброска. */
+export async function aiStatus() {
   try {
-    const r = await fetch('api/status');
-    return r.ok && (await r.json()).ai === true;
-  } catch { return false; }
+    const r = await fetch('api/status'), s = r.ok ? await r.json() : {};
+    return { photo: s.ai === true, layout: s.layout === true };
+  } catch { return { photo: false, layout: false }; }
+}
+
+/** image: data URL распрямлённой комнаты с полем margin метров вокруг. Возвращает { items, openings } в метрах. */
+export async function readSketch(image, { room, w, l, margin }, signal) {
+  const r = await fetch('api/layout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image: image.split(',')[1], room, w, l }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+  });
+  if (!r.ok) throw new Error(`AI ${r.status}`);
+  const found = sketchToPlan(await r.json(), w, l, margin);
+  if (!found.items.length) throw new Error('AI: no furniture found');
+  return found;
+}
+
+const TURN = { down: 0, left: 90, up: 180, right: 270 }; // куда смотрит предмет -> поворот на плане
+const near = (v, base) => Math.min(base * 1.8, Math.max(base * 0.6, v)); // те же пределы, что у кнопок «Уже» и «Шире»
+
+/** Рамки [ymin, xmin, ymax, xmax] в долях 0–1000 -> предметы и проёмы плана в метрах. */
+export function sketchToPlan({ items, openings }, w, l, margin) {
+  const rows = list => (Array.isArray(list) ? list : []).filter(o => Array.isArray(o?.box) && o.box.length === 4 && o.box.every(Number.isFinite));
+  const place = ({ box: [y0, x0, y1, x1] }) => {
+    const X = v => v / 1000 * (w + 2 * margin) - margin, Y = v => v / 1000 * (l + 2 * margin) - margin;
+    return { x: (X(x0) + X(x1)) / 2, y: (Y(y0) + Y(y1)) / 2, bw: X(x1) - X(x0), bh: Y(y1) - Y(y0) };
+  };
+  return {
+    items: rows(items).filter(o => Object.hasOwn(ITEMS, o.type)).map(o => {
+      const { x, y, bw, bh } = place(o), base = ITEMS[o.type];
+      let rot = TURN[o.facing] ?? 0;
+      // Вытянутый предмет нарисован поперёк названного направления: верим рисунку, спинка к ближней стене
+      const long = base.w / base.d, drawn = rot % 180 ? bh / bw : bw / bh;
+      if (long > 1.3 && drawn < 0.77) rot = rot % 180 ? (y < l / 2 ? 0 : 180) : (x < w / 2 ? 270 : 90);
+      const [iw, id] = rot % 180 ? [bh, bw] : [bw, bh];
+      return { type: o.type, x, y, rot, w: near(iw, base.w), d: near(id, base.d) };
+    }),
+    openings: rows(openings).filter(o => Object.hasOwn(OPENINGS, o.type)).map(o => {
+      const { x, y, bw, bh } = place(o);
+      const gap = [Math.abs(y), Math.abs(w - x), Math.abs(l - y), Math.abs(x)];
+      // Вытянутый проём лежит вдоль своей стены, даже если нарисован у угла
+      const walls = bw > bh * 1.5 ? [0, 2] : bh > bw * 1.5 ? [1, 3] : [0, 1, 2, 3];
+      const wall = walls.reduce((a, b) => (gap[b] < gap[a] ? b : a));
+      return { type: o.type, wall, t: wall % 2 ? y : x, w: near(wall % 2 ? bh : bw, OPENINGS[o.type].w) };
+    }),
+  };
 }
 
 function prompt({ room, style, look, evening, wishes }) {

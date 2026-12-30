@@ -105,6 +105,7 @@
     <h1 id="photoTitle"></h1>
     <div id="photoPick">
       <p class="lead" data-t="photo.lead"></p>
+      <p id="photoAi" class="lead" data-t="photo.ai" hidden></p>
       <div class="pick">
         <label class="primary button"><span data-t="photo.take"></span><input id="camera" type="file" accept="image/*" capture="environment"></label>
         <label class="button"><span data-t="photo.choose"></span><input id="gallery" type="file" accept="image/*"></label>
@@ -127,12 +128,13 @@
     <h1 data-t="plan.h1"></h1>
     <p id="planLead" class="lead"></p>
     <div class="planner">
-      <div class="stage"><svg id="planSvg" role="application" data-ta="aria-label:plan.alt"></svg></div>
+      <div id="planStage" class="stage"><svg id="planSvg" role="application" data-ta="aria-label:plan.alt"></svg></div>
       <aside>
         <div id="selected" class="selected"></div>
         <h2 data-t="plan.add"></h2>
         <div id="palette" class="palette"></div>
         <label class="range"><span data-t="plan.opacity"></span><input id="photoOpacity" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+        <button id="readSketch" type="button" hidden></button>
         <button id="autofill" type="button" data-t="plan.auto"></button>
       </aside>
     </div>
