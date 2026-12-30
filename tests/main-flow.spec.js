@@ -25,7 +25,8 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
   await page.locator('#talkCheck').click();
   await expect(page.locator('#verdicts > li')).toHaveCount(1);
   await page.locator('#talkNext').click();
-  await expect(page.locator('#planSvg .item')).toHaveCount(8);
+  // Key pieces of the typical living room, not a total: the sample also gets building parts such as a wall projection
+  for (const type of ['sofa', 'coffee', 'tv', 'armchair']) await expect(page.locator(`#planSvg .item.${type}`)).toHaveCount(1);
 
   await page.locator('#generate').click();
   const pictures = page.locator('#variants .open img');
