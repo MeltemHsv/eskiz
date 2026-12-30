@@ -547,7 +547,7 @@ input[type=range] { accent-color: var(--accent); }
   #steps button:not([aria-current]) { padding: 4px; }
   .paper { overflow-x: auto; }
   #sheetSvg { width: 860px; max-height: none; touch-action: auto; }
-  #sheetStage { --l: 0px; --r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); } /* бледный край: чертёж листается вбок */
+  #sheetScroll { --l: 0px; --r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); } /* бледный край: чертёж листается вбок */
   #steps button[aria-current] { flex: 0 1 auto; gap: 6px; padding: 4px 10px 4px 4px; font-size: .9rem; }
   .pitch h1 { font-size: 2.3rem; }
   .first .pitch { padding-block: clamp(8px, 2vh, 28px) 18px; }
