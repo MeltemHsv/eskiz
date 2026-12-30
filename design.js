@@ -241,6 +241,7 @@ export function suit(look, words, style, i, wet) {
     const c = want[i % want.length], [shift, l, tone] = TONES[i % 4];
     ownPalette(out, style);
     out.accent = hex((HUES[c][2] + shift + 360) % 360, i === 3 ? 0.16 : 0.26, l);
+    if (out.feature === 'brick') out.feature = 'panels'; // цветной кирпич выглядит ненастоящим
     changed = named(tone.map((w, k) => `${w} ${HUES[c][3][k]}`));
   }
   for (const c of Object.keys(HUES)) if (has(`no ${c}`)) for (const k of [...big, 'pop', 'second', 'clad', 'tubOut', 'vessel', 'stone', 'led']) if (out[k] && isHue(out[k], c)) {
@@ -250,12 +251,12 @@ export function suit(look, words, style, i, wet) {
   if (has('no dark') || has('light') && !has('dark')) {
     const least = { wall: [0.82, 0.12], accent: [0.55, 0.3], sofa: [0.5, 0.2], rug: [0.6, 0.2], floorColor: [0.66, 0.12], wood: [0.42, 0.35], stone: [0.8, 0.08] }, low = Object.keys(least).filter(k => out[k] && hsl(out[k])[2] < least[k][0]); // [светлота, насыщенность]
     if (low.some(k => k !== 'wood') || ['second', 'clad', 'tubOut'].some(k => out[k] && hsl(out[k])[2] < 0.4)) { ownPalette(out, style); changed ||= named(LIGHT[i % 4]); }
-    for (const k of low) { const [h, s] = hsl(out[k]); out[k] = hex(k === 'wood' ? 30 : h, k === 'wood' ? least.wood[1] : Math.min(s, least[k][1]), least[k][0] + (k === 'accent' ? i * 0.04 : 0)); }
+    for (const k of low) { const [h, s] = hsl(out[k]); out[k] = hex(k === 'wood' ? 30 : h, k === 'wood' ? least.wood[1] : Math.min(s, want.length && k !== 'accent' && !want.some(c => isHue(out[k], c)) ? 0.06 : least[k][1]), least[k][0] + (k === 'accent' ? i * 0.04 : 0)); }
     if (!out.second) { const [h, s, l] = hsl(out.accent); out.second = hex(h, Math.min(s, 0.3), Math.max(0.45, l - 0.2)); } // иначе второй цвет шашек и узора почти чёрный
   } else if (has('no black')) for (const k of [...big, 'wood', 'stone', 'clad', 'second']) if (out[k] && hsl(out[k])[2] < 0.15) { const [h, s] = hsl(out[k]); out[k] = hex(h, s, 0.3); }
   if (has('no brick') && out.feature === 'brick') out.feature = 'plain';
   if (has('no marble')) for (const k of ['tile', 'tile2', 'tileFloor', 'cladTile']) if (out[k] === 'marble') out[k] = 'large';
-  if (has('no leather') && out.set.sofa === 'leather') out.set.sofa = 'track';
+  if ((has('no leather') || has('no dark')) && out.set.sofa === 'leather') out.set.sofa = 'track';
   if (changed && !out.name) out.name = changed; // прежнее имя называет другой цвет
   return out;
 }

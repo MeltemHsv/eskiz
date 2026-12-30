@@ -62,7 +62,7 @@ test('designs follow the known wishes, with and without AI', async ({ page }) =>
     const { cleanDesigns, ownDesign, suit } = await import('/design.js'), { STYLES, lookOf } = await import('/catalog.js');
     const light = c => { const n = parseInt(c.slice(1), 16), v = [n >> 16, n >> 8 & 255, n & 255]; return (Math.max(...v) + Math.min(...v)) / 510; };
     const green = c => { const n = parseInt(c.slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255]; return g > r && g >= b; };
-    const red = c => { const n = parseInt(c.slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255]; return r > 1.8 * g && r > 1.8 * b; };
+    const red = c => { const n = parseInt(c.slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255]; return r > 1.8 * g && r > 1.8 * b && g < b * 1.15; }; // терракота не красная
     const bad = [], plan = { items: ['bath', 'toilet', 'basin'].map(type => ({ type })) }, keys = ['wall', 'accent', 'floorColor', 'stone', 'second', 'clad', 'tubOut'];
     for (const style of Object.keys(STYLES)) for (let i = 0; i < 4; i++) {
       const base = ownDesign(style, i, plan, lookOf(style, i, true)), a = suit(base, ['green', 'no dark', 'pets'], style, i, true), b = suit(base, ['no red'], style, i, true), same = suit(base, [], style, i, true);
