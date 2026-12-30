@@ -657,7 +657,9 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
     const n = o.w > 1.3 ? 3 : 2;
     for (let k = 1; k < n; k++) box(g, 0.04, h, 0.05, o.x - o.w / 2 + k * o.w / n, y, 0.03, m.trim, 0.004);
     box(g, o.w + 0.16, 0.03, 0.2, o.x, y - 0.03, 0.1, m.trim, 0.006);
-    for (const s of [-1, 1]) {
+    // У душа и ванны штору не вешаем: она попала бы внутрь
+    const sides = [-1, 1].filter(s => { const at = o.x + s * (o.w / 2 + 0.2); return !busy.some(q => ['shower', 'bath'].includes(q.type) && q.b > at - 0.21 && q.a < at + 0.21); });
+    for (const s of sides) {
       const cw = 0.42, geo = new THREE.PlaneGeometry(cw, drop, 60, 1), p = geo.attributes.position;
       for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) / cw * Math.PI * 11) * 0.035);
       geo.computeVertexNormals();
@@ -666,7 +668,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
       c.castShadow = c.receiveShadow = true;
       g.add(c);
     }
-    cylRod(g, o.w + 1, o.x, drop + 0.04, 0.13, m.metal);
+    if (sides.length) cylRod(g, o.w + sides.length * 0.5, o.x + (sides.length === 1 ? sides[0] * 0.25 : 0), drop + 0.04, 0.13, m.metal);
     const light = new THREE.RectAreaLight(evening ? '#41557d' : '#eaf3ff', evening ? 0.6 : 5, o.w, h);
     light.position.set(o.x, y + h / 2, 0.2);
     light.rotation.y = Math.PI;
@@ -1044,8 +1046,8 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   own.toneMappingExposure = evening ? 1.1 : 1.15;
   // Библиотека собирает свой огромный шейдер после каждой настройки, четыре раза на картинку. В Windows это минуты
   // и гигабайты памяти, поэтому пока идёт настройка, сборка выключена (см. ниже, после setScene).
-  const compile = own.compileAsync;
   own.compileAsync = async () => {};
+  let stopped = false;
   const tracer = new WebGLPathTracer(own);
   // Небольшие куски: на слабой видеокарте длинный кусок Windows принимает за зависание и сбрасывает драйвер
   const tiles = Math.ceil(Math.sqrt(width * height / 60000));
@@ -1065,12 +1067,13 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
     // Всё настроено: собираем шейдер один раз, в фоне и сразу для той цели, в которую будем рисовать
     const { _pathTracer: core } = tracer;
     core.material.onBeforeRender();
-    own.compileAsync = (...args) => {
+    // Готовность проверяем сами: проверка из three.js падает, если расчёт остановили раньше
+    own.compileAsync = async mesh => {
       const before = own.getRenderTarget();
       own.setRenderTarget(core.target);
-      const ready = compile.apply(own, args);
+      own.compile(mesh);
       own.setRenderTarget(before);
-      return ready;
+      while (!stopped && !own.info.programs.every(p => p.isReady())) await new Promise(r => setTimeout(r, 10));
     };
     core.material.needsUpdate = true;
     const gl = own.getContext();
@@ -1094,6 +1097,7 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
     await settle();
     return final;
   } finally {
+    stopped = true;
     denoiser.dispose(); sky.dispose(); // память расчёта освобождает forceContextLoss: tracer.dispose() в 0.0.23 падает
     dispose(scene);
     own.dispose(); own.forceContextLoss();
