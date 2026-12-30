@@ -213,6 +213,83 @@ Standart pulludur, mətni kopyalanmayıb. İcmal: nullbarriere.de. Mənzildə qa
 
 **Adi mebel ölçüləri** (Approved Document M, D əlavəsi, sm): kreslo 85 × 85, ikiyerlik divan 85 × 130, üçyerlik divan 85 × 185, jurnal masası 50 × 105, iki nəfərlik çarpayı 200 × 150, bir nəfərlik 190 × 90, dolabça 40 × 40, iki nəfərlik paltar dolabı 60 × 120, 4 / 6 nəfərlik yemək masası 80 × 120 / 80 × 150, iş masası stulla 50 × 105.
 
+## İşıqlandırma
+
+### Azərbaycan. Rəsmi
+
+| Nə | Tələb | Bənd |
+|---|---|---|
+| Yaşayış otaqları və mətbəx | təbii işıq olmalıdır | AzDTN 2.7-2, 9.12; AzDTN 2.7-3, 8.14 |
+| Pəncərə sahəsinin döşəməyə nisbəti | ən azı 1:8, maili divarda və mansardda 1:10 | AzDTN 2.7-2, 9.13; AzDTN 2.7-3, 8.14 |
+| Günəş düşən otaqlar | 1–3 otaqlı mənzildə ən azı 1, 4 və daha çox otaqlıda ən azı 2 otaq | AzDTN 2.7-2, 9.11 |
+| Köməkçi otaq, sanitar qovşaq, mənzildaxili dəhliz | təbii işıq normalaşdırılmır | AzDTN 2.7-2, 9.14 |
+| Binanın girişi, üfüqi / şaquli səth | ən azı 6 / 10 lk | AzDTN 2.7-2, 9.15 |
+| Universal hamam və sanitar qovşaq (əlçatanlıq) | ən azı 100 lk | AzDTN 2.6-5, 6.2 bölməsi |
+| Yanaşı otaqlar arasında işıq fərqi (əlçatanlıq) | ən çox 1:4 | AzDTN 2.6-5, 6.2 bölməsi |
+
+Otaqlar üzrə lüks rəqəmləri bu sənədlərdə yoxdur. Onlar DTN 2.04-05-95 "Təbii və süni işıqlandırma" sənədinə istinad edir, onun mətnini tapmadıq.
+
+### Rusiya: SP 52.13330.2016, cədvəl L.1. İkinci mənbə
+
+Yalnız istiqamət üçündür. Sonrakı dəyişikliklər yoxlanmayıb. [Mətn](https://meganorm.ru/Data2/1/4293747/4293747646.htm)
+
+| Otaq | Ümumi işıq | Harada ölçülür | Sətir |
+|---|---|---|---|
+| Yaşayış otaqları | 150 lk | döşəmədə | 187 |
+| Mətbəx | 150 lk | döşəmədə | 188 |
+| Dəhliz, hamam, tualet | 50 lk | döşəmədə | 189 |
+| İş otağı, ofis (ev kabineti üçün istiqamət) | 300 lk | 0,8 m hündürlükdə | 1 |
+
+İşıq mənbəyinin rəng temperaturu 2400–6800 K olmalıdır (7.1.3).
+
+### İşığın növləri və otaqlar. Tövsiyə
+
+Kanada hökumətinin saytındakı [Home Lighting Design Guide Pocket Book](https://www.canada.ca/en/environment-climate-change/services/energy-efficiency/energy-star/home-lighting-design-guide-pocket-book.html) üzrə. İşıq dörd qatdan yığılır: ümumi, iş, vurğu, dekorativ. Hər qatın öz açarı və ya dimmeri olur.
+
+| Otaq | Ümumi | İş işığı | Vurğu və qeyd |
+|---|---|---|---|
+| Qonaq otağı | yuxarı işıq verən divar lampaları, divara yönəlmiş spotlar | oxu üçün torşer və ya masa lampası | şəkillər; dimmer |
+| Yemək otağı | divara yönəlmiş spotlar | masanın üstünə spot | asma lampa tək kifayət deyil |
+| Mətbəx | tavan işıqları | yuxarı dolabın ön kənarının altında | ayrı açarlar |
+| Yataq otağı | divar boyu işıq və ya yuxarı-aşağı işıq verən asma lampa | parıltısız oxu lampası | dolab işığı qapının üstündə |
+| Hamam | tavan işığı | güzgü yanında üzə yönəlmiş işıq | tualet yanında zəif gecə işığı |
+| Kabinet | həm tavana, həm masaya işıq verən asma lampa | masa lampası | 3500 K |
+| Dəhliz | divara yönəlmiş işıq | yoxdur | bir neçə yerdən açar |
+
+Ev üçün lampa rəngi: 2700–3000 K, kabinet üçün 3500 K.
+
+### İşığın insana təsiri
+
+**Brown və b., PLOS Biology, 2022. Elmi konsensus, qanun deyil.** 18–55 yaşlı, gündüz rejimi olan sağlam böyüklər üçün. [Mətn](https://doi.org/10.1371/journal.pbio.3001571)
+
+| Vaxt | Göz səviyyəsində (təxminən 1,2 m) |
+|---|---|
+| Gündüz | ən azı 250 lk, ilk növbədə gün işığı |
+| Yatmazdan ən azı 3 saat əvvəldən | ən çox 10 lk |
+| Yataqda, gecə | ən çox 1 lk |
+
+Vahid melanopik EDI-dir, adi lüks deyil: adi lüksmetr başqa rəqəm göstərir. Uşaqlar və yaşlılar üçün ehtiyac fərqli ola bilər. Məqalə bu rəqəmlərin görmə və təhlükəsizlik normalarını əvəz etmədiyini yazır.
+
+- Axşam qaranlığında bədən melatonin istehsal edir və yuxu gəlir. Gecə ekran işığı bioloji saatı çaşdıra bilər. [NIGMS](https://www.nigms.nih.gov/education/fact-sheets/Pages/circadian-rhythms)
+- Ekranda pəncərə və tavan işığının parıltısı gözü yorur: ekranı çevirmək, jalüz qoymaq məsləhətdir. [AOA](https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome)
+- 50 yaşda 20 yaşdakından iki dəfəyə qədər çox işıq lazım ola bilər (Kanada bələdçisi).
+
+### Hamamda su və işıq: NF C 15-100, Fransa. İkinci mənbə
+
+[Legrand izahı](https://www.legrand.fr/questions-frequentes/quelle-est-la-norme-nf-c-15-100-pour-la-salle-de-bain) üzrə. Azərbaycan qaydası yoxlanmayıb, seçimi elektrik təsdiqləməlidir.
+
+| Zona | Hara | Lampa |
+|---|---|---|
+| 0 | vannanın və ya duşun içi | yalnız 12 V, IPX7 |
+| 1 | onun üstü, 2,25 m-ə qədər | yalnız 12 V, ən azı IPX4 (su şırnağı varsa IPX5) |
+| 2 | ətrafda 60 sm | ən azı IPX4; 12 V və ya II sinif |
+
+Adi rozetka 0, 1 və 2-ci zonada olmaz.
+
+### Saytda necə hesablanır
+
+`light.js`: lümen = lüks × sahə ÷ 0,5. 0,5 bizim qəbul etdiyimiz ədəddir (işığın yarısı döşəməyə və ya masaya çatır), standartdan deyil. Dəqiq hesab üçün işıq layihəsi lazımdır.
+
 ## Təsdiqlənməyib
 
 Bu mənbələrin mətnini aça bilmədik, ona görə rəqəm yazmamışıq və saytda istifadə etmirik:
@@ -222,9 +299,10 @@ Bu mənbələrin mətnini aça bilmədik, ona görə rəqəm yazmamışıq və s
 - İrlandiya, Technical Guidance Documents
 - Almaniya, MBO § 47 və DIN 18101 qapı ölçüləri
 - Rusiya, SP 54.13330 otaq və qapı ölçüləri
-- Evdə işıqlandırma səviyyəsi (EN 12464-1), televizora baxış məsafəsi (THX, SMPTE)
+- DTN 2.04-05-95 (Azərbaycanda istinad edilən işıqlandırma sənədi), EN 17037 və EN 12464-1
+- Televizora baxış məsafəsi (THX, SMPTE)
 - Noyfert və Panero, Zelnik kitabları: pulludur, tam mətn yoxdur
 
 ## Saytda nə yoxlanılmır
 
-İşıqlandırma səviyyəsi, rozetkaların yeri, elektrik, qaz, su, havalandırma, yanğın təhlükəsizliyi və yükdaşıyan divarlar yoxlanılmır. Bunlar üçün lisenziyalı layihəçi lazımdır.
+İşıq üçün sayt yalnız təxmini rəqəm və məsləhət verir, ölçmür. Rozetkaların yeri, elektrik, qaz, su, havalandırma, yanğın təhlükəsizliyi və yükdaşıyan divarlar yoxlanılmır. Bunlar üçün lisenziyalı layihəçi lazımdır.
