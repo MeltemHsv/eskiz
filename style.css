@@ -104,7 +104,9 @@ textarea { width: 100%; resize: vertical; }
 #detail .titlebar { justify-content: flex-start; }
 .titlebar label { display: flex; align-items: center; gap: 10px; color: var(--soft); }
 .variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px; }
-.variant { position: relative; }
+.variant, .variant .shot { position: relative; }
+.variant .why { margin: 10px 4px 0; color: var(--soft); }
+#designNote:empty { display: none; }
 .variant .open { display: block; width: 100%; padding: 0; overflow: hidden; background: var(--empty); aspect-ratio: 3/2; }
 .variant img, .detail img { display: block; width: 100%; height: auto; }
 .variant.fav .open { border-color: var(--pencil); box-shadow: 0 0 0 3px var(--pencil); }

@@ -11,6 +11,8 @@ import { BATHS, ITEMS, isBuilt, isWet } from './catalog.js';
 import { ROOM_H, windowHeight } from './check.js';
 import { itemModel, surface } from './assets.js';
 import { createDenoiser } from './denoise.js';
+import { FORMS } from './design.js';
+import { drawn, FRONTS, onTable } from './forms.js';
 import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
 
 let H = ROOM_H;               // высота потолка, своя у каждого плана
@@ -358,7 +360,7 @@ const build = {
   bed(g, w, d, m, k) {
     legs(g, w, d, 0.12, m, k);
     box(g, w, 0.2, d, 0, 0.12, 0, m.wood, 0.02);
-    box(g, w + 0.06, 1.05, 0.12, 0, 0.1, -d / 2 + 0.04, k === 'wood' ? m.fabric : m.accentWood, 0.04);
+    if (m.head) m.head(g, w, d, m); else box(g, w + 0.06, 1.05, 0.12, 0, 0.1, -d / 2 + 0.04, k === 'wood' ? m.fabric : m.accentWood, 0.04);
     puff(g, w - 0.04, 0.27, d - 0.1, 0, 0.29, 0.05, m.linen, { n: 9, dome: 0.03 });
     ledUnder(g, w, d, 0.12, m);
     puff(g, w + 0.07, 0.27, d * 0.68, 0, 0.34, d * 0.165, m.linen, { n: 8, dome: 0.08 });
@@ -448,14 +450,19 @@ const build = {
       box(g, c - 0.008, 0.7, 0.018, x, 1.47, -d / 2 + 0.345, m.front, 0.003);
       box(g, c * 0.4, 0.012, 0.02, x, 0.79, d / 2 - 0.005, m.metal, 0);
     }
-    box(g, 0.56, 0.008, 0.48, -w / 2 + 1.5 * c, 0.895, 0, m.screen, 0.003);
-    box(g, 0.5, 0.006, 0.38, w / 2 - 1.2 * c, 0.894, 0, m.metal, 0.002);
-    cyl(g, 0.012, 0.012, 0.28, w / 2 - 1.2 * c, 0.9, -0.22, m.metal, 10);
-    box(g, 0.022, 0.022, 0.2, w / 2 - 1.2 * c, 1.17, -0.13, m.metal, 0.008);
+    hob(g, w, d, m, c);
     ledUnder(g, w - 0.04, d - 0.06, 0.075, m, 'f');
     if (!ledShelf(g, w - 0.1, 1.44, -d / 2 + 0.2, m)) box(g, w - 0.1, 0.012, 0.03, 0, 1.447, -d / 2 + 0.2, m.glow, 0).castShadow = false;
   },
   rug(g, w, d, m) {
+    if (m.oval) {
+      const s = new THREE.Shape().absellipse(0, 0, w / 2, d / 2, 0, Math.PI * 2), geo = new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false, curveSegments: 64 });
+      const uv = geo.attributes.uv, p = geo.attributes.position, whole = m.rug.map?.repeat.x === 1;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, whole ? p.getX(i) / w + 0.5 : p.getX(i), whole ? p.getY(i) / d + 0.5 : p.getY(i));
+      const oval = new THREE.Mesh(geo, m.rug);
+      oval.rotation.x = -Math.PI / 2; oval.position.y = 0.002; oval.receiveShadow = true;
+      return void g.add(oval);
+    }
     const geo = new THREE.BoxGeometry(w, 0.022, d);
     if (!m.rug.map || m.rug.map.repeat.x !== 1) metricUV(geo, [w, 0.022, d]); // рисунок ковра один на весь ковёр
     const mesh = new THREE.Mesh(geo, m.rug);
@@ -463,7 +470,7 @@ const build = {
     mesh.receiveShadow = true;
     g.add(mesh);
   },
-  lamp: (g, w, d, m) => floorLamp(g, m.key, m),
+  lamp: (g, w, d, m) => floorLamp(g, m.set.lamp || m.key, m),
   plant(g, w, d, m) {
     const r = Math.min(w, d) / 2, rnd = seeded(5);
     cyl(g, r * 0.62, r * 0.46, 0.34, 0, 0, 0, m.pot);
@@ -484,6 +491,53 @@ const build = {
     }
   },
 };
+
+// Шкаф с дверцами выбранного рисунка. slide: две-три широкие раздвижные двери
+function wardrobe(g, w, d, m, door, slide) {
+  ledUnder(g, w, d + 0.06, 0.06, m, 'f');
+  const h = Math.min(2.3, H - 0.05), n = slide ? Math.max(2, Math.round(w / 0.85)) : Math.max(2, Math.round(w / 0.5)), c = w / n;
+  box(g, w, h, d - 0.02, 0, 0, -0.01, m.wood);
+  for (let i = 0; i < n; i++) door(g, -w / 2 + (i + 0.5) * c, c, h - 0.12, d / 2 + (slide && i % 2 ? 0.012 : 0), m, i % 2 ? -1 : 1);
+}
+// Кухня: филёнки, рифлёный низ или открытые полки сверху
+function kitchen(g, w, d, m, kind) {
+  const n = Math.max(3, Math.round(w / 0.6)), c = w / n, z = d / 2 - 0.02;
+  box(g, w, 0.08, d - 0.08, 0, 0, -0.04, m.dark, 0);
+  box(g, w, 0.78, d - 0.02, 0, 0.08, -0.01, m.wood, 0);
+  box(g, w + 0.02, 0.035, d, 0, 0.86, 0, m.stone, 0.005);
+  box(g, w, kind === 'open' ? 1.0 : 0.56, 0.015, 0, 0.895, -d / 2 + 0.01, m.splash, 0);
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + (i + 0.5) * c, oven = i === 1;
+    if (oven || kind !== 'fluted') box(g, c - 0.008, 0.74, 0.018, x, 0.1, z, oven ? m.screen : m.front, 0.003);
+    else FRONTS.ribs(g, c - 0.012, 0.74, x, 0.1, z - 0.006, m.front, 0.03);
+    if (kind === 'shaker' && !oven) { FRONTS.frame(g, c - 0.03, 0.7, x, 0.12, z + 0.012, m.wood, 0.06); cyl(g, 0.014, 0.014, 0.025, 0, 0, 0, m.metal, 14).position.set(x + (i % 2 ? -1 : 1) * (c / 2 - 0.045), 0.74, z + 0.03); }
+    else box(g, c * 0.4, 0.012, 0.02, x, 0.79, d / 2 - 0.005, m.metal, 0);
+  }
+  if (kind === 'open') {
+    const rnd = seeded(13);
+    for (const y of [1.45, 1.82]) {
+      box(g, w * 0.94, 0.035, 0.24, 0, y, -d / 2 + 0.13, m.wood, 0.004);
+      for (let x = -w * 0.43; x < w * 0.43; x += 0.13 + rnd() * 0.14) { const r = 0.03 + rnd() * 0.035; cyl(g, r, r * 0.8, 0.05 + rnd() * 0.15, x, y + 0.035, -d / 2 + 0.13, [m.pop, m.white, m.stone, m.linen][(rnd() * 4) | 0], 20); }
+    }
+  } else {
+    box(g, w, 0.72, 0.34, 0, 1.46, -d / 2 + 0.17, m.wood, 0);
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + (i + 0.5) * c;
+      box(g, c - 0.008, 0.7, 0.018, x, 1.47, -d / 2 + 0.345, m.front, 0.003);
+      if (kind === 'shaker') FRONTS.frame(g, c - 0.03, 0.66, x, 1.49, -d / 2 + 0.357, m.wood, 0.06);
+    }
+  }
+  const light = kind === 'open' ? 1.438 : 1.44;
+  if (!ledShelf(g, w - 0.1, light, -d / 2 + 0.2, m) && kind !== 'open') box(g, w - 0.1, 0.012, 0.03, 0, 1.447, -d / 2 + 0.2, m.glow, 0).castShadow = false;
+  ledUnder(g, w - 0.04, d - 0.06, 0.075, m, 'f');
+  hob(g, w, d, m, c);
+}
+function hob(g, w, d, m, c) { // плита, мойка и смеситель
+  box(g, 0.56, 0.008, 0.48, -w / 2 + 1.5 * c, 0.895, 0, m.screen, 0.003);
+  box(g, 0.5, 0.006, 0.38, w / 2 - 1.2 * c, 0.894, 0, m.metal, 0.002);
+  cyl(g, 0.012, 0.012, 0.28, w / 2 - 1.2 * c, 0.9, -0.22, m.metal, 10);
+  box(g, 0.022, 0.022, 0.2, w / 2 - 1.2 * c, 1.17, -0.13, m.metal, 0.008);
+}
 
 // ---------- отсканированные модели ----------
 const HEIGHT = { plant: 1.35 };
@@ -521,20 +575,39 @@ function fillShelf(g, o, m) {
 /** Ставит модель вместо простой формы. Возвращает [лампа] или null, если модели нет. */
 function placeReal(g, it, m, styleKey, fromBehind) {
   const { type, w, d } = it;
-  const o = itemModel(type, styleKey, HEIGHT[type] ? { h: HEIGHT[type] } : { w, maxD: d * 1.25, tall: TALL[type] }, m.look.wood);
+  const o = itemModel(type, styleKey, HEIGHT[type] ? { h: HEIGHT[type] } : { w, maxD: d * 1.25, tall: TALL[type] }, m.look.wood, m.look);
   if (!o) return null;
   g.add(o);
-  const size = o.userData.size, top = size.y;
+  return dress(g, it, m, o.userData.size, fromBehind, o);
+}
+
+/** Предмет в форме, выбранной для варианта; null, если форма не выбрана или её ставит placeReal. */
+function placeForm(g, it, m, style, fromBehind) {
+  const { type, w, d } = it, name = m.set[type], form = FORMS[type]?.[name];
+  if (!form || form.model) return form ? placeReal(g, it, m, style.key, fromBehind) || [build[type](g, w, d, m, style.legs, fromBehind)] : null;
+  const draw = drawn[type]?.[name];
+  if (type === 'wardrobe' && name !== 'flat') return [wardrobe(g, w, d, m, drawn.wardrobe.door[name], name === 'mirror')];
+  if (type === 'kitchen' && name !== 'flat') return [kitchen(g, w, d, m, name)];
+  if (type === 'plant' && draw) return [draw(g, w, d, m)];
+  if (type === 'bed' && draw) { build.bed(g, w, d, { ...m, head: draw }, style.legs); return [null]; }
+  if (!draw) return [build[type](g, w, d, m, style.legs, fromBehind)];
+  const top = draw(g, w, d, m);
+  return typeof top === 'number' ? dress(g, it, m, new THREE.Vector3(w, top, d), fromBehind) : [null];
+}
+
+/** Вещи на столах и полках, экран над тумбой. o: готовая модель, если она есть. */
+function dress(g, it, m, size, fromBehind, o) {
+  const { type, w, d } = it, top = size.y;
   if (type === 'tv') {
     const sw = Math.min(1.45, w * 0.8);
     if (!fromBehind) { box(g, sw, sw * 0.57, 0.03, 0, top + 0.18, -d / 2 + 0.05, m.screen, 0.008); ledScreen(g, sw, sw * 0.57, top + 0.18, -d / 2 + 0.03, m); }
     ledUnder(g, w - 0.1, Math.min(d, size.z), 0.1, m);
     vase(g, m.key, 0.07, 0.26, w / 2 - 0.22, top, 0, m.pop); vase(g, m.key, 0.05, 0.16, w / 2 - 0.4, top, 0.03, m.pot);
   }
-  if (type === 'coffee') tableDecor(g, m.key, size.x, top, m, m.look);
+  if (type === 'coffee') onTable(g, m, size.x, top);
   if (type === 'shelf') {
-    vase(g, m.key, 0.08, 0.28, size.x * 0.22, top, 0, m.pop);
-    fillShelf(g, o, m);
+    if (!FORMS.shelf[m.set.shelf]?.bare) vase(g, m.key, 0.08, 0.28, size.x * 0.22, top, 0, m.pop);
+    if (o) fillShelf(g, o, m);
   }
   if (type === 'night') {
     cyl(g, 0.012, 0.05, 0.2, 0, top, 0, m.metal);
@@ -548,7 +621,7 @@ function placeReal(g, it, m, styleKey, fromBehind) {
   }
   if (type === 'dining') {
     tableDecor(g, m.key, size.x, top, m, m.look);
-    return [[0, ceilingLight(g, m.key, H, m, m.look, true), 0, 1.3]];
+    return [[0, ceilingLight(g, m.set.ceiling || m.key, H, m, m.look, true), 0, 1.3]];
   }
   return [null];
 }
@@ -609,7 +682,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
   if (wet) { if (!m.railed) m.railed = towelRail(g, len, style.key, m, busy); } else {
     const anchor = busy.find(q => ['sofa', 'bed', 'desk'].includes(q.type))?.at;
     const arch = isAccent && style.feature === 'arches', panel = (arch || style.feature === 'panels') && len / pitch(len);
-    if (wallDecor(g, len, H, style.key, m, m.look, { busy, anchor, panel, margin: arch ? 0.45 : 0.3, second: m.hung })) m.hung = true;
+    if (wallDecor(g, len, H, (!m.hung && m.set.art) || style.key, m, m.look, { busy, anchor, panel, margin: arch ? 0.45 : 0.3, second: m.hung })) m.hung = true;
   }
   const free = (a, b, y0, y1) => !spots.some(o =>
     b > o.x - o.w / 2 - 0.12 && a < o.x + o.w / 2 + 0.12 && (o.type === 'door' ? y0 < 2.2 : y1 > 0.7 && y0 < 2.4));
@@ -635,6 +708,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
     const n = pitch(len), c = len / n;
     for (let k = 0; k < n; k++) {
       const x = -len / 2 + (k + 0.5) * c, w = Math.min(1.15, c - 0.2);
+      if (busy.some(q => q.type === 'kitchen' && q.b > x - w / 2 - 0.05 && q.a < x + w / 2 + 0.05)) continue; // арка не режет фартук и шкафы
       if (free(x - w / 2, x + w / 2, 0.1, H)) archFrame(g, w, Math.min(2.3, H - 0.3), x, style.arch === 'pointed', m);
     }
   }
@@ -808,10 +882,30 @@ function cameraSpot(plan, corner) {
   return best;
 }
 // Угол, из которого высокие предметы меньше всего закрывают комнату, а окна видны.
-export function bestCorner(plan) {
+export const bestCorner = plan => cornerScores(plan).reduce((best, s, i, all) => (s > all[best] ? i : best), 0);
+/** Углы от лучшего к худшему; здесь важно ещё и то, сколько мебели попадает в кадр. Явно неудачных углов в списке нет. */
+export function viewCorners(plan) {
+  const scores = cornerScores(plan).map((s, i) => s + 4 * framed(plan, i)), order = [0, 1, 2, 3].sort((a, b) => scores[b] - scores[a]);
+  return order.filter(i => scores[i] > scores[order[0]] - 2.5);
+}
+// Доля мебели, которая видна из угла: крупные предметы весят больше
+function framed(plan, corner) {
+  const { x, z } = cameraSpot(plan, corner), [cx, cz] = CORNERS[corner], turn = lookTurn(plan.w, plan.l);
+  let seen = 0, all = 0;
+  for (const it of plan.items) {
+    if (it.type === 'rug') continue;
+    const a = it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), k = Math.sqrt(it.w * it.d);
+    for (const [u, v] of [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) {
+      const px = it.x + u * it.w * c - v * it.d * s - x, pz = it.y + u * it.w * s + v * it.d * c - z;
+      all += k;
+      if (Math.abs(Math.atan2(pz * (cz ? -1 : 1), px * (cx ? -1 : 1)) - turn) < ACROSS / 2) seen += k;
+    }
+  }
+  return all ? seen / all : 0;
+}
+function cornerScores(plan) {
   const { w, l } = plan;
-  let best = 0, bestScore = -Infinity;
-  CORNERS.forEach(([cx, cz], i) => {
+  return CORNERS.map(([cx, cz], i) => {
     const X = cx * w, Z = cz * l;
     let score = -8 * cameraSpot(plan, i).cost;
     for (const it of plan.items) {
@@ -824,9 +918,8 @@ export function bestCorner(plan) {
       const hidden = [cz === 0, cx === 1, cz === 1, cx === 0][o.wall];
       score += hidden ? -1.5 : 1;
     }
-    if (score > bestScore) { bestScore = score; best = i; }
+    return score;
   });
-  return best;
 }
 
 // Карандашный эскиз: бумажные поверхности и рёбра, проведённые дважды с лёгкой дрожью.
@@ -877,7 +970,8 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   scene.environmentIntensity = evening ? 0.16 : 0.5;
   style = { ...style, floor: look.floor || style.floor, feature: look.feature || style.feature, metal: look.metal || style.metal }; // отделка, выбранная клиентом
   const wet = isWet(plan), m = materials(style, look, wet);
-  Object.assign(m, { key: style.key, look, bath: BATHS[style.key], rugPlain: m.rug, pattern: rugMaterial(style.key, look, 0.45, 0.45, true) });
+  const set = look.set || {}, rugKey = set.rug || style.key, oval = set.rugShape === 'oval' && ['plain', 'border', 'lines', 'blocks', 'scandi'].includes(rugKey); // set: формы и декор этого варианта (design.js)
+  Object.assign(m, { key: style.key, look, set, oval, bath: { ...BATHS[style.key], ...set }, rugPlain: m.rug, pattern: rugMaterial(rugKey, look, 0.45, 0.45, true) });
   // Подсветка: цветная у зеркала, экрана и потолка, под мебелью своя, обычно белая
   const led = (color, k = 1.3) => ({ color, traced: closed, halo: evening ? 0.75 : 0.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
   const low = { white: '#f2f6ff', warm: '#ffd6a0', same: look.led }[look.ledFurn];
@@ -905,7 +999,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   if (!wet && !plan.items.some(it => it.type === 'dining')) {
     const g = new THREE.Group();
     g.position.set(W / 2, 0, L / 2);
-    lampY = ceilingLight(g, style.key, H, m, look);
+    lampY = ceilingLight(g, m.set.ceiling || style.key, H, m, look);
     scene.add(g);
   }
 
@@ -920,11 +1014,11 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   for (const it of plan.items) {
     if (spot.hidden.includes(it)) continue;
     const g = new THREE.Group();
-    if (it.type === 'rug') m.rug = rugMaterial(style.key, look, it.w, it.d) || m.rug;
+    if (it.type === 'rug') m.rug = rugMaterial(rugKey, look, it.w, it.d, false, m.oval) || m.rugPlain;
     if (it.type === 'bath') bathMat(g, it.w, it.d, style.key, m, look);
     const a = it.rot * Math.PI / 180;
     const fromBehind = -Math.sin(a) * (cx * W - it.x) + Math.cos(a) * (cz * L - it.y) < 0;
-    const real = placeReal(g, it, m, style.key, fromBehind);
+    const real = placeForm(g, it, m, style, fromBehind) || placeReal(g, it, m, style.key, fromBehind);
     const lamp = real ? real[0] : build[it.type](g, it.w, it.d, m, style.legs, fromBehind);
     g.position.set(it.x, 0, it.y);
     g.rotation.y = -it.rot * Math.PI / 180;

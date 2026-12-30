@@ -1,0 +1,114 @@
+const path = require('path');
+const { test, expect } = require('@playwright/test');
+const threeVersion = require('../package.json').devDependencies.three;
+
+const threeDir = path.join(__dirname, '..', 'node_modules', 'three'), cdn = `https://cdn.jsdelivr.net/npm/three@${threeVersion}/`;
+
+test.beforeEach(async ({ page }) => {
+  await page.route(`${cdn}**`, route =>
+    route.fulfill({ path: path.join(threeDir, new URL(route.request().url()).pathname.split(`three@${threeVersion}/`)[1]) }));
+  await page.route(/polyhaven\.org|fonts\.(googleapis|gstatic)\.com/, route => route.abort());
+});
+
+const words = s => ({ en: s, ru: s, az: s });
+const idea = (n, more) => ({ name: words(`Idea ${n}`), why: words(`Reason ${n}`), wall: '#f0ede6', accent: '#40584a', floorColor: '#b98f60', sofaColor: '#d8c3a5', wood: '#8f623d', rugColor: '#e9e6de', pop: '#c65a34', sofa: 'low', rug: 'lines', ...more });
+
+test('built-in selections: every style gives four different designs from known parts', async ({ page }) => {
+  await page.goto('/');
+  const bad = await page.evaluate(async () => {
+    const { FORMS, DECOR, BATH_FORMS, ownDesign } = await import('/design.js'), { ITEMS, STYLES, lookOf } = await import('/catalog.js'), bad = [];
+    const wet = ['toilet', 'bath', 'shower'], known = { ...FORMS, ...DECOR, ...BATH_FORMS };
+    for (const types of [Object.keys(ITEMS).filter(k => !wet.includes(k)), wet]) for (const style of Object.keys(STYLES)) for (let seed = 0; seed < 12; seed++) {
+      const plan = { items: types.map(type => ({ type })) }, list = [0, 1, 2, 3].map(i => ownDesign(style, i, plan, lookOf(style, i, types === wet), seed));
+      const own = BATH_FORMS && types === wet ? [] : ['feature', 'floor'];
+      for (const d of list) for (const [k, v] of [...Object.entries(d.set), ...own.map(k => [k, d[k]])])
+        if (!(Array.isArray(known[k]) ? known[k].includes(v) : Object.hasOwn(known[k] || {}, v))) bad.push([style, k, v]);
+      for (const k of types === wet ? ['vanity', 'mirror'] : ['sofa', 'armchair', 'bed', 'coffee', 'kitchen', 'rug']) if (new Set(list.map(d => d.set[k] ?? d[k])).size < 3) bad.push([style, seed, k, 'repeats']);
+      if (types !== wet && new Set(list.map(d => d.set.sofa)).size < 4) bad.push([style, seed, 'sofas repeat']);
+    }
+    return bad;
+  });
+  expect(bad).toEqual([]);
+});
+
+test('AI answers are checked before use', async ({ page }) => {
+  await page.goto('/');
+  const out = await page.evaluate(async idea0 => {
+    const { cleanDesigns, plainWishes } = await import('/design.js'), { lookOf } = await import('/catalog.js');
+    const plan = { items: ['sofa', 'rug', 'coffee'].map(type => ({ type })) }, looks = [0, 1, 2, 3].map(i => lookOf('scandi', i, false));
+    const rows = [{ ...idea0, sofaColor: '#112233' }, { ...idea0, coffee: 'spaceship', feature: 'gold' }, { ...idea0, wall: '#000000' }, { ...idea0, name: { en: '<img src=x onerror=alert(1)>', ru: 'a', az: 'b' } }];
+    return {
+      list: cleanDesigns(rows, 'scandi', plan, looks), short: cleanDesigns(rows.slice(1), 'scandi', plan, looks), junk: cleanDesigns('no', 'scandi', plan, looks),
+      wishes: plainWishes('Leyla wants green, call +994 50 123 45 67 or leyla@mail.az, 2 children', 'Leyla Aliyeva'),
+    };
+  }, idea(1));
+  expect(new Set(out.list.map(d => d.set.sofa)).size).toBe(4);
+  expect(out.list[0].sofa).toBe('#112233');
+  expect(out.list[0].set).toMatchObject({ sofa: 'low', rug: 'lines' });
+  expect(out.list[1].set.coffee).not.toBe('spaceship');
+  expect(out.list[1].feature).not.toBe('gold');
+  expect(out.list[2].wall).not.toBe('#000000');
+  expect(out.list[3].name.en).not.toMatch(/[<>]/);
+  expect([out.short, out.junk]).toEqual([null, null]);
+  expect(out.wishes).not.toMatch(/leyla|994|@/i);
+  expect(out.wishes).toMatch(/green.*2 children/);
+});
+
+test('AI designs reach the options, and other ideas keep the chosen one', async ({ page }) => {
+  const asked = [];
+  await page.route('**/api/status', route => route.fulfill({ json: { ai: false, layout: false, design: true } }));
+  await page.route('**/api/design', route => {
+    asked.push(route.request().postDataJSON());
+    if (asked.length > 2) return route.fulfill({ status: 429, json: { error: 'limit' } });
+    const from = asked.length * 10;
+    return route.fulfill({ json: { designs: ['low', 'curved', 'roll', 'cane'].map((form, i) => idea(from + i, { sofa: form })) } });
+  });
+  await page.goto('/');
+  await page.locator('.top-start').click();
+  await page.locator('#sample').click();
+  await page.locator('#aligned').click();
+  await page.locator('#client').fill('Leyla');
+  await page.locator('#briefForm button.primary').click();
+  await page.locator('#wishes').fill('Leyla loves green');
+  await expect(page.locator('#wishesAi')).toBeVisible();
+  await page.locator('#talkCheck').click();
+  await page.locator('#talkNext').click();
+  await page.locator('#generate').click();
+  const cards = page.locator('#variants .variant');
+  await expect(page.locator('#variants .open img')).toHaveCount(4, { timeout: 100_000 });
+  await expect(cards.nth(1)).toContainText('Idea 11');
+  await expect(cards.nth(1)).toContainText('Reason 11');
+  expect(asked[0].wishes).toBe('loves green');
+  expect(asked[0].items).toContain('sofa');
+
+  await expect(cards.nth(1)).not.toContainText('another arrangement');
+  await expect(cards.nth(2)).toContainText('another arrangement');
+
+  await cards.nth(1).locator('.like').click();
+  await page.locator('[data-go="result"]').first().click(); // liking opens the summary
+  await expect(page.locator('#moreIdeas')).toBeEnabled();
+  await page.locator('#moreIdeas').click();
+  await expect(cards.nth(0)).toContainText('Idea 20', { timeout: 100_000 });
+  await expect(cards.nth(1)).toContainText('Idea 11');
+  await expect(page.locator('#moreIdeas')).toBeEnabled({ timeout: 100_000 });
+  expect(asked[1].avoid).toContain('Idea 11');
+
+  await page.locator('#moreIdeas').click(); // the free limit is used up
+  await expect(page.locator('#designNote')).not.toBeEmpty();
+  await expect(page.locator('#variants .open img')).toHaveCount(4, { timeout: 100_000 });
+});
+
+test('other arrangements stay inside the room, keep the openings and add no remarks', async ({ page }) => {
+  await page.goto('/');
+  const rooms = await page.evaluate(async () => {
+    const { rearrange } = await import('/arrange.js'), { planScore } = await import('/check.js'), { ITEMS, ROOMS } = await import('/catalog.js');
+    return Object.entries(ROOMS).map(([room, { w, l, layout }]) => {
+      const base = layout(w, l), items = base.items.map(([type, x, y, rot]) => ({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d }));
+      const plan = { w, l, std: 'az', points: [], items, openings: base.openings.map(([type, wall, t, w, swing]) => ({ type, wall, t, w, swing })) }, limit = planScore(plan, room);
+      const lists = rearrange(plan, room), near = (list, a, b, d) => { const m = list.find(o => o.type === a), n = list.find(o => o.type === b); return !m || !n || Math.hypot(m.x - n.x, m.y - n.y) < d; };
+      return { room, n: lists.length, ok: lists.every(list => planScore({ ...plan, items: list }, room) <= limit && list.length === items.length && list.every(o => o.x > 0 && o.y > 0 && o.x < w && o.y < l)
+        && near(list, 'desk', 'chair', 1.1) && near(list, 'sofa', 'coffee', 1.9) && near(list, 'bed', 'night', 1.9)) };
+    });
+  });
+  for (const r of rooms) { expect(r, r.room).toMatchObject({ ok: true }); expect(r.n, r.room).toBeGreaterThan(0); }
+});

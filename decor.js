@@ -255,6 +255,18 @@ function medallion(g, w, h, rnd, base, a, b) {
   for (let i = 0; i < 46; i++) { const x = u * 4 + rnd() * (w - u * 8), y = u * 4 + rnd() * (h - u * 8); if (Math.abs(y - h / 2) > u * 4.8) star(g, x, y, u * 0.42, u * 0.18, 4); }
 }
 const RUGS = {
+  border(g, w, h, rnd, base, a, b, oval) {
+    const u = Math.min(w, h) / 24;
+    if (oval) { for (const [k, c] of [[-9, b], [1, base], [2.2, a], [2.6, base]]) { g.fillStyle = c; g.beginPath(); g.ellipse(w / 2, h / 2, w / 2 - k * u, h / 2 - k * u, 0, 0, 7); g.fill(); } return; }
+    g.fillStyle = b; g.fillRect(0, 0, w, h); g.fillStyle = base; g.fillRect(u, u, w - 2 * u, h - 2 * u); g.strokeStyle = a; g.lineWidth = u * 0.4; g.strokeRect(u * 2.2, u * 2.2, w - u * 4.4, h - u * 4.4); },
+  lines(g, w, h, rnd, base, a, b) {
+    g.fillStyle = base; g.fillRect(0, 0, w, h); g.lineCap = 'round';
+    for (let i = 0; i < 9; i++) { g.strokeStyle = i % 4 === 1 ? a : shade(base, lightness(base) > 0.5 ? -0.2 : 0.2); g.lineWidth = w / 110; const y = h * (i / 8), k = h * (0.18 + rnd() * 0.22); g.beginPath(); g.moveTo(-9, y); g.bezierCurveTo(w * 0.3, y - k, w * 0.55, y + k * 1.4, w + 9, y - k * 0.4); g.stroke(); }
+  },
+  blocks(g, w, h, rnd, base, a, b) {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    [[0, 0, 0.42, 0.6, shade(base, -0.12)], [0.42, 0.34, 0.58, 0.66, b], [0.62, 0, 0.38, 0.34, a], [0.14, 0.6, 0.28, 0.4, shade(base, 0.09)]].forEach(([x, y, k, q, c]) => { g.fillStyle = c; g.fillRect(x * w, y * h, k * w, q * h); });
+  },
   classic: medallion, oriental: medallion,
   scandi(g, w, h, rnd, base, a, b) {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
@@ -304,10 +316,10 @@ const RUGS = {
   },
 };
 /** Ковёр с рисунком стиля; null, если в этом стиле ковёр гладкий. */
-export function rugMaterial(key, o, w, h, cushion) {
+export function rugMaterial(key, o, w, h, cushion, oval) {
   const draw = RUGS[key];
   if (!draw) return null;
-  const map = picture(w, h, (g, W, L, rnd) => { draw(g, W, L, rnd, o.rug, o.pop, shade(o.wood, 0.12)); speckle(g, W, L, rnd, 26000); });
+  const map = picture(w, h, (g, W, L, rnd) => { draw(g, W, L, rnd, o.rug, o.pop, shade(o.wood, 0.12), oval); speckle(g, W, L, rnd, 26000); });
   if (cushion) { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1 / w, 1 / h); map.offset.set(0.5, 0.5); } // у подушек развёртка в метрах от середины
   return std('#fff', 1, 0, { map });
 }

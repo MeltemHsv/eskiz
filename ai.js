@@ -1,12 +1,25 @@
-// Запросы к ИИ: чтение наброска и фотореалистичная картинка. Ключ хранится только на сервере (server/worker.js).
+// Запросы к ИИ: чтение наброска, оформление комнаты и фотореалистичная картинка. Ключ хранится только на сервере (server/worker.js).
 import { ITEMS, OPENINGS } from './catalog.js';
+import { plainWishes } from './design.js';
 
-/** Что умеет сервер: photo — фотореалистичные картинки, layout — чтение наброска. */
+/** Что умеет сервер: photo — фотореалистичные картинки, layout — чтение наброска, design — выбор оформления. */
 export async function aiStatus() {
   try {
     const r = await fetch('api/status'), s = r.ok ? await r.json() : {};
-    return { photo: s.ai === true, layout: s.layout === true };
-  } catch { return { photo: false, layout: false }; }
+    return { photo: s.ai === true, layout: s.layout === true, design: s.design === true };
+  } catch { return { photo: false, layout: false, design: false }; }
+}
+
+/** Четыре идеи оформления. Уходят размеры, стиль, список предметов и пожелания без имени и телефонов. */
+export async function askDesigns({ room, style, plan, wishes, client, avoid }) {
+  const r = await fetch('api/design', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ room, style, w: plan.w, l: plan.l, items: [...new Set(plan.items.map(it => it.type))], wishes: plainWishes(wishes, client), avoid }),
+    signal: AbortSignal.timeout(28_000),
+  });
+  if (!r.ok) throw new Error(`AI ${r.status}`);
+  return (await r.json()).designs;
 }
 
 /** image: data URL распрямлённой комнаты с полем margin метров вокруг. Возвращает { items, openings } в метрах. */

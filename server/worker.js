@@ -1,4 +1,5 @@
 // Сервер Eskiz: отдаёт сайт и хранит ключ ИИ. Ключ живёт только в настройках сервера (GEMINI_API_KEY).
+import { design } from './design.js';
 import { layout } from './layout.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -53,7 +54,7 @@ const askPassword = () => new Response('Password required', {
   status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Eskiz", charset="UTF-8"', 'Cache-Control': 'no-store' },
 });
 
-const ROUTES = { '/api/photo': photo, '/api/layout': (env, body) => layout(env, body, { gemini, json, fail }) };
+const ROUTES = { '/api/photo': photo, '/api/layout': (env, body) => layout(env, body, { gemini, json, fail }), '/api/design': (env, body) => design(env, body, { gemini, json, fail }) };
 
 /** Из-за пароля Cloudflare не ставит Cache-Control, и после выкладки браузер мог взять новую страницу со старыми стилями. */
 function fresh(res) {
@@ -73,7 +74,7 @@ export default {
     // Без пароля или с коротким, который легко подобрать, ИИ выключен: иначе ключ мог бы тратить любой
     const ready = password?.length >= MIN_PASSWORD && !!env.GEMINI_API_KEY?.trim(), ai = ready && env.PHOTO_MODEL !== 'off';
     if (url.pathname === '/api/status')
-      return request.method === 'GET' ? json({ ai, layout: ready }) : fail(405, 'GET only');
+      return request.method === 'GET' ? json({ ai, layout: ready, design: ready }) : fail(405, 'GET only');
 
     const route = Object.hasOwn(ROUTES, url.pathname) && ROUTES[url.pathname];
     if (!route) return fail(404, 'Not found');
@@ -87,7 +88,8 @@ export default {
     if (text.length > MAX_BODY) return fail(413, 'Too large');
     let body;
     try { body = JSON.parse(text); } catch { return fail(422, 'Bad JSON'); }
-    if (typeof body?.image !== 'string' || !body.image.startsWith('/9j/')) return fail(422, 'JPEG expected');
+    if (!body || typeof body !== 'object') return fail(422, 'Bad JSON');
+    if (url.pathname !== '/api/design' && (typeof body.image !== 'string' || !body.image.startsWith('/9j/'))) return fail(422, 'JPEG expected');
     return route(env, body);
   },
 };
