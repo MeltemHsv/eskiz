@@ -995,7 +995,7 @@ async function generate(more) {
       await tick();
       if (run !== state.run) return;
       if (v.url) continue;
-      v.url = draw(v);
+      v.url = await draw(v);
       drawVariants();
     }
     save();
@@ -1251,7 +1251,7 @@ $('tweaks').onclick = async e => {
 async function redraw(v) {
   await loadAssets(state.plan, v.style, [v.look]);
   await tick();
-  v.url = draw(v);
+  v.url = await draw(v);
   v.photo = v.preview = null; v.busy = false;
   save();
 }
@@ -1576,7 +1576,7 @@ async function heroPictures(key) {
   }
   await loadAssets(heroPlan, key);
   const s = STYLES[key], look = s.variants[HERO[key]], corner = bestCorner(heroPlan), size = { width: 1680, height: 900 };
-  return [renderRoom(heroPlan, s, look, corner, { ...size, pencil: true }), renderRoom(heroPlan, s, look, corner, size)];
+  return [await renderRoom(heroPlan, s, look, corner, { ...size, pencil: true }), await renderRoom(heroPlan, s, look, corner, size)];
 }
 
 async function heroShow(key) {

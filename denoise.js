@@ -2,6 +2,7 @@
 // сглаживается с учётом формы предметов и снова умножается на рисунок: текстуры остаются резкими.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { GRADE } from './lighting.js';
 
 const quadVertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -42,7 +43,7 @@ const target = (w, h, samples = 0) => new THREE.WebGLRenderTarget(w, h, {
   type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples,
 });
 
-export function createDenoiser(renderer, scene, camera, w, h) {
+export function createDenoiser(renderer, scene, camera, w, h, expo) {
   const albedo = target(w, h, 4), shape = target(w, h), a = target(w, h), b = target(w, h);
   for (const [kind, rt] of [['ALBEDO', albedo], ['SHAPE', shape]]) {
     const before = [], background = scene.background;
@@ -104,15 +105,17 @@ export function createDenoiser(renderer, scene, camera, w, h) {
       }`,
   }));
   const join = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { src: { value: null }, albedo: { value: albedo.texture } },
+    uniforms: { src: { value: null }, albedo: { value: albedo.texture }, toneMappingExposure: { value: expo } },
+    toneMapped: false,
     vertexShader: quadVertex,
     fragmentShader: `
       uniform sampler2D src, albedo; varying vec2 vUv;
+${THREE.ShaderChunk.tonemapping_pars_fragment}
+      ${GRADE}
       void main() {
         vec4 k = texture2D(albedo, vUv), c = texture2D(src, vUv);
-        gl_FragColor = vec4(k.a < 0.5 ? c.rgb : c.rgb * max(k.rgb / k.a, 0.06), 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        vec3 l = develop(k.a < 0.5 ? c.rgb : c.rgb * max(k.rgb / k.a, 0.06), vUv);
+        gl_FragColor = vec4(filmGrain(sRGBTransferOETF(vec4(l, 1.0)).rgb, gl_FragCoord.xy), 1.0);
       }`,
   }));
 
