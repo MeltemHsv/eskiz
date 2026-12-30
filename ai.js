@@ -25,6 +25,8 @@ export async function readSketch(image, { room, w, l, margin }, signal) {
 
 const TURN = { down: 0, left: 90, up: 180, right: 270 }; // куда смотрит предмет -> поворот на плане
 const near = (v, base) => Math.min(base * 1.8, Math.max(base * 0.6, v)); // рамка неточная, далеко от обычного размера не уходим
+const BACKED = ['toilet', 'basin', 'washer', 'wardrobe', 'kitchen', 'tv']; // спинкой к стене
+const BED_MAX = 2.2; // длиннее кроватей не бывает: в рамку попал край ковра
 
 /** Рамки [ymin, xmin, ymax, xmax] в долях 0–1000 -> предметы и проёмы плана в метрах. */
 export function sketchToPlan({ items, openings }, w, l, margin) {
@@ -40,8 +42,20 @@ export function sketchToPlan({ items, openings }, w, l, margin) {
       // Вытянутый предмет нарисован поперёк названного направления: верим рисунку, спинка к ближней стене
       const long = base.w / base.d, drawn = rot % 180 ? bh / bw : bw / bh;
       if (long > 1.3 && drawn < 0.77) rot = rot % 180 ? (y < l / 2 ? 0 : 180) : (x < w / 2 ? 270 : 90);
+      // Спинка не у стены, а другой бок вплотную к ней: разворачиваем, если форма рисунка это допускает
+      if (BACKED.includes(o.type)) {
+        const gap = { 0: y - bh / 2, 90: w - x - bw / 2, 180: l - y - bh / 2, 270: x - bw / 2 };
+        const fits = r => { const k = (r % 180 ? bh / bw : bw / bh) / long; return k > 0.6 && k < 1.67; };
+        const back = Object.keys(gap).map(Number).filter(r => gap[r] < 0.12 && fits(r)).sort((a, b) => gap[a] - gap[b])[0];
+        if (gap[rot] > 0.2 && back !== undefined) rot = back;
+      }
       const [iw, id] = rot % 180 ? [bh, bw] : [bw, bh];
-      return { type: o.type, x, y, rot, w: near(iw, base.w), d: near(id, base.d) };
+      const item = { type: o.type, x, y, rot, w: near(iw, base.w), d: near(id, base.d) };
+      if (o.type === 'bed' && item.d > BED_MAX) { // изголовье остаётся на месте
+        const extra = (id - BED_MAX) / 2, a = rot * Math.PI / 180;
+        item.x += Math.sin(a) * extra; item.y -= Math.cos(a) * extra; item.d = BED_MAX;
+      }
+      return item;
     }),
     openings: rows(openings).filter(o => Object.hasOwn(OPENINGS, o.type)).map(o => {
       const { x, y, bw, bh } = place(o);
