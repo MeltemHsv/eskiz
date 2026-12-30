@@ -6,7 +6,7 @@ import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
 import { cleanDesigns, FORMS, ownDesign, suit, wishWords } from './design.js';
 import { conform, rearrange } from './arrange.js';
-import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
+import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, toLocal, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { typical } from './layouts.js';
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
@@ -144,6 +144,11 @@ function roomSize() {
   $('roomW').value = r.w; $('roomL').value = r.l;
 }
 $('rooms').onchange = roomSize;
+// Подсказку браузера показываем на языке приложения, а не браузера
+for (const el of [$('roomW'), $('roomL'), $('roomH')]) {
+  el.oninvalid = () => el.setCustomValidity(t('brief.range', { min: metres(+el.min), max: metres(+el.max) }));
+  el.oninput = () => el.setCustomValidity('');
+}
 
 /** Типовая расстановка под размер комнаты. Колонны и короба, которые уже отметили на плане, остаются; в примере ставим свой выступ. */
 function template(sample = false) {
@@ -438,6 +443,15 @@ function fitPoint(p) {
   return p;
 }
 
+/** Имя ковра пишем у того края, который не закрыт диваном или кроватью. */
+function rugLabel(it, half, plan) {
+  const a = it.rot * Math.PI / 180, covered = y => [-half, 0, half].filter(x => plan?.items.some(o => {
+    if (o === it) return false;
+    const [u, v] = toLocal(o, it.x + x * Math.cos(a) - y * Math.sin(a), it.y + x * Math.sin(a) + y * Math.cos(a));
+    return Math.abs(u) < o.w / 2 + .05 && Math.abs(v) < o.d / 2 + .1;
+  })).length;
+  return [it.d / 2 - .15, .15 - it.d / 2, it.d / 4, -it.d / 4].sort((p, q) => covered(p) - covered(q))[0];
+}
 function itemSvg(it, i, on, plan) {
   const { w, d } = it, x = -w / 2, y = -d / 2;
   const line = (x1, y1, x2, y2) => `<path d="M${x1} ${y1}L${x2} ${y2}"/>`;
@@ -459,7 +473,7 @@ function itemSvg(it, i, on, plan) {
   if (it.type === 'washer') s += `<circle r="${Math.min(w, d) * .3}"/>`;
   const flip = it.rot > 90 && it.rot < 270 ? 180 : 0;
   const name = t('item.' + it.type), size = Math.min(.17, it.w * 1.6 / name.length);
-  const label = isBuilt(it) ? `<title>${name}</title>` : it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : it.type === 'kitchen' ? (flip ? -1 : 1) * (d / 2 + .17) : 0}">${name}</text>` : '';
+  const label = isBuilt(it) ? `<title>${name}</title>` : it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? rugLabel(it, name.length * size * .3, plan) : it.type === 'kitchen' ? (flip ? -1 : 1) * (d / 2 + .17) : 0}">${name}</text>` : '';
   return `<g class="item ${it.type} ${on ? 'on' : ''}" data-item="${i}" transform="translate(${it.x} ${it.y}) rotate(${it.rot})">${s}${label}</g>`;
 }
 /** Значок для кнопки «Добавить»: тот же знак, что и на плане. */
@@ -762,7 +776,7 @@ $('placePower').onclick = () => { state.plan.points = placePower(state.plan, sta
 // ---------- один план, разные страны ----------
 function drawCountries() {
   const name = k => t('short.' + k);
-  $('countries').innerHTML = byCountry(state.plan, state.room).map(({ std, must, soft }) => `<li class="${must.length ? 'no' : 'yes'}"><button type="button" data-std="${std}" aria-pressed="${std === state.plan.std}">${t('std.' + std)}</button>
+  $('countries').innerHTML = byCountry(state.plan, state.room).map(({ std, must, soft }) => `<li class="${must.length ? 'no' : soft.length ? 'yes' : 'yes clean'}"><button type="button" data-std="${std}" aria-pressed="${std === state.plan.std}">${t('std.' + std)}</button>
     <span>${must.length ? t('land.no', { list: must.map(name).join(', ') }) : t('land.yes')}${soft.length ? ` ${t('land.soft', { list: soft.map(name).join(', ') })}` : ''}</span></li>`).join('');
 }
 $('countries').onclick = e => {
@@ -807,14 +821,14 @@ function drawSheet() {
   $('sheetSvg').innerHTML = markup;
   const stage = $('sheetScroll');
   if (!stage.scrollLeft) stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2; // на телефоне сразу видна середина комнаты
-  sheetEdges();
+  swipeEdges(stage);
 }
-function sheetEdges() { // бледный край там, где чертёж продолжается
-  const { scrollLeft: at, scrollWidth, clientWidth, style } = $('sheetScroll'), px = v => `${Math.min(36, Math.max(0, v))}px`;
+function swipeEdges({ scrollLeft: at, scrollWidth, clientWidth, style }) { // бледный край там, где чертёж продолжается
+  const px = v => `${Math.min(36, Math.max(0, v))}px`;
   style.setProperty('--l', px(at));
   style.setProperty('--r', px(scrollWidth - clientWidth - at));
 }
-$('sheetScroll').onscroll = sheetEdges;
+document.addEventListener('scroll', e => { if (e.target.classList?.contains('swipe')) swipeEdges(e.target); }, true);
 /** Печать в масштабе 1:50: лист A4, если чертёж на него помещается, иначе A3. */
 $('sheetPrint').onclick = () => {
   const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions())), [, , w, h] = box.split(' ').map(v => v / 50), wide = w > h;
@@ -1100,7 +1114,7 @@ function showProgress(v) {
   const i = state.variants.indexOf(v), card = $('variants').querySelector(`[data-open="${i}"]`);
   const frames = [card, state.screen === 'detail' && state.open === i && $('detailFrame')];
   if (state.screen === 'summary' && offerIndex() === i) {
-    $('sumDoc').querySelector('.sum-busy').textContent = `. ${busyText(v)}`;
+    $('sumDoc').querySelector('.sum-busy').textContent = busyText(v);
     $('sumDoc').querySelector('img').src = shown(v);
   }
   for (const f of frames) if (f) { f.dataset.busy = busyText(v); f.querySelector('img').src = shown(v); }
@@ -1324,9 +1338,9 @@ function roomSizes() {
     ...state.plan.items.filter(isBuilt).map(o => [t('item.' + o.type), `${Math.round(o.w * 100)} × ${size(o.d)}`])]);
 }
 /** Предметы с размерами; одинаковые одной строкой. */
-function itemSizes() {
+function itemSizes(plan) {
   const same = new Map();
-  for (const it of state.plan.items.filter(x => !isBuilt(x))) {
+  for (const it of plan.items.filter(x => !isBuilt(x))) {
     const key = [it.type, it.w, it.d].join();
     same.set(key, { it, n: (same.get(key)?.n || 0) + 1 });
   }
@@ -1351,15 +1365,15 @@ function infoMarkup(v) {
   const fixed = [...new Set(state.plan.items.map(it => it.type).filter(k => fixedItems(v.style, v.look).includes(k)))];
   return `${v.look.why ? `<p class="why">${v.look.why[getLang()]}</p>` : ''}${movedNote(v)}<h3>${t('sum.materials')}</h3>${matsMarkup(v)}${fixed.length ? `<p class="fine">${t('mat.fixed', { names: itemNames(fixed) })}</p>` : ''}
     <h3>${t('sum.sizes')}</h3>${roomSizes()}
-    <h3>${t('sum.items')}</h3>${itemSizes()}
+    <h3>${t('sum.items')}</h3>${itemSizes(planOf(v))}
     ${normLists(v)}<p class="fine">${t('sum.note')}</p>`;
 }
 function summaryMarkup() {
   const i = offerIndex(), v = state.variants[i], lines = askLines(), fresh = state.verdicts && talkFresh();
   const { box, markup } = drawingSvg(drawing(planOf(v), sheetOptions()));
-  return `<div class="sum-top"><img src="${shown(v)}" alt="${lookName(i)}"><div><h2>${lookName(i)}</h2><p>${t('style.' + v.style)}<span class="sum-busy">${v.busy ? `. ${busyText(v)}` : ''}</span></p><h3>${t('sum.materials')}</h3>${matsMarkup(v)}</div></div>
+  return `<div class="sum-top"><img src="${shown(v)}" alt="${lookName(i)}"><div><h2>${lookName(i)}</h2><p>${t('style.' + v.style)}</p><p class="sum-busy fine">${v.busy ? busyText(v) : ''}</p><h3>${t('sum.materials')}</h3>${matsMarkup(v)}</div></div>
     <h3>${t('sum.sizes')}</h3>${roomSizes()}
-    <div class="sum-draw"><svg class="sheet" viewBox="${box}" role="img" aria-label="${t('draw.alt')}">${markup}</svg></div>
+    <div class="sum-draw swipe"><svg class="sheet" viewBox="${box}" role="img" aria-label="${t('draw.alt')}">${markup}</svg></div>
     <h3>${t('sum.wishes')}</h3>${!lines.length ? `<p>${t('sum.noWishes')}</p>` : fresh ? `<ul class="tell wishes">${state.verdicts.map(wishMarkup).join('')}</ul>`
       : `<p>${t('sum.stale')}</p><ul class="tell">${lines.map(x => li('info', esc(x))).join('')}</ul>`}
     ${normLists(v)}
@@ -1368,6 +1382,7 @@ function summaryMarkup() {
 function drawSummary() {
   $('sumTitle').textContent = state.client ? t('result.for', { room: roomName(), client: state.client }) : roomName();
   $('sumDoc').innerHTML = summaryMarkup();
+  swipeEdges($('sumDoc').querySelector('.swipe'));
 }
 $('sumPrint').onclick = async () => {
   $('sheet').innerHTML = `<div class="offer-doc sum-doc"><header><b>${esc(studio.name || t('studio.nameEg'))}</b><span>${new Date().toLocaleDateString(locale())}</span></header>${summaryMarkup()}</div>`;
@@ -1563,7 +1578,7 @@ async function drawClients() {
       ${m.notes ? `<p><b>${t('notes')}:</b> ${esc(m.notes)}</p>` : ''}
       <button data-delete="${m.id}" data-name="${name}">${t('clients.delete')}</button>
     </article>`;
-  }).join('') || `<p class="lead">${t('clients.empty')}</p>`;
+  }).join('') || `<p class="empty">${t('clients.empty')}</p>`;
 }
 $('clientList').onclick = async e => {
   const open = e.target.closest('[data-meeting]'), del = e.target.closest('[data-delete]');
