@@ -2,6 +2,7 @@
 // Место мебели он не меняет: оно проверено на плане. Ответ проверяет и браузер (cleanDesigns), здесь отсекается явный мусор.
 import { ITEMS, ROOMS, STYLES } from '../catalog.js';
 import { BATH_FORMS, COLORS, DECOR, FLOOR_TILES, FORMS, TILES, WISH_WORDS } from '../design.js';
+import { askTwice } from './retry.js';
 
 const WET = ['toilet', 'bath', 'shower'];
 const STYLE_HINTS = { scandi: 'Scandinavian', midcentury: 'mid-century modern', artdeco: 'Art Deco', hitech: 'high-tech', oriental: 'Azerbaijani and Eastern' };
@@ -50,13 +51,7 @@ export async function design(env, body, { gemini, json, fail }) {
       type: 'object', properties: { designs: { type: 'array', items: { type: 'object', properties, required: Object.keys(properties) } } }, required: ['designs'],
     } },
   };
-  // Перегруженный Gemini быстро отвечает 503, и второй запрос обычно проходит. Браузер ждёт 28 секунд
-  const start = Date.now();
-  let r = await gemini(env, ask, 25_000);
-  if ([500, 503].includes(r.status) && Date.now() - start < 8000) {
-    await new Promise(done => setTimeout(done, 800));
-    r = await gemini(env, ask, 16_000);
-  }
+  const r = await askTwice(gemini, env, ask);
   if (!r.ok) return r;
 
   let designs;
