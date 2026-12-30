@@ -24,6 +24,9 @@ ${avoid.length ? `Already shown, propose something else: ${JSON.stringify(avoid)
 Rules:
 - The four designs must differ in mood, palette, wall finish and furniture shapes, not only in colour. Use a different ${types.includes('sofa') ? 'sofa' : types.includes('bed') ? 'bed' : 'main piece'} in each.
 - All four stay recognisable as the style, but avoid its most obvious clichés in at least two of them. Every design needs one clear idea.
+- These are real rooms that will be built, not illustrations. Use muted, slightly greyed colours like on a paint or fabric chart, never pure or bright ones. Each room has neutrals, one timber tone and at most one other colour, about 60, 30 and 10 percent. pop appears only in small textiles and stays in harmony with accent.
+- Sofa, rug and walls of a room with a coloured accent stay neutral or in the same colour family.
+- ${wet ? 'Only one surface may have a busy tile (pattern, terrazzo or checker). The other tiles are calm.' : 'Next to brick or arches the rug is calm. Lamp, table legs and shelves should look chosen together.'}
 - Colours are #rrggbb: wall (main walls, usually light), accent (one accent wall), floorColor, sofaColor (main upholstery), wood (all wooden furniture, a natural timber colour, never bright yellow or orange), rugColor, pop (small bright accents)${wet ? ', stone (worktop and shower tray)' : ''}. Sofa, rug and floor must be easy to tell apart.
 - For the other fields use exactly one of these words, never the explanation in brackets:
 ${Object.entries(fields).map(([k, v]) => `  ${k}: ${list(v)}`).join('\n')}

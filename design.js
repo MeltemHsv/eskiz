@@ -157,7 +157,7 @@ export function ownDesign(style, i, plan, look, seed = 0) {
       (key === 'mirror' ? out : set)[key] = rest[(i + seed) % rest.length]; // зеркало клиент меняет сам, оно лежит рядом с отделкой
     });
   } else { out.feature = pick('feature', 0); out.floor = pick('floor', 1); }
-  return sound(out);
+  return calm(sound(out), style, isWet(plan));
 }
 // Бетон бывает серым или бежевым: насыщенный коричневый на нём похож на грязный ковёр, это цвет доски или терракоты
 function sound(look) {
@@ -203,8 +203,30 @@ export function cleanDesigns(list, style, plan, looks) {
       const said = Object.fromEntries(['en', 'ru', 'az'].map(l => [l, text(o[key]?.[l], max)]));
       if (Object.values(said).every(Boolean)) out[key] = said;
     }
-    return sound(out);
+    return calm(sound(out), style, wet);
   });
+}
+
+// Настоящий интерьер спокойнее рисунка: приглушённые краски, один цвет кроме нейтральных и дерева, один узор.
+// Наибольшая чистота цвета (разница каналов, 0..1) для каждой поверхности: чем больше площадь, тем меньше
+const PURE = { wall: 0.07, accent: 0.15, sofa: 0.16, rug: 0.12, floorColor: 0.26, wood: 0.3, stone: 0.07, pop: 0.28, second: 0.16, clad: 0.16, tubOut: 0.16, vessel: 0.16 };
+const chroma = c => { const [, s, l] = hsl(c); return s * (1 - Math.abs(2 * l - 1)); };
+const mute = (c, top) => { const [h, s, l] = hsl(c), room = 1 - Math.abs(2 * l - 1); return s * room > top ? hex(h, top / room, l) : c; };
+const earthy = c => { const h = hsl(c)[0]; return chroma(c) < 0.1 || h > 24 && h < 52; }; // нейтральные, песок, дерево и кожа подходят ко всему
+const BUSY = ['pattern', 'terrazzo', 'checker'], LOUD = ['boho', 'midcentury', 'artdeco', 'mediterranean', 'oriental', 'hitech'];
+export function calm(look, style, wet) {
+  const out = { ...look, set: { ...look.set } };
+  for (const [k, top] of Object.entries(PURE)) if (out[k]) out[k] = mute(out[k], k === 'accent' && ['boho', 'oriental', 'midcentury'].includes(style) ? top + 0.05 : top);
+  if (style !== 'hitech' && out.led) out.led = '#ffd6a0'; // дома свет 2700–3000 K; цветную подсветку клиент включает сам
+  const [h] = hsl(out.accent);
+  if (!earthy(out.accent)) for (const k of ['sofa', 'rug', 'stone', 'second']) { // второй цвет спорил бы с акцентной стеной
+    if (out[k] && !earthy(out[k]) && Math.abs((hsl(out[k])[0] - h + 540) % 360 - 180) > 40) out[k] = mute(out[k], 0.04);
+  }
+  if (wet) { // узор только на одной поверхности
+    let busy = false;
+    for (const k of ['tile2', 'tileFloor', 'tile']) if (BUSY.includes(out[k])) { if (busy) out[k] = 'large'; busy = true; }
+  } else if (['brick', 'arches'].includes(out.feature) && LOUD.includes(out.set.rug) && out.set.rug !== style) out.set.rug = 'border';
+  return out;
 }
 
 /** Убирает из варианта каталога мелкие цвета его прежней палитры: второй цвет плитки, экран ванны, подсветку. Их подберёт сцена. */
@@ -228,7 +250,7 @@ const HUES = {
 };
 // Светлый красный это розовый, тёмный розовый это бордовый
 const isHue = (c, name) => { const [h, s, l] = hsl(c), at = h < 72 ? h + 360 : h, pale = l > 0.68; if (at >= 340 && at <= 372) return s > 0.12 && name === (pale ? 'pink' : 'red'); const [a, b] = HUES[name]; return s > 0.12 && (at >= a && at <= b || h >= a && h <= b); };
-const TONES = [[0, 0.7, ['Soft', 'Мягкий', 'Yumşaq']], [-10, 0.56, ['Fresh', 'Свежий', 'Təravətli']], [8, 0.42, ['Deep', 'Глубокий', 'Dolğun']], [-4, 0.62, ['Muted', 'Приглушённый', 'Sakit']]];
+const TONES = [[0, 0.72, ['Soft', 'Мягкий', 'Yumşaq']], [-10, 0.56, ['Fresh', 'Свежий', 'Təravətli']], [8, 0.42, ['Deep', 'Глубокий', 'Dolğun']], [-4, 0.62, ['Muted', 'Приглушённый', 'Sakit']]];
 const LIGHT = [['Light and calm', 'Светлый и спокойный', 'İşıqlı və sakit'], ['Light and warm', 'Светлый и тёплый', 'İşıqlı və isti'], ['Soft contrast', 'Мягкий контраст', 'Yumşaq kontrast'], ['Fresh and clear', 'Свежий и ясный', 'Təravətli və aydın']];
 const PLAIN = [['Warm neutral', 'Тёплый нейтральный', 'İsti neytral'], ['Sand and stone', 'Песок и камень', 'Qum və daş'], ['Quiet beige', 'Спокойный беж', 'Sakit bej'], ['Natural tones', 'Природные тона', 'Təbii tonlar']];
 const named = ([en, ru, az]) => ({ en, ru, az });
@@ -240,7 +262,7 @@ export function suit(look, words, style, i, wet) {
   if (want.length && !(wet ? ['accent', 'wall'] : ['accent', 'sofa', 'rug', 'wall']).some(k => want.some(c => isHue(out[k], c)))) {
     const c = want[i % want.length], [shift, l, tone] = TONES[i % 4];
     ownPalette(out, style);
-    out.accent = hex((HUES[c][2] + shift + 360) % 360, i === 3 ? 0.16 : 0.26, l);
+    out.accent = hex((HUES[c][2] + shift + 360) % 360, i === 3 ? 0.12 : 0.2, l);
     if (out.feature === 'brick') out.feature = 'panels'; // цветной кирпич выглядит ненастоящим
     changed = named(tone.map((w, k) => `${w} ${HUES[c][3][k]}`));
   }
