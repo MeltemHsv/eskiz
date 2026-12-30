@@ -74,7 +74,7 @@ export const ROOMS = {
   },
 };
 
-// wall/accent: цвет стен; feature: отделка акцентной стены (plain|brick|slats|panels)
+// wall/accent: цвет стен; feature: отделка акцентной стены (plain|brick|slats|panels|arches); arch: форма арки (round|pointed)
 // floor: planks|herringbone|concrete; legs: wood|metal|plinth
 const v = (wall, accent, floorColor, sofa, wood, rug, pop) =>
   ({ wall, accent, floorColor, sofa, wood, rug, pop });
@@ -132,6 +132,60 @@ export const STYLES = {
       v('#f0ece3', '#d8a24a', '#a57549', '#2f7475', '#8b5731', '#dfd6c3', '#c65a34'),
       v('#f1e9de', '#c06a45', '#946640', '#4d6a5b', '#7a4727', '#e8dcc6', '#dba63d'),
       v('#ece8db', '#7c7d4a', '#a0744a', '#b85b35', '#80502f', '#dcd3b8', '#2e5a63'),
+    ],
+  },
+  artdeco: {
+    feature: 'panels', floor: 'herringbone', legs: 'metal', metal: '#c9a14e',
+    variants: [
+      v('#ece6da', '#1f3d3a', '#6b4630', '#1f5a52', '#3a241a', '#cfc3a8', '#c9a14e'),
+      v('#e9e4e0', '#23263a', '#7a5238', '#2b3560', '#3b2720', '#bdb8c4', '#d0a95a'),
+      v('#efe3dd', '#6e2f3a', '#7d5539', '#7c2f3f', '#42281d', '#dcc6bb', '#c9a14e'),
+      v('#eeeae2', '#1f2022', '#8a6142', '#d9cfbd', '#2a1d17', '#a89f90', '#b8893a'),
+    ],
+  },
+  mediterranean: {
+    feature: 'arches', arch: 'round', floor: 'concrete', legs: 'wood', metal: '#4a3a2c',
+    variants: [
+      v('#f7f3ea', '#efe6d4', '#c07a52', '#ece4d4', '#8a5f3c', '#e4d8c0', '#2f6d94'),
+      v('#f6f5f0', '#2f6d94', '#d0b694', '#f0ece2', '#a3774c', '#c9d9e0', '#e0a63a'),
+      v('#f5ecdc', '#d79a68', '#b8704a', '#dccdb2', '#7a5233', '#ead9bd', '#6f7d4a'),
+      v('#f4f1e6', '#8f9a68', '#c78a60', '#e6dfcc', '#8b6440', '#d8d6bc', '#b9543a'),
+    ],
+  },
+  boho: {
+    feature: 'plain', floor: 'planks', legs: 'wood', metal: '#a8814d',
+    variants: [
+      v('#f3ece0', '#c98a5c', '#b98d5f', '#e3d3ba', '#a0703f', '#c4683f', '#2f7a78'),
+      v('#f1eadf', '#6f8068', '#a87c50', '#d9c4a3', '#8c5e35', '#d3a24c', '#b5523b'),
+      v('#efe6db', '#a65c4a', '#c09a6d', '#c9a98a', '#9b6b40', '#7a3f4a', '#e0a83f'),
+      v('#f4efe6', '#d9bf97', '#c8a274', '#f0e6d4', '#b58351', '#a9b49a', '#8c4a66'),
+    ],
+  },
+  provence: {
+    feature: 'panels', floor: 'planks', legs: 'wood', metal: '#8d8578',
+    variants: [
+      v('#f4f1ea', '#c3bfd6', '#cdb594', '#e9e2d6', '#d8cbb5', '#ddd5e2', '#8f84b5'),
+      v('#f5f2e8', '#b9c7b0', '#c7ad88', '#ede6d6', '#cfc0a5', '#dfe0cd', '#c98f8f'),
+      v('#f3f1ec', '#aebfca', '#d2bb9b', '#dfe3e2', '#dcd2c0', '#d3dce0', '#d9b45f'),
+      v('#f6efe8', '#e3c6bb', '#c9af8e', '#f0e4da', '#d3c0a8', '#ead8cd', '#8b9a78'),
+    ],
+  },
+  hitech: {
+    feature: 'plain', floor: 'concrete', legs: 'metal', metal: '#c8ccd0',
+    variants: [
+      v('#f2f4f5', '#dfe4e8', '#b9bdc1', '#8d949b', '#e4e6e8', '#a9b0b6', '#1c6dd0'),
+      v('#d5d9dd', '#2a2f36', '#7e8489', '#33383f', '#4a4f55', '#565c63', '#19b5c4'),
+      v('#eef0f1', '#9aa3ab', '#a5a9ac', '#f1f2f2', '#25282c', '#c7ccd0', '#e2452f'),
+      v('#e3e6e8', '#46525e', '#8c9195', '#a8b1b9', '#d5d8da', '#737b83', '#9bd12f'),
+    ],
+  },
+  oriental: {
+    feature: 'arches', arch: 'pointed', floor: 'herringbone', legs: 'wood', metal: '#b98a3c',
+    variants: [
+      v('#f1e7d6', '#8c2f2b', '#8f5d38', '#a63d34', '#5c361f', '#8e2a2a', '#d3a03f'),
+      v('#eee8da', '#1f6a72', '#a06d42', '#e0d2b6', '#6a4024', '#2b5b74', '#d98a35'),
+      v('#f3ead9', '#c08a3e', '#94623b', '#7a4a2e', '#4f2e1c', '#a8482f', '#2e6b5a'),
+      v('#ece4d6', '#4a3a5e', '#865634', '#cbb48f', '#54331f', '#6a3350', '#c99a45'),
     ],
   },
 };

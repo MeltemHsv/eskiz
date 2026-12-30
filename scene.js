@@ -8,10 +8,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ITEMS } from './catalog.js';
+import { ROOM_H, windowHeight } from './check.js';
 import { itemModel, model, surface } from './assets.js';
 import { createDenoiser } from './denoise.js';
 
-const H = 2.75;               // высота потолка
+let H = ROOM_H;               // высота потолка, своя у каждого плана
 let renderer, env;
 
 function init() {
@@ -142,6 +143,7 @@ function materials(style, o) {
       ? real('red_brick_03', o.accent, { relief: 1.4 }, () => std('#fff', 0.95, 0, { map: brickTexture(o.accent) }))
       : real('painted_plaster_wall', o.accent, { map: null, color: o.accent, relief: 0.35 }, () => std(o.accent, 0.92)),
     accentWood: style.feature === 'slats' ? oak(o.accent) : std(o.accent, 0.6),
+    niche: std(shade(o.accent, 0.1), 0.9),
     ceiling: std('#f6f5f2', 1),
     trim: std(shade(o.wall, 0.05), 0.6),
     floor: real(FLOORS[style.floor], o.floorColor, { relief: 0.7 },
@@ -298,11 +300,12 @@ const build = {
     return [0, 0.8, 0.05, 0.6];
   },
   wardrobe(g, w, d, m) {
-    box(g, w, 2.3, d, 0, 0, 0, m.wood);
+    const h = Math.min(2.3, H - 0.05);
+    box(g, w, h, d, 0, 0, 0, m.wood);
     const n = Math.max(2, Math.round(w / 0.5));
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + (i + 0.5) * w / n;
-      box(g, w / n - 0.008, 2.2, 0.02, x, 0.07, d / 2, m.front, 0.004);
+      box(g, w / n - 0.008, h - 0.1, 0.02, x, 0.07, d / 2, m.front, 0.004);
       box(g, 0.014, 0.4, 0.025, x + (i % 2 ? -1 : 1) * (w / n / 2 - 0.05), 0.95, d / 2 + 0.02, m.metal, 0);
     }
   },
@@ -517,7 +520,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening) {
     const n = Math.max(2, Math.round(len / 1.1)), c = len / n, mat = isAccent ? m.accentWood : m.trim;
     for (let k = 0; k < n; k++) {
       const x = -len / 2 + (k + 0.5) * c, w = c - 0.2;
-      for (const [y, h] of [[0.2, 0.62], [1.0, 1.5]]) {
+      for (const [y, h] of [[0.2, 0.62], [1.0, Math.min(1.5, H - 1.2)]]) {
         if (!free(x - w / 2, x + w / 2, y, y + h)) continue;
         for (const s of [0, 1]) {
           box(g, w, 0.025, 0.02, x, y + s * (h - 0.025), 0.01, mat, 0.006);
@@ -526,6 +529,13 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening) {
       }
     }
     box(g, len, 0.09, 0.07, 0, H - 0.09, 0.035, m.trim, 0.02);
+  }
+  if (isAccent && style.feature === 'arches') {
+    const n = Math.max(2, Math.round(len / 1.2)), c = len / n;
+    for (let k = 0; k < n; k++) {
+      const x = -len / 2 + (k + 0.5) * c, w = Math.min(0.95, c - 0.2);
+      if (free(x - w / 2, x + w / 2, 0.1, H)) archFrame(g, w, Math.min(2.3, H - 0.3), x, style.arch === 'pointed', m);
+    }
   }
 
   // плинтус с разрывом у дверей
@@ -542,10 +552,10 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening) {
       box(g, o.w + 0.14, 2.17, 0.05, o.x, 0, 0.025, m.trim, 0.006);
       box(g, o.w, 2.08, 0.06, o.x, 0.005, 0.032, m.trim, 0.004);
       for (const [y, h] of [[0.2, 0.7], [1.1, 0.8]]) box(g, o.w - 0.3, h, 0.012, o.x, y, 0.064, m.trim, 0.005);
-      box(g, 0.13, 0.02, 0.03, o.x + o.w / 2 - 0.11, 1.0, 0.085, m.metal, 0.006);
+      box(g, 0.13, 0.02, 0.03, o.x + (o.hinge ? -1 : 1) * (o.w / 2 - 0.11), 1.0, 0.085, m.metal, 0.006);
       continue;
     }
-    const y = 0.8, h = 1.5;
+    const y = 0.8, h = windowHeight(H), drop = Math.min(2.55, H - 0.18);
     const sky = plane(o.w, h, m.sky);
     sky.position.set(o.x, y + h / 2, 0.012);
     g.add(sky);
@@ -558,21 +568,44 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening) {
     for (let k = 1; k < n; k++) box(g, 0.04, h, 0.05, o.x - o.w / 2 + k * o.w / n, y, 0.03, m.trim, 0.004);
     box(g, o.w + 0.16, 0.03, 0.2, o.x, y - 0.03, 0.1, m.trim, 0.006);
     for (const s of [-1, 1]) {
-      const cw = 0.42, geo = new THREE.PlaneGeometry(cw, 2.55, 60, 1), p = geo.attributes.position;
+      const cw = 0.42, geo = new THREE.PlaneGeometry(cw, drop, 60, 1), p = geo.attributes.position;
       for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) / cw * Math.PI * 11) * 0.035);
       geo.computeVertexNormals();
       const c = new THREE.Mesh(geo, m.curtain);
-      c.position.set(o.x + s * (o.w / 2 + 0.2), 1.3, 0.13);
+      c.position.set(o.x + s * (o.w / 2 + 0.2), drop / 2 + 0.025, 0.13);
       c.castShadow = c.receiveShadow = true;
       g.add(c);
     }
-    cylRod(g, o.w + 1, o.x, 2.59, 0.13, m.metal);
+    cylRod(g, o.w + 1, o.x, drop + 0.04, 0.13, m.metal);
     const light = new THREE.RectAreaLight(evening ? '#41557d' : '#eaf3ff', evening ? 0.6 : 5, o.w, h);
     light.position.set(o.x, y + h / 2, 0.2);
     light.rotation.y = Math.PI;
     g.add(light);
   }
   return g;
+}
+
+// Декоративная арка на стене: светлая ниша и рама вокруг неё
+function archFrame(g, w, h, x, pointed, m) {
+  const outline = (Kind, a, top) => {
+    const s = new Kind(), side = top - a * (pointed ? 1.5 : 1);
+    s.moveTo(-a, 0); s.lineTo(-a, side);
+    if (pointed) { s.bezierCurveTo(-a, side + a * 0.75, -a * 0.35, side + a * 0.95, 0, top); s.bezierCurveTo(a * 0.35, side + a * 0.95, a, side + a * 0.75, a, side); }
+    else s.absarc(0, side, a, Math.PI, 0, true);
+    s.lineTo(a, 0); s.lineTo(-a, 0);
+    return s;
+  };
+  const frame = outline(THREE.Shape, w / 2, h);
+  const hole = outline(THREE.Path, w / 2 - 0.06, h - 0.07);
+  frame.holes.push(hole);
+  const add = (geo, mat, z) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, 0.1, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  };
+  add(new THREE.ExtrudeGeometry(frame, { depth: 0.03, bevelEnabled: false, curveSegments: 24 }), m.trim, 0);
+  add(new THREE.ShapeGeometry(outline(THREE.Shape, w / 2 - 0.06, h - 0.07), 24), m.niche, 0.004);
 }
 
 function cylRod(g, len, x, y, z, mat) {
@@ -704,6 +737,7 @@ function dispose(scene) {
 
 function buildScene(plan, style, look, corner, width, height, closed) {
   const { w: W, l: L } = plan, evening = !!look.evening;
+  H = plan.h || ROOM_H;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(evening ? '#1b1c20' : shade(look.wall, -0.06));
   scene.environment = env;

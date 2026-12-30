@@ -262,3 +262,44 @@ textarea { width: 100%; resize: vertical; }
   #offerForm { order: 0; }
 }
 @media print { .offer-doc { border: 0; padding: 0; font-size: 14px; } #sheet .offer-look img { width: 100%; } #sheet .offer-doc svg { max-height: none; } #sheet .offer-doc dl { margin: 20px 0; } }
+
+/* ---------- проверка плана ---------- */
+.zone { fill: #c2321f26; stroke: #c2321f; stroke-width: .015; stroke-dasharray: .06 .04; pointer-events: none; }
+.mark { pointer-events: none; }
+.mark circle { fill: #c2321f; }
+.mark text { font-size: .17px; font-weight: 600; text-anchor: middle; dominant-baseline: central; fill: #fff; }
+.selected div { flex-wrap: wrap; }
+.selected label { display: grid; gap: 4px; color: var(--soft); font-size: .9rem; }
+.selected input, .selected select { width: 100%; }
+.selected label input { width: 104px; }
+.selected [data-size], .selected [data-act] { min-height: 40px; padding: 6px 11px; font-size: .9rem; }
+.selected [aria-pressed=true] { border-color: var(--pencil); box-shadow: 0 0 0 1px var(--pencil); }
+.selected .fit { margin-top: 10px; color: var(--ink); }
+.check { margin-top: 24px; }
+.check h2 { font-size: 1.25rem; margin: 0; }
+.check select { max-width: 100%; min-width: 0; }
+.check .lead { margin: 0 0 12px; }
+.issues { list-style: none; margin: 0 0 16px; padding: 0; }
+.issues li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.issues i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--pencil); font-style: normal; font-weight: 600; font-size: .9rem; }
+.issues .fact i, .issues .must i, .issues .own i { background: var(--pencil); color: var(--on-pencil); }
+.issues p { margin: 2px 0 0; }
+.issues small, .fine { color: var(--soft); font-size: .85rem; }
+.issues .fixes { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.check details { border-top: 1px solid var(--line); }
+.check summary { padding: 14px 0; cursor: pointer; font-weight: 600; }
+.rule-table { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding-bottom: 14px; }
+.rule-table small { display: block; color: var(--soft); overflow-wrap: anywhere; }
+.rule-table input { width: 104px; }
+.cad { display: grid; gap: 8px; }
+@media (max-width: 820px) { .check .titlebar label { width: 100%; } .check select { flex: 1; } }.note { margin: 0 0 20px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); max-width: 70ch; }
+.note:empty { display: none; }
+/* На телефоне: план, выбранный предмет, проверка, остальное */
+@media (max-width: 820px) {
+  .planner { row-gap: 14px; }
+  .planner > * { display: contents; }
+  .planner aside > * { order: 3; margin-block: 0; }
+  .planner .stage { order: 0; }
+  .planner aside .selected { order: 1; min-height: 0; }
+  .planner .check { order: 2; margin-top: 8px; }
+}

@@ -16,14 +16,14 @@ const SURFACES = {
 
 // Модель для каждого предмета: общая и особые для стиля
 const MODELS = {
-  armchair: { any: 'modern_arm_chair_01', midcentury: 'mid_century_lounge_chair', classic: 'ArmChair_01' },
-  coffee: { any: 'modern_coffee_table_01', loft: 'industrial_coffee_table', minimal: 'coffee_table_round_01', classic: 'coffee_table_round_01' },
+  armchair: { any: 'modern_arm_chair_01', midcentury: 'mid_century_lounge_chair', classic: 'ArmChair_01', provence: 'ArmChair_01', oriental: 'ArmChair_01' },
+  coffee: { any: 'modern_coffee_table_01', loft: 'industrial_coffee_table', minimal: 'coffee_table_round_01', classic: 'coffee_table_round_01', artdeco: 'coffee_table_round_01', oriental: 'coffee_table_round_01' },
   tv: { any: 'modern_wooden_cabinet' },
-  night: { any: 'side_table_01', classic: 'ClassicNightstand_01' },
-  shelf: { any: 'steel_frame_shelves_01', scandi: 'wooden_display_shelves_01', japandi: 'wooden_display_shelves_01' },
+  night: { any: 'side_table_01', classic: 'ClassicNightstand_01', provence: 'ClassicNightstand_01', artdeco: 'ClassicNightstand_01' },
+  shelf: { any: 'steel_frame_shelves_01', scandi: 'wooden_display_shelves_01', japandi: 'wooden_display_shelves_01', boho: 'wooden_display_shelves_01', mediterranean: 'wooden_display_shelves_01', provence: 'wooden_display_shelves_01', oriental: 'wooden_display_shelves_01' },
   dining: { any: 'wooden_table_02' },
   chair: { any: 'dining_chair_02' },
-  desk: { any: 'wooden_table_02', loft: 'metal_office_desk' },
+  desk: { any: 'wooden_table_02', loft: 'metal_office_desk', hitech: 'metal_office_desk' },
   plant: { any: 'potted_plant_01' },
 };
 const DECOR = ['modern_ceiling_lamp_01', 'ceramic_vase_01', 'ceramic_vase_02', 'ceramic_vase_04', 'hanging_picture_frame_01'];

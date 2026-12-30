@@ -1,0 +1,238 @@
+// Техническая проверка плана: двери, проходы, место у мебели, размеры комнаты.
+import { ITEMS } from './catalog.js';
+import { rulesFor } from './standards.js';
+
+export const windowHeight = h => Math.min(1.5, h - 0.95); // высота окна на картинках, м
+export const ROOM_H = 2.75;        // высота потолка, если её не указали
+const LEAF = 0.05;                 // полотно и притвор: чистый проход уже двери (826 мм полотно даёт 775 мм, AD M)
+
+// Не норма и не вкус: так просто не встанет или не откроется
+const HARD = ['noDoor', 'doorway', 'swing', 'doors', 'overlap', 'big'];
+
+// ---------- геометрия ----------
+const place = (it, x, y) => {
+  const a = it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [it.x + x * c - y * s, it.y + x * s + y * c];
+};
+const local = (it, x, y) => {
+  const a = it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), dx = x - it.x, dy = y - it.y;
+  return [dx * c + dy * s, dy * c - dx * s];
+};
+const rect = (it, x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => place(it, ...p));
+const isRound = it => it.type === 'plant' || it.type === 'lamp';
+const body = it => (isRound(it)
+  ? Array.from({ length: 8 }, (_, i) => [it.x + it.w / 2 * Math.cos(i * Math.PI / 4), it.y + it.w / 2 * Math.sin(i * Math.PI / 4)])
+  : rect(it, -it.w / 2, -it.d / 2, it.w / 2, it.d / 2));
+
+/** Пересекаются ли выпуклые фигуры глубже, чем на slack. */
+function overlap(a, b, slack = 0.015) {
+  for (const poly of [a, b]) for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length], len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 1e-6) continue;
+    const nx = (y2 - y1) / len, ny = (x1 - x2) / len;
+    const span = q => q.reduce(([lo, hi], [x, y]) => { const v = x * nx + y * ny; return [Math.min(lo, v), Math.max(hi, v)]; }, [Infinity, -Infinity]);
+    const [a0, a1] = span(a), [b0, b1] = span(b);
+    if (Math.min(a1, b1) - Math.max(a0, b0) <= slack) return false;
+  }
+  return true;
+}
+
+// Дверь или окно: x вдоль стены, y внутрь комнаты. Так же, как на рисунке плана.
+export function wallPoint({ w, l }, o, x, y) {
+  return [[o.t + x, y], [w - y, o.t + x], [o.t - x, l - y], [y, o.t - x]][o.wall];
+}
+function swingZone(plan, o) {
+  const h = o.w / 2, s = o.hinge ? -1 : 1, pts = [wallPoint(plan, o, -h * s, 0)];
+  for (let a = 0; a <= 90; a += 15) {
+    const k = a * Math.PI / 180;
+    pts.push(wallPoint(plan, o, s * (-h + o.w * Math.cos(k)), o.w * Math.sin(k)));
+  }
+  return pts;
+}
+const wallRect = (plan, o, x0, x1, y1) => [[x0, 0], [x1, 0], [x1, y1], [x0, y1]].map(p => wallPoint(plan, o, ...p));
+
+// Полоса рядом с предметом: перед ним, за ним или сбоку
+function strip(it, side, depth) {
+  const w = it.w / 2, d = it.d / 2, e = 0.02;
+  if (side === 'front') return rect(it, -w + e, d, w - e, d + depth);
+  if (side === 'back') return rect(it, -w + e, -d - depth, w - e, -d);
+  if (side === 'left') return rect(it, -w - depth, -d + e, -w, d - e);
+  return rect(it, w, -d + e, w + depth, d - e);
+}
+/** Сколько свободного места с этой стороны, не больше need. */
+function gap(plan, it, side, need, skip) {
+  const others = plan.items.filter(o => o !== it && o.type !== 'rug' && !skip.includes(o.type)).map(body);
+  const free = depth => {
+    const z = strip(it, side, depth);
+    return z.every(([x, y]) => x > -0.015 && y > -0.015 && x < plan.w + 0.015 && y < plan.l + 0.015) && !others.some(b => overlap(z, b));
+  };
+  if (free(need)) return need;
+  let lo = 0, hi = need;
+  for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (free(mid)) lo = mid; else hi = mid; }
+  return lo;
+}
+
+// ---------- проход от двери ----------
+const STEP = 0.1;
+function clearance(plan) {
+  const nx = Math.round(plan.w / STEP), ny = Math.round(plan.l / STEP), field = new Float32Array(nx * ny);
+  const items = plan.items.filter(it => it.type !== 'rug' && it.type !== 'chair');
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = (i + 0.5) * STEP, y = (j + 0.5) * STEP;
+    let c = Math.min(x, plan.w - x, y, plan.l - y);
+    for (const it of items) c = Math.min(c, away(it, x, y));
+    field[j * nx + i] = c;
+  }
+  return { nx, ny, field };
+}
+function away(it, x, y) {
+  const [a, b] = local(it, x, y);
+  if (isRound(it)) return Math.max(0, Math.hypot(a, b) - it.w / 2);
+  return Math.hypot(Math.max(0, Math.abs(a) - it.w / 2), Math.max(0, Math.abs(b) - it.d / 2));
+}
+function walk({ nx, ny, field }, starts, half) {
+  const seen = new Uint8Array(nx * ny), queue = [], ok = k => field[k] >= half - 0.05; // полклетки запаса
+  const at = k => [(k % nx + 0.5) * STEP, (Math.floor(k / nx) + 0.5) * STEP];
+  for (let k = 0; k < field.length; k++) {
+    const [x, y] = at(k);
+    if (ok(k) && starts.some(([sx, sy]) => Math.hypot(x - sx, y - sy) <= 0.35)) { seen[k] = 1; queue.push(k); }
+  }
+  for (let q = 0; q < queue.length; q++) {
+    const k = queue[q], i = k % nx, j = Math.floor(k / nx);
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj, n = b * nx + a;
+      if (a < 0 || b < 0 || a >= nx || b >= ny || seen[n] || !ok(n)) continue;
+      seen[n] = 1; queue.push(n);
+    }
+  }
+  return queue.map(at);
+}
+
+/** Возвращает {rules, issues}. issue: {key, level, at, vars, names, zone, fix, door}. */
+export function checkPlan(plan, room) {
+  const rules = rulesFor(plan), issues = [], { w, l, items, openings } = plan;
+  const add = (key, rule, vars = {}, more = {}) => issues.push({ key, level: rule?.level || (HARD.includes(key) ? 'fact' : 'comfort'), at: rule?.at, vars, ...more });
+  const doors = openings.filter(o => o.type === 'door'), windows = openings.filter(o => o.type === 'window');
+  const solid = items.filter(it => it.type !== 'rug');
+
+  // ---------- комната ----------
+  const single = room === 'bedroom' && items.some(it => it.type === 'bed') && !items.some(it => it.type === 'bed' && it.w >= 1.3);
+  const name = room[0].toUpperCase() + room.slice(1) + (single ? '1' : '');
+  const area = rules['area' + name], width = rules['width' + name], height = plan.h || ROOM_H;
+  if (area && w * l < area.v - 0.005) add('area', area, { have: w * l, need: area.v, unit: 'm2' });
+  if (width && Math.min(w, l) < width.v - 0.005) add('width', width, { have: Math.min(w, l), need: width.v });
+  if (rules.height && height < rules.height.v - 0.005) add('height', rules.height, { have: height, need: rules.height.v });
+  if (rules.glazing) {
+    const glass = windows.reduce((s, o) => s + o.w * windowHeight(height), 0), need = w * l * rules.glazing.v;
+    if (glass < need - 0.005) add('glazing', rules.glazing, { have: glass, need, unit: 'm2' });
+  }
+
+  // ---------- двери ----------
+  if (!doors.length) add('noDoor');
+  const zones = doors.map(o => ((o.swing || 'in') === 'in' ? swingZone(plan, o) : null));
+  doors.forEach((o, i) => {
+    const hits = z => solid.filter(it => overlap(z, body(it)));
+    const front = wallRect(plan, o, -o.w / 2 + 0.05, o.w / 2 - 0.05, 0.6), stuck = hits(front);
+    if (stuck.length) add('doorway', null, {}, { names: stuck.map(it => it.type), zone: front });
+    const struck = zones[i] ? hits(zones[i]).filter(it => !stuck.includes(it)) : [];
+    if (struck.length) {
+      const other = { ...o, hinge: o.hinge ? 0 : 1 };
+      add('swing', null, {}, { names: struck.map(it => it.type), zone: zones[i], door: o, fix: hits(swingZone(plan, other)).length ? ['out', 'slide'] : ['hinge', 'out', 'slide'] });
+    } else if (zones[i] && zones.some((z, k) => k < i && z && overlap(z, zones[i]))) {
+      add('doors', null, {}, { zone: zones[i], door: o, fix: ['hinge', 'out', 'slide'] });
+    }
+    const clear = o.w - (rules.door?.opening ? 0 : LEAF);
+    if (rules.door && clear < rules.door.v - 0.005) add('door', rules.door, { have: clear, need: rules.door.v });
+    if (rules.nib && zones[i]) {
+      const len = o.wall % 2 ? l : w, end = (o.wall < 2) === !o.hinge ? len - o.t - o.w / 2 : o.t - o.w / 2; // стена со стороны ручки
+      if (end < rules.nib.v - 0.005) add('nib', rules.nib, { have: Math.max(0, end), need: rules.nib.v }, { door: o, fix: ['hinge'] });
+    }
+  });
+
+  // ---------- мебель ----------
+  for (const it of items) if (it.w > Math.max(w, l) + 0.005 || Math.min(it.w, it.d) > Math.min(w, l) + 0.005) add('big', null, {}, { names: [it.type] });
+  const pair = (a, b, x, y) => (a.type === x && b.type === y) || (a.type === y && b.type === x);
+  solid.forEach((a, i) => solid.slice(i + 1).forEach(b => {
+    if (pair(a, b, 'chair', 'dining') || pair(a, b, 'chair', 'desk')) return;
+    if (overlap(body(a), body(b), 0.03)) add('overlap', null, {}, { names: [a.type, b.type], zone: body(b) });
+  }));
+  for (const o of windows) {
+    const front = wallRect(plan, o, -o.w / 2 + 0.05, o.w / 2 - 0.05, 0.3), tall = solid.filter(it => ITEMS[it.type].tall && overlap(front, body(it)));
+    if (tall.length) add('window', null, {}, { names: tall.map(it => it.type), zone: front });
+  }
+
+  const room4 = (key, it, side, rule, skip = []) => {
+    if (!rule) return true;
+    const have = gap(plan, it, side, rule.v, skip);
+    if (have >= rule.v - 0.015) return true;
+    add(key, rule, { have, need: rule.v }, { zone: strip(it, side, rule.v) });
+    return false;
+  };
+  for (const it of items) {
+    if (it.type === 'bed' && rules.bedSide) {
+      const { v, sides } = rules.bedSide, need = it.w < 1.3 ? 1 : sides;
+      const free = ['left', 'right'].map(side => ({ side, have: gap(plan, it, side, v, ['night', 'lamp']) })).sort((a, b) => b.have - a.have);
+      const short = free.slice(0, need).filter(s => s.have < v - 0.015);
+      if (short.length) add('bedSide', rules.bedSide, { have: short.at(-1).have, need: v }, { zone: strip(it, short.at(-1).side, v) });
+    }
+    if (it.type === 'bed') room4('bedFoot', it, 'front', rules.bedFoot);
+    if (it.type === 'wardrobe') room4('wardrobe', it, 'front', rules.wardrobe);
+    if (it.type === 'kitchen') room4('kitchen', it, 'front', rules.kitchen, ['chair']);
+    if (it.type === 'sofa' && rules.coffee) {
+      const zone = strip(it, 'front', rules.coffee.v), table = items.find(o => o.type === 'coffee' && overlap(zone, body(o)));
+      if (table) {
+        const have = gap({ ...plan, w: 99, l: 99, items: [it, table] }, it, 'front', rules.coffee.v, []);
+        if (have < rules.coffee.v - 0.015) add('coffee', rules.coffee, { have, need: rules.coffee.v }, { zone });
+      }
+    }
+    if (it.type === 'dining' && rules.chair) {
+      const sides = new Set(items.filter(c => c.type === 'chair' && away(it, c.x, c.y) < 0.6).map(c => {
+        const [x, y] = local(it, c.x, c.y);
+        return Math.abs(y) - it.d / 2 > Math.abs(x) - it.w / 2 ? (y > 0 ? 'front' : 'back') : (x > 0 ? 'right' : 'left');
+      }));
+      const tight = [...sides].map(side => ({ side, have: gap(plan, it, side, rules.chair.v, ['chair']) })).sort((a, b) => a.have - b.have)[0];
+      if (tight && tight.have < rules.chair.v - 0.015) add('chair', rules.chair, { have: tight.have, need: rules.chair.v }, { zone: strip(it, tight.side, rules.chair.v) });
+    }
+  }
+
+  // ---------- проходы ----------
+  const map = clearance(plan);
+  if (rules.turn && Math.max(...map.field) < rules.turn.v / 2 - 0.05) add('turn', rules.turn, { need: rules.turn.v });
+  if (rules.path && doors.length && !issues.some(i => i.key === 'doorway')) {
+    const half = rules.path.v / 2, cells = walk(map, doors.map(o => wallPoint(plan, o, 0, half)), half);
+    const near = test => cells.some(([x, y]) => test(x, y));
+    const lost = items.filter(it => ['sofa', 'bed', 'wardrobe', 'desk', 'kitchen', 'dining', 'shelf'].includes(it.type) && !near((x, y) => away(it, x, y) <= half + 0.35)).map(it => it.type);
+    if (rules.path.window) for (const o of windows) {
+      const [a, b] = wallPoint(plan, o, 0, 0);
+      if (!near((x, y) => Math.hypot(x - a, y - b) <= half + o.w / 2)) lost.push('window');
+    }
+    if (lost.length) add('path', rules.path, { need: rules.path.v }, { names: [...new Set(lost)] });
+  }
+
+  const order = ['fact', 'must', 'own', 'soft', 'comfort'];
+  return { rules, issues: issues.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level)) };
+}
+
+const WEIGHT = { must: 3, own: 3, soft: 1, comfort: 1 };
+const score = (plan, room) => checkPlan(plan, room).issues.reduce((s, i) => s + (HARD.includes(i.key) ? 5 : WEIGHT[i.level]) * (i.names?.length || 1), 0);
+
+/** Ищет место вдоль стен, где предмет не добавляет замечаний. Возвращает {x, y, rot, ok}. */
+export function findPlace(plan, room, item) {
+  const rest = plan.items.filter(it => it !== item), base = score({ ...plan, items: rest }, room), { w, l } = plan;
+  let best = null;
+  const attempt = (x, y, rot) => {
+    if (best?.ok) return;
+    const side = rot % 180 ? [item.d, item.w] : [item.w, item.d];
+    if (side[0] > w + 0.005 || side[1] > l + 0.005) return;
+    const it = { ...item, x: Math.min(w - side[0] / 2, Math.max(side[0] / 2, x)), y: Math.min(l - side[1] / 2, Math.max(side[1] / 2, y)), rot };
+    const cost = score({ ...plan, items: [...rest, it] }, room) - base;
+    if (!best || cost < best.cost) best = { x: it.x, y: it.y, rot, cost, ok: cost <= 0 };
+  };
+  if (item.rot % 90 === 0) attempt(item.x, item.y, item.rot); // может быть, уже стоит хорошо
+  for (const [rot, len] of [[0, w], [180, w], [90, l], [270, l]]) {
+    // Сначала середина стены, потом в стороны
+    for (let s = 0; s <= len / 2; s += 0.2) for (const t of s ? [len / 2 - s, len / 2 + s] : [len / 2])
+      attempt(...(rot === 0 ? [t, 0] : rot === 180 ? [t, l] : rot === 90 ? [w, t] : [0, t]), rot);
+  }
+  return best;
+}
