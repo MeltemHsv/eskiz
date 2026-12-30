@@ -2,7 +2,7 @@
 import { layout } from './layout.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const MAX_BODY = 6_000_000, MAX_PROMPT = 8000;
+const MAX_BODY = 6_000_000, MAX_PROMPT = 8000, MIN_PASSWORD = 12;
 
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -39,13 +39,34 @@ async function photo(env, { image, prompt }) {
   return r.ok ? new Response(r.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) : r;
 }
 
-const ROUTES = { '/api/photo': photo, ...(layout && { '/api/layout': (env, body) => layout(env, body, { gemini, json, fail }) }) };
+// Общий пароль сайта (SITE_PASSWORD): браузер спрашивает его сам, имя пользователя не важно
+const hash = text => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+async function allowed(request, password) {
+  const [scheme, value] = (request.headers.get('Authorization') ?? '').split(' ');
+  if (scheme.toLowerCase() !== 'basic' || !value) return false;
+  let given;
+  try { given = new TextDecoder().decode(Uint8Array.from(atob(value), c => c.charCodeAt(0))); } catch { return false; }
+  const [a, b] = await Promise.all([hash(given.slice(given.indexOf(':') + 1)), hash(password)]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+const askPassword = () => new Response('Password required', {
+  status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Eskiz", charset="UTF-8"', 'Cache-Control': 'no-store' },
+});
+
+const ROUTES = { '/api/photo': photo, '/api/layout': (env, body) => layout(env, body, { gemini, json, fail }) };
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url), ai = !!env.GEMINI_API_KEY?.trim();
+    const password = env.SITE_PASSWORD?.trim();
+    if (password && !(await allowed(request, password))) return askPassword();
+
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    // Без пароля или с коротким, который легко подобрать, ИИ выключен: иначе ключ мог бы тратить любой
+    const ready = password?.length >= MIN_PASSWORD && !!env.GEMINI_API_KEY?.trim(), ai = ready && env.PHOTO_MODEL !== 'off';
     if (url.pathname === '/api/status')
-      return request.method === 'GET' ? json({ ai, layout: ai && !!layout }) : fail(405, 'GET only');
+      return request.method === 'GET' ? json({ ai, layout: ready }) : fail(405, 'GET only');
 
     const route = Object.hasOwn(ROUTES, url.pathname) && ROUTES[url.pathname];
     if (!route) return fail(404, 'Not found');
@@ -53,7 +74,7 @@ export default {
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) return fail(404, 'Not found'); // чужие сайты ключом не пользуются
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return fail(415, 'JSON only');
-    if (!ai) return fail(401, 'API key is not set on the server');
+    if (!ready || (route === photo && !ai)) return fail(403, 'AI is off on this server');
 
     const text = await request.text();
     if (text.length > MAX_BODY) return fail(413, 'Too large');
