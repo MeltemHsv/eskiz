@@ -106,7 +106,7 @@ const T = {
   'dxf.pickLead': ['Choose the one to work on.', 'Выберите ту, с которой будете работать.', 'İşləyəcəyiniz otağı seçin.'],
   'dxf.nth': ['Room {n}', 'Комната {n}', 'Otaq {n}'],
   'dxf.rough': ['The room is not a plain rectangle or a wall has a wide gap, so only its largest rectangle was taken.', 'Комната не прямоугольная или в стене широкий проём, поэтому взят только самый большой прямоугольник.', 'Otaq düzbucaqlı deyil və ya divarda geniş boşluq var, ona görə yalnız ən böyük düzbucaqlı götürüldü.'],
-  'dxf.unknown': ['Items not recognised and left out: {n}.', 'Не распознано и пропущено предметов: {n}.', 'Tanınmayan və buraxılan əşyalar: {n}.'],
+  'dxf.unknown': ['Items left out, add them by hand: {n}.', 'Пропущено предметов, добавьте их вручную: {n}.', 'Buraxılan əşyalar, onları əl ilə əlavə edin: {n}.'],
 
   'view.h': ['View of the plan', 'Вид плана', 'Planın görünüşü'],
   'view.plan': ['Plan', 'План', 'Plan'],
