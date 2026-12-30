@@ -7,7 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BATHS, ITEMS, isBuilt, isWet } from './catalog.js';
+import { BATHS, ITEMS, isBuilt, isWet, kitchenParts } from './catalog.js';
 import { ROOM_H, windowHeight } from './check.js';
 import { itemModel, surface } from './assets.js';
 import { createDenoiser } from './denoise.js';
@@ -177,6 +177,8 @@ function materials(style, o, wet) {
     front: oak(style.legs === 'plinth' ? o.wood : shade(o.wood, 0.03)),
     metal: std(style.metal, 0.32, 0.75),
     dark: std('#17181a', 0.35, 0.3),
+    steel: std('#c3c7ca', 0.38, 0.55),
+    sinkIn: std('#8d9296', 0.3, 0.6),
     screen: std('#08090b', 0.12, 0.4),
     fabric: real('rough_linen', o.sofa, { relief: 1.2 }, () => std('#fff', 0.96, 0, { map: weaveTexture(o.sofa) })),
     pop: real('rough_linen', o.pop, { relief: 1.2 }, () => std(o.pop, 0.9)),
@@ -187,7 +189,7 @@ function materials(style, o, wet) {
     pot: std(shade(o.accent, 0.08), 0.8),
     stone: std(o.stone || '#d9d6d0', 0.25),
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 2.2 : 1.1) }),
-    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#141a26' : '#eaf4ff').multiplyScalar(o.evening ? 1 : 3.5) }),
+    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? 0.8 : 1.9, o.evening ? 0.8 : 1.9, o.evening ? 0.8 : 1.9), map: viewTexture(o.evening) }),
     glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.1 }),
   }; }
 }
@@ -437,23 +439,7 @@ const build = {
     cyl(g, 0.05, 0.1, 0.12, -w / 2 + 0.17, 1.08, -d / 4, m.glow).castShadow = false;
     return [-w / 2 + 0.17, 1.15, -d / 4 + 0.05, 0.5];
   },
-  kitchen(g, w, d, m) {
-    box(g, w, 0.08, d - 0.08, 0, 0, -0.04, m.dark, 0);
-    box(g, w, 0.78, d - 0.02, 0, 0.08, -0.01, m.wood, 0);
-    box(g, w + 0.02, 0.035, d, 0, 0.86, 0, m.stone, 0.005);
-    box(g, w, 0.56, 0.015, 0, 0.895, -d / 2 + 0.01, m.splash, 0);
-    box(g, w, 0.72, 0.34, 0, 1.46, -d / 2 + 0.17, m.wood, 0);
-    const n = Math.max(3, Math.round(w / 0.6)), c = w / n;
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + (i + 0.5) * c;
-      box(g, c - 0.008, 0.74, 0.018, x, 0.1, d / 2 - 0.02, i === 1 ? m.screen : m.front, 0.003);
-      box(g, c - 0.008, 0.7, 0.018, x, 1.47, -d / 2 + 0.345, m.front, 0.003);
-      box(g, c * 0.4, 0.012, 0.02, x, 0.79, d / 2 - 0.005, m.metal, 0);
-    }
-    hob(g, w, d, m, c);
-    ledUnder(g, w - 0.04, d - 0.06, 0.075, m, 'f');
-    if (!ledShelf(g, w - 0.1, 1.44, -d / 2 + 0.2, m)) box(g, w - 0.1, 0.012, 0.03, 0, 1.447, -d / 2 + 0.2, m.glow, 0).castShadow = false;
-  },
+  kitchen: (g, w, d, m) => kitchen(g, w, d, m, 'flat'),
   rug(g, w, d, m) {
     if (m.oval) {
       const s = new THREE.Shape().absellipse(0, 0, w / 2, d / 2, 0, Math.PI * 2), geo = new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false, curveSegments: 64 });
@@ -499,44 +485,76 @@ function wardrobe(g, w, d, m, door, slide) {
   box(g, w, h, d - 0.02, 0, 0, -0.01, m.wood);
   for (let i = 0; i < n; i++) door(g, -w / 2 + (i + 0.5) * c, c, h - 0.12, d / 2 + (slide && i % 2 ? 0.012 : 0), m, i % 2 ? -1 : 1);
 }
-// Кухня: филёнки, рифлёный низ или открытые полки сверху
-function kitchen(g, w, d, m, kind) {
-  const n = Math.max(3, Math.round(w / 0.6)), c = w / n, z = d / 2 - 0.02;
+// Кухня: холодильник с краю, дальше мойка, рабочее место и плита под вытяжкой (порядок в kitchenParts).
+// kind: гладкие фасады, филёнки, рифлёный низ или открытые полки сверху
+function kitchen(room, W, d, m, kind) {
+  const { fridge, x: mid, w, c, sink, hob, n, at } = room.userData.parts, z = d / 2 - 0.02, back = -d / 2;
+  const g = new THREE.Group(); // всё, кроме холодильника, считаем от середины столешницы
+  g.position.x = mid;
+  room.add(g);
+  if (fridge) fridgeColumn(room, fridge.x, fridge.w, d, m);
   box(g, w, 0.08, d - 0.08, 0, 0, -0.04, m.dark, 0);
   box(g, w, 0.78, d - 0.02, 0, 0.08, -0.01, m.wood, 0);
-  box(g, w + 0.02, 0.035, d, 0, 0.86, 0, m.stone, 0.005);
-  box(g, w, kind === 'open' ? 1.0 : 0.56, 0.015, 0, 0.895, -d / 2 + 0.01, m.splash, 0);
+  box(g, w, 0.035, d, 0, 0.86, 0, m.stone, 0.005);
+  box(g, w, 0.56, 0.015, 0, 0.895, back + 0.01, m.splash, 0);
   for (let i = 0; i < n; i++) {
-    const x = -w / 2 + (i + 0.5) * c, oven = i === 1;
+    const x = at(i), oven = i === hob;
     if (oven || kind !== 'fluted') box(g, c - 0.008, 0.74, 0.018, x, 0.1, z, oven ? m.screen : m.front, 0.003);
     else FRONTS.ribs(g, c - 0.012, 0.74, x, 0.1, z - 0.006, m.front, 0.03);
     if (kind === 'shaker' && !oven) { FRONTS.frame(g, c - 0.03, 0.7, x, 0.12, z + 0.012, m.wood, 0.06); cyl(g, 0.014, 0.014, 0.025, 0, 0, 0, m.metal, 14).position.set(x + (i % 2 ? -1 : 1) * (c / 2 - 0.045), 0.74, z + 0.03); }
-    else box(g, c * 0.4, 0.012, 0.02, x, 0.79, d / 2 - 0.005, m.metal, 0);
+    else box(g, c * (oven ? 0.8 : 0.4), 0.012, 0.02, x, oven ? 0.72 : 0.79, d / 2 - 0.005, m.metal, 0);
   }
-  if (kind === 'open') {
-    const rnd = seeded(13);
-    for (const y of [1.45, 1.82]) {
-      box(g, w * 0.94, 0.035, 0.24, 0, y, -d / 2 + 0.13, m.wood, 0.004);
-      for (let x = -w * 0.43; x < w * 0.43; x += 0.13 + rnd() * 0.14) { const r = 0.03 + rnd() * 0.035; cyl(g, r, r * 0.8, 0.05 + rnd() * 0.15, x, y + 0.035, -d / 2 + 0.13, [m.pop, m.white, m.stone, m.linen][(rnd() * 4) | 0], 20); }
-    }
+  // Верхний ряд прерывается над плитой: до вытяжки 70 см
+  const hx = at(hob), under = (x, len, y) => { // свет на столешницу
+    const strip = new THREE.Group();
+    strip.position.x = x;
+    g.add(strip);
+    if (!ledShelf(strip, len - 0.04, y, back + 0.2, m) && kind !== 'open') box(strip, len - 0.08, 0.012, 0.03, 0, y + 0.007, back + 0.2, m.glow, 0).castShadow = false;
+  };
+  for (const [from, to] of [[0, hob], [hob + 1, n]].filter(([p, q]) => q > p)) {
+    const len = (to - from) * c, x = (at(from) + at(to - 1)) / 2;
+    if (kind === 'open') {
+      const rnd = seeded(13 + from);
+      for (const y of [1.45, 1.82]) {
+        box(g, len - 0.06, 0.035, 0.24, x, y, back + 0.13, m.wood, 0.004);
+        for (let u = -len / 2 + 0.1; u < len / 2 - 0.08; u += 0.13 + rnd() * 0.14) { const r = 0.03 + rnd() * 0.035; cyl(g, r, r * 0.8, 0.05 + rnd() * 0.15, x + u, y + 0.035, back + 0.13, [m.pop, m.white, m.stone, m.linen][(rnd() * 4) | 0], 20); }
+      }
+    } else for (let i = from; i < to; i++) wallUnit(g, c, at(i), 1.46, back, m, kind);
+    under(x, len, kind === 'open' ? 1.438 : 1.44);
+  }
+  box(g, 0.3, 0.004, 0.06, hx, 1.596, back + 0.24, m.glow, 0).castShadow = false; // лампа вытяжки
+  if (kind === 'open') { // купольная вытяжка с трубой до потолка
+    box(g, c, 0.74, 0.015, hx, 1.455, back + 0.01, m.splash, 0);
+    box(g, c - 0.02, 0.06, 0.48, hx, 1.6, back + 0.25, m.steel, 0.006);
+    box(g, 0.26, Math.max(0.1, H - 1.66), 0.24, hx, 1.66, back + 0.13, m.steel, 0.004);
   } else {
-    box(g, w, 0.72, 0.34, 0, 1.46, -d / 2 + 0.17, m.wood, 0);
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + (i + 0.5) * c;
-      box(g, c - 0.008, 0.7, 0.018, x, 1.47, -d / 2 + 0.345, m.front, 0.003);
-      if (kind === 'shaker') FRONTS.frame(g, c - 0.03, 0.66, x, 1.49, -d / 2 + 0.357, m.wood, 0.06);
-    }
+    box(g, c, 0.15, 0.015, hx, 1.455, back + 0.01, m.splash, 0);
+    box(g, c - 0.01, 0.045, 0.42, hx, 1.6, back + 0.215, m.steel, 0.005);
+    wallUnit(g, c, hx, 1.645, back, m, kind);
   }
-  const light = kind === 'open' ? 1.438 : 1.44;
-  if (!ledShelf(g, w - 0.1, light, -d / 2 + 0.2, m) && kind !== 'open') box(g, w - 0.1, 0.012, 0.03, 0, 1.447, -d / 2 + 0.2, m.glow, 0).castShadow = false;
   ledUnder(g, w - 0.04, d - 0.06, 0.075, m, 'f');
-  hob(g, w, d, m, c);
+  // Плита, мойка и смеситель
+  box(g, Math.min(0.54, c - 0.04), 0.008, 0.48, hx, 0.895, 0, m.screen, 0.003);
+  for (const [u, v, r] of [[-0.11, -0.11, 0.07], [0.11, -0.11, 0.085], [-0.11, 0.11, 0.085], [0.11, 0.11, 0.07]]) cyl(g, r, r, 0.001, hx + u, 0.9032, v, m.dark, 32);
+  const sx = at(sink);
+  box(g, Math.min(0.48, c - 0.06), 0.006, 0.38, sx, 0.894, 0.02, m.steel, 0.002);
+  box(g, Math.min(0.42, c - 0.12), 0.002, 0.32, sx, 0.8995, 0.02, m.sinkIn, 0);
+  cyl(g, 0.012, 0.012, 0.28, sx, 0.9, -0.22, m.metal, 10);
+  box(g, 0.022, 0.022, 0.2, sx, 1.17, -0.13, m.metal, 0.008);
 }
-function hob(g, w, d, m, c) { // плита, мойка и смеситель
-  box(g, 0.56, 0.008, 0.48, -w / 2 + 1.5 * c, 0.895, 0, m.screen, 0.003);
-  box(g, 0.5, 0.006, 0.38, w / 2 - 1.2 * c, 0.894, 0, m.metal, 0.002);
-  cyl(g, 0.012, 0.012, 0.28, w / 2 - 1.2 * c, 0.9, -0.22, m.metal, 10);
-  box(g, 0.022, 0.022, 0.2, w / 2 - 1.2 * c, 1.17, -0.13, m.metal, 0.008);
+const TOP = 2.18; // верх шкафов и холодильника
+function wallUnit(g, c, x, y, back, m, kind) {
+  box(g, c, TOP - y, 0.34, x, y, back + 0.17, m.wood, 0);
+  box(g, c - 0.008, TOP - y - 0.02, 0.018, x, y + 0.01, back + 0.345, m.front, 0.003);
+  if (kind === 'shaker') FRONTS.frame(g, c - 0.03, TOP - y - 0.06, x, y + 0.03, back + 0.357, m.wood, 0.06);
+}
+function fridgeColumn(g, x, w, d, m) { // двухкамерный холодильник между боковинами
+  box(g, w, TOP, d - 0.03, x, 0, -0.015, m.wood, 0);
+  box(g, w - 0.03, 0.09, 0.02, x, 0, d / 2 - 0.04, m.dark, 0);
+  for (const [y, h, grip] of [[0.1, 0.72, 0.42], [0.83, 1.33, 0.06]]) {
+    box(g, w - 0.03, h, 0.03, x, y, d / 2 - 0.015, m.steel, 0.006);
+    box(g, 0.018, 0.26, 0.03, x + w / 2 - 0.07, y + grip, d / 2 + 0.015, m.dark, 0.006);
+  }
 }
 
 // ---------- отсканированные модели ----------
@@ -682,7 +700,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
   if (wet) { if (!m.railed) m.railed = towelRail(g, len, style.key, m, busy); } else {
     const anchor = busy.find(q => ['sofa', 'bed', 'desk'].includes(q.type))?.at;
     const arch = isAccent && style.feature === 'arches', panel = (arch || style.feature === 'panels') && len / pitch(len);
-    if (wallDecor(g, len, H, (!m.hung && m.set.art) || style.key, m, m.look, { busy, anchor, panel, margin: arch ? 0.45 : 0.3, second: m.hung })) m.hung = true;
+    if (wallDecor(g, len, H, (!m.hung && m.set.art) || style.key, m, m.look, { busy, anchor, panel, margin: arch ? panel - Math.min(1.15, panel - 0.2) + 0.28 : 0.3, second: m.hung })) m.hung = true;
   }
   const free = (a, b, y0, y1) => !spots.some(o =>
     b > o.x - o.w / 2 - 0.12 && a < o.x + o.w / 2 + 0.12 && (o.type === 'door' ? y0 < 2.2 : y1 > 0.7 && y0 < 2.4));
@@ -718,7 +736,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
   const doors = spots.filter(o => o.type === 'door').sort((a, b) => a.x - b.x);
   for (const o of [...doors, null]) {
     const to = o ? o.x - o.w / 2 - 0.05 : len / 2;
-    if (to - from > 0.02) box(g, to - from, 0.08, 0.018, (from + to) / 2, 0, 0.009, m.trim, 0);
+    if (to - from > 0.02) box(g, to - from, 0.08, 0.018, (from + to) / 2, 0, 0.009, isAccent && style.feature === 'slats' ? m.accentWood : m.trim, 0); // белый плинтус не просвечивает между рейками
     if (o) from = o.x + o.w / 2 + 0.05;
   }
 
@@ -732,9 +750,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
       continue;
     }
     const y = 0.8, h = windowHeight(H), drop = Math.min(2.55, H - 0.18);
-    const sky = plane(o.w, h, m.sky);
-    sky.position.set(o.x, y + h / 2, 0.012);
-    g.add(sky);
+    outside(g, o.w, h, o.x, y, 0.012, m);
     const bar = 0.05;
     for (const s of [0, 1]) {
       box(g, o.w + bar, bar, 0.07, o.x, y + s * (h - bar), 0.03, m.trim, 0.004);
@@ -761,13 +777,44 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
   return g;
 }
 
+// Вид за стеклом: у всех окон стены один горизонт, на высоте глаз
+function outside(g, w, h, x, y, z, m) {
+  const sky = plane(w, h, m.sky), p = sky.geometry.attributes.position, uv = sky.geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + p.getX(i)) / 6 + 0.1, (y + h / 2 + p.getY(i)) / 3);
+  sky.position.set(x, y + h / 2, z);
+  g.add(sky);
+}
+// Небо, дальние дома и деревья, не в фокусе: рисунок 6 x 3 м, горизонт на середине
+function viewTexture(evening) {
+  const small = document.createElement('canvas'), big = document.createElement('canvas'), rnd = seeded(8);
+  small.width = 240; small.height = 120; big.width = 1024; big.height = 512;
+  const c = small.getContext('2d');
+  c.scale(2, 2);
+  const sky = c.createLinearGradient(0, 0, 0, 32);
+  const [top, low, far, near, tree] = evening ? ['#101a2e', '#3c4c6d', '#1c2740', '#121b2d', '#0c1512'] : ['#c4def6', '#f3f8fc', '#cdd8e0', '#b9c5cb', '#9fb594'];
+  sky.addColorStop(0, top); sky.addColorStop(1, low);
+  c.fillStyle = sky; c.fillRect(0, 0, 120, 60);
+  for (const [color, step, high] of [[far, 9, 9], [near, 14, 6]]) for (let x = -3; x < 120;) { // дома
+    const w = step * (0.6 + rnd() * 0.7), h = high * (0.4 + rnd());
+    c.fillStyle = color; c.fillRect(x, 31 - h, w, 40);
+    if (evening) for (let i = 0; i < 9; i++) { c.fillStyle = rnd() < 0.6 ? '#ffcb7d' : '#ffe6bd'; if (rnd() < 0.55) c.fillRect(Math.round(x + 1 + rnd() * (w - 2)), Math.round(32 - h + rnd() * (h + 6)), 0.7, 0.7); }
+    x += w + rnd() * 4;
+  }
+  c.fillStyle = tree;
+  for (let x = 0; x < 124; x += 3) { c.beginPath(); c.arc(x, 41 + rnd() * 4, 3 + rnd() * 4, 0, 7); c.fill(); }
+  c.fillRect(0, 43, 120, 20);
+  const b = big.getContext('2d');
+  b.imageSmoothingQuality = 'high'; b.drawImage(small, 0, 0, 1024, 512);
+  const t = new THREE.CanvasTexture(big);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+
 // Двустворчатая или стеклянная дверь. За стеклом светло, как за окном
 function doorLeaves(g, o, m, evening) {
   const n = o.leaves === 2 || o.swing === 'slide' ? 2 : 1, w = o.w / n, y = 0.02, h = 2.06, edge = 0.07;
   if (o.glass) {
-    const sky = plane(o.w - edge, h - edge, m.sky);
-    sky.position.set(o.x, y + h / 2, 0.052);
-    g.add(sky);
+    outside(g, o.w - edge, h - edge, o.x, y + edge / 2, 0.052, m);
   }
   for (let k = 0; k < n; k++) {
     const x = o.x - o.w / 2 + (k + 0.5) * w, slide = o.swing === 'slide', z = slide && k ? 0.09 : 0.07;
@@ -871,11 +918,12 @@ function cameraSpot(plan, corner) {
   }
   // Высокая мебель, которая всё равно заслоняет комнату, на этом виде не рисуется
   best.hidden = plan.items.filter(it => {
-    if (!ITEMS[it.type].tall) return false;
+    const slim = it.type === 'lamp' || it.type === 'plant'; // торшер или цветок у самой камеры режет кадр пополам
+    if (!ITEMS[it.type].tall && !slim) return false;
     let share = 0;
     for (let i = 0; i < rays; i++) {
       const a = turn + ((i + 0.5) / rays - 0.5) * ACROSS;
-      if (hitItem(it, best.x, best.z, (cx ? -1 : 1) * Math.cos(a), (cz ? -1 : 1) * Math.sin(a)) < 1.6) share += 1 / rays;
+      if (hitItem(it, best.x, best.z, (cx ? -1 : 1) * Math.cos(a), (cz ? -1 : 1) * Math.sin(a)) < (slim ? 1.45 : 1.6)) share += 1 / rays;
     }
     return share > (isBuilt(it) ? 0.25 : 0.07); // колонну прячем, только если она закрывает четверть кадра
   });
@@ -1023,6 +1071,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     const g = new THREE.Group();
     if (it.type === 'rug') m.rug = rugMaterial(rugKey, look, it.w, it.d, false, m.oval) || m.rugPlain;
     if (it.type === 'bath') bathMat(g, it.w, it.d, style.key, m, look);
+    if (it.type === 'kitchen') g.userData.parts = kitchenParts(it, plan);
     const a = it.rot * Math.PI / 180;
     const fromBehind = -Math.sin(a) * (cx * W - it.x) + Math.cos(a) * (cz * L - it.y) < 0;
     const real = placeForm(g, it, m, style, fromBehind) || placeReal(g, it, m, style.key, fromBehind);
@@ -1064,9 +1113,12 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const aspect = width / height, turn = lookTurn(W, L);
   const camera = new THREE.PerspectiveCamera(2 * Math.atan(Math.tan(ACROSS / 2) / Math.max(aspect, 1.5)) * 180 / Math.PI, aspect, 0.05, 40);
   const vx = (cx ? -1 : 1) * Math.cos(turn), vz = (cz ? -1 : 1) * Math.sin(turn);
+  // Как на снимках интерьеров: камера смотрит ровно, поэтому стены и двери не заваливаются. Чтобы был виден пол, кадр сдвинут вниз
+  const eye = 1.6, down = (wet ? 0.42 : 0.2) / Math.tan(camera.fov * Math.PI / 360) / 2;
+  camera.setViewOffset(width, height, 0, down * height, width, height);
   const stand = back => {
-    camera.position.set(spot.x - vx * back, 1.7, spot.z - vz * back);
-    camera.lookAt(camera.position.x + vx, wet ? 1.25 : 1.5, camera.position.z + vz);
+    camera.position.set(spot.x - vx * back, eye, spot.z - vz * back);
+    camera.lookAt(camera.position.x + vx, eye, camera.position.z + vz);
     camera.updateMatrixWorld();
   };
   // Края комнаты со стороны камеры не должны попасть в кадр: проверяем точки на полу, потолке и в дальних углах
@@ -1141,7 +1193,7 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
     if (o.isHemisphereLight || o.isDirectionalLight) drop.push(o); // весь свет идёт из окна и ламп
     if (o.isRectAreaLight && !o.userData.led) o.intensity *= evening ? 1 : 3.2;
     if (o.isMesh && o.material.isMeshBasicMaterial)
-      o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: o.material.color, roughness: 1 });
+      o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: o.material.color, emissiveMap: o.material.map, emissiveIntensity: o.material.map && !evening ? 2 : 1, roughness: 1 });
   });
   drop.forEach(o => o.removeFromParent());
   // В кадре нет окна (часто в ванной): днём светит потолочная панель, иначе будет темнота

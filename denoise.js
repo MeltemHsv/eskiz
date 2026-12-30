@@ -13,7 +13,7 @@ function guideMaterial(source, kind) {
     uniforms: {
       map: { value: map }, hasMap: { value: !!map }, uvT: { value: map ? map.matrix : new THREE.Matrix3() },
       color: { value: source.color }, cut: { value: source.alphaTest || 0 },
-      light: { value: source.emissive && source.emissive.r + source.emissive.g + source.emissive.b > 0 && !source.emissiveMap },
+      light: { value: source.emissive && source.emissive.r + source.emissive.g + source.emissive.b > 0 && (!source.emissiveMap || !source.color.getHex()) }, // лампы, экран и вид из окна не трогаем
     },
     vertexShader: `
       uniform mat3 uvT; varying vec2 vUv; varying vec3 vN; varying float vD;
@@ -78,12 +78,13 @@ export function createDenoiser(renderer, scene, camera, w, h) {
     uniforms: {
       src: { value: null }, shape: { value: shape.texture }, px: { value: new THREE.Vector2(1 / w, 1 / h) },
       gap: { value: 1 }, sigma: { value: 1 }, lens: { value: new THREE.Vector2(tan * camera.aspect, tan) },
+      shift: { value: camera.projectionMatrix.elements[9] }, // камера смотрит ровно, кадр сдвинут вниз
     },
     vertexShader: quadVertex,
     fragmentShader: `
-      uniform sampler2D src, shape; uniform vec2 px, lens; uniform float gap, sigma; varying vec2 vUv;
+      uniform sampler2D src, shape; uniform vec2 px, lens; uniform float gap, sigma, shift; varying vec2 vUv;
       float tone(vec3 c) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return l / (1.0 + l); }
-      vec3 place(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * lens, -1.0) * d; }
+      vec3 place(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0 + vec2(0.0, shift)) * lens, -1.0) * d; }
       void main() {
         vec4 c = texture2D(src, vUv), s = texture2D(shape, vUv);
         if (c.a < 0.5 || s.w <= 0.0) { gl_FragColor = c; return; }

@@ -1,5 +1,6 @@
 // Розетки, выключатели, газ и мойка на плане. Источники и оговорки: папка standartlar, раздел Elektrik.
 // plan.points: [{type, wall, t, w}], t считается так же, как у окон и дверей.
+import { kitchenParts } from './catalog.js';
 import { checkPlan, wallPoint } from './check.js';
 
 export const POINTS = { socket: { w: 0.12 }, switch: { w: 0.12 }, gas: { w: 0.1 }, sink: { w: 0.6 }, riser: { w: 0.15 } };
@@ -77,7 +78,9 @@ export function placePower(plan, room) {
     if (!known.has(key)) known.set(key, legal(s));
     return known.get(key);
   };
+  const wet = []; // плита и мойка
   const legal = s => {
+    if (wet.some(o => apart(o, s) < 0.32)) return false;
     const p = at(s), len = p.wall % 2 ? plan.l : plan.w;
     return p.t > 0.15 && p.t < len - 0.15 && !inside(plan, (s + total) % total, 'door', 0.1) && clean(next, room, p);
   };
@@ -97,12 +100,18 @@ export function placePower(plan, room) {
     if (t > 0.08 && t < len - 0.08 && clean(next, room, p)) next.points.push(p);
   }
   // Мебель, которой нужен ток: точки на ближайшей стене
-  const wants = { bed: [-0.62, 0.62], tv: [-0.25, 0.25], desk: [-0.3, 0.3], sofa: [-0.6], kitchen: [-0.4, -0.15, 0.15, 0.4], armchair: [0], basin: [0.75], washer: [0] };
-  for (const it of plan.items.filter(i => wants[i.type])) {
+  const wants = { bed: [-0.62, 0.62], tv: [-0.25, 0.25], desk: [-0.3, 0.3], sofa: [-0.6], armchair: [0], basin: [0.75], washer: [0] };
+  for (const it of plan.items.filter(i => wants[i.type] || i.type === 'kitchen')) {
     const d = [it.y, plan.w - it.x, plan.l - it.y, it.x], wall = it.rot % 90 ? d.indexOf(Math.min(...d)) : it.rot / 90 % 4;
     if (d[wall] - it.d / 2 > 0.6) continue;
     const c = along(plan, { wall, t: wall % 2 ? it.y : it.x });
-    for (const k of wants[it.type]) add(c + k * it.w);
+    if (it.type === 'kitchen') { // холодильнику своя, остальные над рабочим местом; над плитой и мойкой нельзя
+      const k = kitchenParts(it, plan); // стены обходим по кругу, поэтому вправо по мебели это вперёд по кругу
+      wet.push(...[k.sink, k.hob].map(i => c + k.x + k.at(i)));
+      known.clear();
+      if (k.fridge) add(c + k.fridge.x);
+      for (let i = 0; i < k.n; i++) if (i !== k.sink && i !== k.hob) for (const s of [-0.16, 0.16]) add(c + k.x + k.at(i) + s);
+    } else for (const k of wants[it.type]) add(c + k * it.w);
   }
   // Остальные: каждый раз туда, где до розетки дальше всего
   for (let guard = 0; guard < 24; guard++) {

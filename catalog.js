@@ -306,3 +306,24 @@ const LED_FURN = { hitech: 'white', minimal: 'white', loft: 'warm', artdeco: 'wa
 const LED_PLAIN = ['#ffc98a', '#7cc4ff', '#8be0a0', '#ff8fb0'];
 // Форма зеркала по вариантам, где она разная
 const MIRRORS = { hitech: ['round', 'round', 'rect', 'oval'], minimal: ['rect', 'round', 'round', 'oval'], loft: ['grid', 'round', 'round', 'grid'], artdeco: ['deco', 'round', 'round', 'deco'], classic: ['arch', 'oval', 'round', 'arch'], oriental: ['pointed', 'pointed', 'round', 'pointed'], mediterranean: ['arch', 'round', 'arch', 'round'] };
+
+/** Из чего состоит кухонный ряд. Одинаково на плане, на чертеже и в 3D.
+ *  Холодильник с края, дальнего от окна; мойка и плита через рабочее место. Точка мойки на плане сдвигает мойку к себе.
+ *  x, w: середина и длина столешницы; c: ширина шкафа; sink, hob: номера шкафов; at(i): середина шкафа от середины столешницы. */
+export function kitchenParts(it, plan) {
+  const cold = it.w >= 1.95 ? 0.6 : 0, w = it.w - cold, n = Math.max(w > 1.3 ? 3 : 2, Math.round(w / 0.6)), c = w / n;
+  const a = it.rot * Math.PI / 180, along = (x, y) => (x - it.x) * Math.cos(a) + (y - it.y) * Math.sin(a), across = (x, y) => (y - it.y) * Math.cos(a) - (x - it.x) * Math.sin(a);
+  const where = o => [[o.t, 0], [plan.w, o.t], [o.t, plan.l], [0, o.t]][o.wall];
+  const side = Math.sign(-(plan?.openings || []).filter(o => o.type === 'window').reduce((sum, o) => sum + along(...where(o)), 0)) || -1; // с какого края холодильник
+  const x = -side * cold / 2, at = i => side * (w / 2 - (i + 0.5) * c), last = n - 1;
+  let sink = n > 4 ? 1 : 0;
+  const pipe = (plan?.points || []).find(p => p.type === 'sink' && Math.abs(along(...where(p)) - x) < w / 2 && Math.abs(across(...where(p))) < it.d / 2 + 0.3);
+  if (pipe) { const u = along(...where(pipe)) - x; for (let i = 0; i < n; i++) if (Math.abs(at(i) - u) < Math.abs(at(sink) - u)) sink = i; }
+  // Плита через шкаф от мойки и, если можно, не с краю
+  let hob = last, best = Infinity;
+  for (let i = 0; i < n; i++) {
+    const gap = Math.abs(i - sink), cost = (gap === 0 ? 100 : gap === 1 ? 10 : gap - 2) + (i === 0 || i === last ? 1.5 : 0);
+    if (cost < best) { best = cost; hob = i; }
+  }
+  return { fridge: cold ? { x: side * (it.w - cold) / 2, w: cold } : null, x, w, c, n, sink, hob, at };
+}

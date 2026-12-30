@@ -1,4 +1,4 @@
-import { isBuilt, isWet, ITEMS, lookOf, OPENINGS, ROOMS, SAMPLE_BUILT, STYLES } from './catalog.js';
+import { isBuilt, isWet, ITEMS, kitchenParts, lookOf, OPENINGS, ROOMS, SAMPLE_BUILT, STYLES } from './catalog.js';
 import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
 import { renderRoom, traceRoom, bestCorner, viewCorners } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
@@ -438,7 +438,7 @@ function fitPoint(p) {
   return p;
 }
 
-function itemSvg(it, i, on) {
+function itemSvg(it, i, on, plan) {
   const { w, d } = it, x = -w / 2, y = -d / 2;
   const line = (x1, y1, x2, y2) => `<path d="M${x1} ${y1}L${x2} ${y2}"/>`;
   const round = it.type === 'plant' || it.type === 'lamp';
@@ -446,6 +446,11 @@ function itemSvg(it, i, on) {
   if (['sofa', 'armchair', 'chair'].includes(it.type)) s += line(x, y + d * .22, -x, y + d * .22);
   if (it.type === 'bed') s += line(x, y + .55, -x, y + .55);
   if (['wardrobe', 'shelf', 'kitchen', 'tv', 'desk'].includes(it.type)) s += line(x, -y - .06, -x, -y - .06);
+  if (it.type === 'kitchen') { // холодильник, мойка, плита: там же, где в 3D
+    const k = kitchenParts(it, plan), sx = k.x + k.at(k.sink), hx = k.x + k.at(k.hob);
+    if (k.fridge) { const [l, r] = [k.fridge.x - k.fridge.w / 2, k.fridge.x + k.fridge.w / 2]; s += line(l, y, l, -y) + line(r, y, r, -y) + line(l, y, r, -y) + line(l, -y, r, y); }
+    s += `<rect x="${sx - .2}" y="-.17" width=".4" height=".34" rx=".06"/>` + [[-.11, -.11], [.11, -.11], [-.11, .11], [.11, .11]].map(([u, v]) => `<circle cx="${hx + u}" cy="${v}" r=".075"/>`).join('');
+  }
   if (it.type === 'toilet') s += line(x, y + .17, -x, y + .17) + `<ellipse cy="${d / 2 - .25}" rx="${w * .34}" ry=".2"/>`;
   if (it.type === 'basin') s += `<ellipse cy=".02" rx="${w * .34}" ry="${d * .32}"/><circle cy=".02" r=".02"/>`;
   if (it.type === 'bath') s += `<rect x="${x + .07}" y="${y + .07}" width="${w - .14}" height="${d - .14}" rx=".18"/><circle cx="${w / 2 - .2}" r=".03"/>`;
@@ -454,7 +459,7 @@ function itemSvg(it, i, on) {
   if (it.type === 'washer') s += `<circle r="${Math.min(w, d) * .3}"/>`;
   const flip = it.rot > 90 && it.rot < 270 ? 180 : 0;
   const name = t('item.' + it.type), size = Math.min(.17, it.w * 1.6 / name.length);
-  const label = isBuilt(it) ? `<title>${name}</title>` : it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : 0}">${name}</text>` : '';
+  const label = isBuilt(it) ? `<title>${name}</title>` : it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : it.type === 'kitchen' ? (flip ? -1 : 1) * (d / 2 + .17) : 0}">${name}</text>` : '';
   return `<g class="item ${it.type} ${on ? 'on' : ''}" data-item="${i}" transform="translate(${it.x} ${it.y}) rotate(${it.rot})">${s}${label}</g>`;
 }
 /** Значок для кнопки «Добавить»: тот же знак, что и на плане. */
@@ -498,7 +503,7 @@ function planMarkup(withPhoto, plan = state.plan, sel = withPhoto && state.sel) 
     <rect width="${w}" height="${l}" fill="#fff"/>
     ${withPhoto && state.under ? `<image href="${state.under}" width="${w}" height="${l}" preserveAspectRatio="none" opacity="${$('photoOpacity').value}"/>` : ''}
     ${openings.map((o, i) => openingSvg(o, i, is('opening', i), plan)).join('')}
-    ${order.map(([it, i]) => itemSvg(it, i, is('item', i))).join('')}
+    ${order.map(([it, i]) => itemSvg(it, i, is('item', i), plan)).join('')}
     ${(plan.points || []).map((p, i) => pointSvg(p, i, is('point', i), plan)).join('')}`;
 }
 const planBox = (plan = state.plan) => {
