@@ -11,7 +11,7 @@ const ITEM_HINTS = {
   coffee: 'coffee table', tv: 'TV or TV unit', night: 'bedside table', wardrobe: 'closet', shelf: 'bookcase', dining: 'dining table',
   kitchen: 'kitchen units', lamp: 'floor lamp', toilet: 'WC, often an oval with a cistern', basin: 'washbasin, with or without a cabinet',
   bath: 'bathtub', shower: 'shower tray or cabin', washer: 'washing machine',
-  column: 'structural column, a small solid or hatched square or circle', pier: 'part of the wall that projects into the room, solid or hatched', duct: 'boxed shaft for pipes or ventilation, usually an empty or crossed rectangle by a wall',
+  column: 'structural column, a small solid or hatched square or circle', pier: 'part of the wall that projects into the room, solid or hatched', duct: 'boxed shaft for pipes or ventilation, usually a small empty, crossed or hatched rectangle by a wall',
 };
 const TYPES = ITEMS.map(k => (ITEM_HINTS[k] ? `${k} (${ITEM_HINTS[k]})` : k)).join(', ');
 const MAX_ITEMS = 40, MAX_OPENINGS = 12;
@@ -36,6 +36,8 @@ List every piece of furniture that is drawn, every column, wall projection and b
 Furniture:
 - box_2d is [ymin, xmin, ymax, xmax], normalized to 0-1000, tight around the drawn outline and not around its label.
 - Return one entry per drawn object: four chairs are four entries. Do not add furniture that is not drawn, even if such a room usually has it.
+- Outlines can cross, for example when a bed stands on a rug. Follow the outline of each object to its far side and do not stop where another line crosses it.
+- A small unlabelled rectangle by a wall that is crossed or hatched is a duct, pier or column, not a shelf.
 - Labels may be in any language, for example English, Russian, Azerbaijani or Turkish. Trust a readable label over the shape. Without a label, judge by shape, real size and neighbours.
 - Types: ${TYPES}. Use the closest type. Leave out an object that fits none of them.
 - facing is the side its front points to: where a person sitting on it looks, the foot of a bed, the doors of a wardrobe, the screen of a TV, the side a person stands at to use a toilet, basin, bath or washing machine. If nothing shows it, furniture by a wall faces away from that wall, and a chair faces its table.
