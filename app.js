@@ -6,6 +6,7 @@ import { loadAssets } from './assets.js';
 import { aiStatus, makePhoto, readSketch } from './ai.js';
 import { checkPlan, findPlace, ROOM_H } from './check.js';
 import { ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
+import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { dxfToPlan, planToDxf } from './dxf.js';
 import { deleteMeeting, getMeeting, listMeetings, putMeeting } from './store.js';
 
@@ -315,6 +316,7 @@ function drawPlan() {
   const checked = checkPlan(state.plan, state.room);
   $('planSvg').innerHTML = planMarkup(true) + zoneMarkup(checked.issues);
   drawCheck(checked);
+  drawLight();
   const reading = !!state.reading;
   $('planLead').textContent = t(reading ? 'plan.leadReading' : state.read === 'ok' ? 'plan.leadRead'
     : state.read === 'failed' ? 'plan.leadFailed' : state.isSample ? 'plan.lead' : 'plan.leadOwn');
@@ -413,6 +415,14 @@ function drawCheck({ rules, issues }) {
     const v = state.plan.own[k], id = 'own-' + k;
     return `<label for="${id}">${t('rule.' + k)}, ${unit}</label><input id="${id}" type="number" min="0" step="any" inputmode="decimal" data-own="${k}" value="${v ? Math.round(v * (area ? 1 : 100) * 10) / 10 : ''}">`;
   }).join('');
+}
+const lightSummary = () => t('light.sum', { lux: LIGHT[state.room].lux, lm: num(lumens(state.room, roomArea())), k: LIGHT[state.room].kelvin });
+function drawLight() {
+  const { layers, at } = LIGHT[state.room];
+  $('lightTitle').textContent = t('light.h', { room: roomName() });
+  $('lightSum').textContent = `${lightSummary()} (${at})`;
+  $('lightLayers').innerHTML = layers.map(k => `<div><dt>${t('light.' + k)}</dt><dd>${t(`light.${state.room}.${k}`)}</dd></div>`).join('');
+  $('lightSources').innerHTML = LIGHT_SOURCES.map(([name, url]) => `<a href="${url}" target="_blank" rel="noopener">${name}</a>`).join(' ');
 }
 $('stdSwitch').onchange = e => {
   state.plan.std = e.target.value; state.fit = null;
@@ -775,7 +785,7 @@ function offerMarkup() {
     <h2>${state.client ? t('offer.for', { client: esc(state.client) }) : t('offer.title')}</h2>
     <div class="offer-look"><img src="${shown(v)}" alt="">
       <div><svg viewBox="${planBox()}">${planMarkup(false)}</svg></div></div>
-    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes], ['check.row', checkSummary()]])}
+    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes], ['check.row', checkSummary()], ['light.row', lightSummary()]])}
     <div class="offer-price"><div><h3>${t('pack.' + pack)}</h3><ul>${t(`pack.${pack}.list`).split('; ').map(s => `<li>${s}</li>`).join('')}</ul></div>
       <div><p>${num(area)} ${t('m2')} × ${num(studio.price[pack])} ${studio.currency}</p><strong>${money(area * studio.price[pack])}</strong>
       <p>${t('offer.weeks')}: ${num(studio.weeks[pack])}</p>${studio.sample ? `<p class="error">${t('offer.sample')}</p>` : ''}</div></div>
