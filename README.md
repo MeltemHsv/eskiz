@@ -2,6 +2,48 @@
 
 Turns a hand-drawn room sketch into interior options during a client meeting.
 
+## What it does
+
+1. **Sketch.** Take or choose a photo of a room drawn from above, or use the built-in example, and mark the four corners of the room.
+2. **Wishes.** Pick the room type, size and style, and note the client's name and wishes.
+3. **Plan.** Check the furniture plan over the straightened photo. Drag, rotate, resize, add or remove items.
+4. **Options.** Get four 3D pictures in the chosen style. Open one to change its colours, light and view, download it, or print a client sheet (PDF).
+5. **Proposal.** Choose a package and area, and save a priced proposal as a PDF. The built-in prices are only examples: enter your studio's own under "Studio details and prices".
+
+Each meeting is saved in the browser (IndexedDB) and appears under "Clients". Meetings stay on that device and in that browser. The interface is in English, Russian and Azerbaijani.
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org), a browser with hardware acceleration on, and an internet connection. There is no build step.
+
+```sh
+git clone https://github.com/MeltemHsv/eskiz.git
+cd eskiz
+npm install
+npm start
+```
+
+Open <http://localhost:8080>. To try it without a drawing, press "Start a meeting", then "Use an example".
+
+- With Python instead of Node.js, skip both `npm` commands, run `python3 -m http.server 8080` and open the same address.
+- Opening `index.html` by double-clicking does not work: browsers block the app's modules on `file://` pages.
+- The app loads three.js from jsDelivr, and furniture models and materials from [Poly Haven](https://polyhaven.com) (CC0). If Poly Haven is unavailable, furniture is drawn as simple shapes.
+
+## Test
+
+```sh
+npx playwright install chromium   # once, downloads the test browser
+npm test
+```
+
+One test covers the main flow: example drawing, four options, saved meeting. It takes three.js from `node_modules` and does not load Poly Haven models. When you change the three.js version in `index.html`, change it in `package.json` too.
+
+## What does not work yet
+
+- **Reading the sketch.** The app does not recognise furniture in your photo. It places a typical layout for the chosen room, and you move it to match.
+- **AI pictures.** They need a server that answers `api/photo`, and that server (`serve.ps1`, mentioned in `ai.js`) is not in this repository. `api/status` therefore says `{"ai":false}`, and "Make photorealistic" calculates the light on your device instead. The app estimates 1 to 3 minutes per picture; without a graphics card it is much slower.
+- **Saving over plain HTTP from another device.** At an address like `http://192.168.1.5:8080` meetings are not saved, because browsers allow `crypto.randomUUID` only on HTTPS and `localhost`. To use a phone, serve the app over HTTPS.
+
 ## Authors
 
 - [MeltemHsv](https://github.com/MeltemHsv)
