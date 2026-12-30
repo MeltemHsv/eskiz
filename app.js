@@ -1391,14 +1391,20 @@ $('clients-link').onclick = async () => { if (saving) await saveNow(); go('clien
 
 // ---------- первая страница ----------
 // Стили, для которых есть картинки, посчитанные заранее через traceRoom (hero-<стиль>.jpg и hero-<стиль>-pencil.jpg).
-// Остальные рисуются сразу на странице.
-const HERO_FILES = [];
+// Остальные, и те, чей файл не загрузился, рисуются сразу на странице.
+const HERO_FILES = ['scandi', 'loft', 'classic', 'minimal', 'japandi', 'midcentury',
+  'artdeco', 'mediterranean', 'boho', 'provence', 'hitech', 'oriental'];
 const HERO = { scandi: 1, loft: 0, classic: 1, minimal: 2, japandi: 0, midcentury: 1, artdeco: 0, mediterranean: 0, boho: 0, provence: 0, hitech: 0, oriental: 0 };
 const heroPlan = { w: 5, l: 4, items: [], openings: [] }, heroCache = {};
 let heroStyle = null;
 
+const decodeAll = list => Promise.all(list.map(src => Object.assign(new Image(), { src }).decode()));
+
 async function heroPictures(key) {
-  if (HERO_FILES.includes(key)) return [`hero-${key}-pencil.jpg`, `hero-${key}.jpg`];
+  if (HERO_FILES.includes(key)) {
+    const files = [`hero-${key}-pencil.jpg`, `hero-${key}.jpg`];
+    try { await decodeAll(files); return files; } catch (err) { console.warn('hero', key, err); }
+  }
   await loadAssets(heroPlan, key);
   const s = STYLES[key], look = s.variants[HERO[key]], corner = bestCorner(heroPlan), size = { width: 1680, height: 900 };
   return [renderRoom(heroPlan, s, look, corner, { ...size, pencil: true }), renderRoom(heroPlan, s, look, corner, size)];
@@ -1408,7 +1414,7 @@ async function heroShow(key) {
   heroStyle = key;
   document.querySelectorAll('#heroStyles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === key));
   const next = heroCache[key] ||= await heroPictures(key);
-  await Promise.all(next.map(src => Object.assign(new Image(), { src }).decode()));
+  await decodeAll(next);
   if (heroStyle !== key) return;
   [$('heroPencil').src, $('heroRender').src] = next;
   $('wipe').classList.add('ready');
