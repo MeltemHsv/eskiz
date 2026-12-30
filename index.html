@@ -37,6 +37,7 @@
     <button data-go="brief" data-t="step.brief"></button>
     <button data-go="plan" data-t="step.plan"></button>
     <button data-go="result" data-t="step.result"></button>
+    <button data-go="offer" data-t="step.offer"></button>
   </nav>
   <button id="clients-link" type="button" data-t="clients"></button>
   <button id="theme" class="theme" type="button">
@@ -150,6 +151,37 @@
     <div id="variants" class="variants"></div>
     <label class="notes"><span data-t="notes"></span><textarea id="notes" rows="4" data-ta="placeholder:notes.eg"></textarea></label>
     <p id="saveError" class="error" role="alert"></p>
+    <div class="actions"><button id="toOffer" type="button" class="primary" data-t="offer.go"></button></div>
+  </section>
+
+  <section id="offer" class="screen" hidden>
+    <div class="titlebar"><h1 data-t="offer.h1"></h1><button id="offerPrint" type="button" class="primary" data-t="offer.print"></button></div>
+    <p class="lead" data-t="offer.lead"></p>
+    <div class="detail">
+      <aside id="offerForm">
+        <fieldset>
+          <legend data-t="offer.pack"></legend>
+          <div id="packs" class="packs"></div>
+        </fieldset>
+        <label><span data-t="offer.area"></span><input id="offerArea" type="number" min="1" step="any" inputmode="decimal"><small data-t="offer.areaHint"></small></label>
+        <label><span data-t="offer.option"></span><select id="offerOption"></select></label>
+        <label><span data-t="offer.next"></span><textarea id="offerNext" rows="2" data-ta="placeholder:offer.nextEg"></textarea></label>
+        <details id="studio">
+          <summary data-t="studio"></summary>
+          <p id="studioSample" class="error" data-t="studio.sample"></p>
+          <label><span data-t="studio.name"></span><input data-studio="name" type="text" autocomplete="organization"></label>
+          <label><span data-t="studio.contact"></span><input data-studio="contact" type="text" autocomplete="off" data-ta="placeholder:studio.contactEg"></label>
+          <div class="logo-pick">
+            <label class="button"><span data-t="studio.logo"></span><input id="logoFile" type="file" accept="image/*"></label>
+            <button id="logoRemove" type="button" data-t="studio.logoRemove"></button>
+          </div>
+          <p id="logoError" class="error" role="alert"></p>
+          <label><span data-t="studio.currency"></span><select data-studio="currency"><option>AZN</option><option>USD</option><option>EUR</option></select></label>
+          <div id="rates" class="rates"></div>
+        </details>
+      </aside>
+      <article id="offerDoc" class="offer-doc"></article>
+    </div>
   </section>
 
   <section id="detail" class="screen" hidden>

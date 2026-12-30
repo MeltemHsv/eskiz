@@ -18,32 +18,42 @@ const state = {
   screen: 'home', ai: false, isSample: false, planReady: false,
   photo: null, quad: null, under: null,   // исходное фото, углы, распрямлённое фото
   sel: null, variants: [], fav: null, open: null, run: 0,
+  offer: { pack: 'full', area: null, next: '' }, // area: null значит площадь этой комнаты
 };
 
 // ---------- навигация ----------
 const reachable = {
   photo: () => true, brief: () => !!state.photo, plan: () => state.planReady, result: () => state.variants.length > 0,
+  offer: () => state.variants.length > 0 && state.variants.every(v => v.url),
 };
+function markSteps() {
+  const tab = state.screen === 'detail' ? 'result' : state.screen;
+  document.querySelectorAll('#steps button').forEach(b => {
+    b.toggleAttribute('aria-current', b.dataset.go === tab);
+    b.disabled = state.screen !== 'home' && !reachable[b.dataset.go]();
+  });
+  $('toOffer').disabled = !reachable.offer();
+}
 function go(name) {
   state.screen = name;
   document.body.classList.toggle('at-home', name === 'home');
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== name; });
-  const tab = name === 'detail' ? 'result' : name;
-  document.querySelectorAll('#steps button').forEach(b => {
-    b.toggleAttribute('aria-current', b.dataset.go === tab);
-    b.disabled = name !== 'home' && !reachable[b.dataset.go]();
-  });
+  markSteps();
   if (name === 'photo') showPhoto();
   if (name === 'plan') drawPlan();
   if (name === 'result') drawVariants();
+  if (name === 'offer') drawOffer();
   if (name === 'clients') drawClients();
   $('steps').hidden = name === 'clients' && !state.id;
+  // На узком телефоне шаги прокручиваются: показываем текущий
+  const current = $('steps').querySelector('[aria-current]');
+  if (current) $('steps').scrollLeft = current.offsetLeft - $('steps').offsetLeft - 16;
   scrollTo(0, 0);
 }
 $('steps').onclick = e => {
   const to = e.target.dataset.go;
   if (!to) return;
-  if (!$('brief').hidden && (to === 'plan' || to === 'result') && !saveBrief()) return;
+  if (!$('brief').hidden && ['plan', 'result', 'offer'].includes(to) && !saveBrief()) return;
   if (!reachable[to]()) return go('plan'); // пожелания изменились, варианты устарели
   go(to);
 };
@@ -78,6 +88,7 @@ function renderTexts() {
   if (state.planReady) drawPlan();
   drawVariants();
   if (state.screen === 'detail') drawDetail();
+  if (state.screen === 'offer') drawOffer();
   if (state.screen === 'clients') drawClients();
 }
 function themeLabel() {
@@ -346,6 +357,7 @@ const busyText = v => (state.ai ? t('ai.busy') : t('trace.busy', { n: Math.round
 
 function drawVariants() {
   const { variants } = state;
+  markSteps();
   $('resultLead').textContent = t('result.lead');
   $('traceHint').hidden = state.ai;
   $('photoAll').disabled = !variants.some(v => v.url && !v.photo && !v.busy);
@@ -396,6 +408,7 @@ function showProgress(v) {
 function refresh() {
   drawVariants();
   if (state.screen === 'detail') drawDetail();
+  if (state.screen === 'offer') drawOfferDoc();
 }
 function photoFailed(err) {
   console.error(err);
@@ -440,6 +453,7 @@ function drawDetail() {
      <h2>${t('detail.view')}</h2><div class="segments">${[0, 1, 2, 3].map(i => `<button data-corner="${i}" aria-pressed="${v.corner === i}" aria-label="${t('detail.view')} ${i + 1}">${i + 1}</button>`).join('')}</div>
      <div class="actions"><button data-do="photo" class="primary" ${v.photo || v.busy ? 'disabled' : ''}>${t('ai.one')}</button>
      <button class="like" data-do="like" aria-pressed="${fav}">${t(fav ? 'detail.liked' : 'detail.like')}</button>
+     <button data-do="offer">${t('offer.go')}</button>
      <button data-do="save">${t('detail.save')}</button><button data-do="print">${t('detail.print')}</button></div>`;
 }
 $('tweaks').onclick = async e => {
@@ -454,6 +468,7 @@ $('tweaks').onclick = async e => {
     a.href = shown(v); a.download = `${roomName()}, ${lookName(state.open)}.${shown(v).startsWith('data:image/png') ? 'png' : 'jpg'}`;
     return a.click();
   }
+  if (d.do === 'offer') { state.fav = state.open; save(); return go('offer'); }
   if (d.do === 'print') return printSheet(v);
   if (!d.key && !d.light && !d.corner) return;
   if (d.key) v.look[d.key] = d.color;
@@ -483,6 +498,104 @@ async function printSheet(v) {
   print();
 }
 
+// ---------- предложение клиенту ----------
+// Данные студии общие для всех встреч и хранятся в этом браузере. Цены по умолчанию только для примера.
+const PACKS = ['concept', 'full', 'control'];
+const studio = {
+  name: '', contact: '', logo: '', currency: 'AZN', sample: true,
+  price: { concept: 20, full: 40, control: 60 }, weeks: { concept: 2, full: 6, control: 16 },
+};
+try { Object.assign(studio, JSON.parse(localStorage.getItem('studio'))); } catch { /* останутся значения по умолчанию */ }
+function saveStudio() {
+  try { localStorage.setItem('studio', JSON.stringify(studio)); } catch (err) { console.error(err); }
+}
+const num = n => n.toLocaleString(locale(), { maximumFractionDigits: 1 });
+const money = n => `${Math.round(n).toLocaleString(locale())} ${studio.currency}`;
+const roomArea = () => Math.round(state.plan.w * state.plan.l * 10) / 10;
+const offerArea = () => state.offer.area ?? roomArea();
+const offerIndex = () => state.fav ?? 0;
+
+function drawOffer() {
+  $('offerArea').value = state.offer.area ?? '';
+  $('offerArea').placeholder = num(roomArea());
+  $('offerNext').value = state.offer.next;
+  $('offerOption').innerHTML = state.variants.map((_, i) => `<option value="${i}">${lookName(i)}</option>`).join('');
+  $('offerOption').value = offerIndex();
+  document.querySelectorAll('[data-studio]').forEach(el => { el.value = studio[el.dataset.studio]; });
+  $('rates').innerHTML = `<span></span><span>${t('studio.price')}</span><span>${t('studio.weeks')}</span>` + PACKS.map(p => `<b>${t('pack.' + p)}</b>${
+    ['price', 'weeks'].map(k => `<input type="number" min="0" step="any" inputmode="decimal" data-rate="${k}" data-pack="${p}" value="${studio[k][p]}" aria-label="${t('pack.' + p)}: ${t('studio.' + k)}">`).join('')}`).join('');
+  drawOfferDoc();
+}
+function drawOfferDoc() {
+  $('packs').innerHTML = PACKS.map(p => `<label><input type="radio" name="pack" value="${p}" ${p === state.offer.pack ? 'checked' : ''}>
+    <span><b>${t('pack.' + p)}</b><em>${money(offerArea() * studio.price[p])}</em></span></label>`).join('');
+  $('studioSample').hidden = !studio.sample;
+  $('logoRemove').hidden = !studio.logo;
+  $('offerDoc').innerHTML = offerMarkup();
+}
+function offerMarkup() {
+  const i = offerIndex(), v = state.variants[i], { pack, next } = state.offer, area = offerArea();
+  const size = [state.plan.w, state.plan.l].map(num).join(' × '), until = new Date(Date.now() + 14 * 864e5);
+  const date = d => d.toLocaleDateString(locale());
+  const rows = list => `<dl>${list.filter(r => r[1]).map(([k, text]) => `<div><dt>${t(k)}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>`;
+  return `<header>${studio.logo ? `<img src="${studio.logo}" alt="">` : ''}<b>${esc(studio.name || t('studio.nameEg'))}</b><span>${date(new Date())}</span></header>
+    <h2>${state.client ? t('offer.for', { client: esc(state.client) }) : t('offer.title')}</h2>
+    <div class="offer-look"><img src="${shown(v)}" alt="">
+      <div><svg viewBox="${planBox()}">${planMarkup(false)}</svg></div></div>
+    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes]])}
+    <div class="offer-price"><div><h3>${t('pack.' + pack)}</h3><ul>${t(`pack.${pack}.list`).split('; ').map(s => `<li>${s}</li>`).join('')}</ul></div>
+      <div><p>${num(area)} ${t('m2')} × ${num(studio.price[pack])} ${studio.currency}</p><strong>${money(area * studio.price[pack])}</strong>
+      <p>${t('offer.weeks')}: ${num(studio.weeks[pack])}</p>${studio.sample ? `<p class="error">${t('offer.sample')}</p>` : ''}</div></div>
+    ${rows([['offer.next', next || t('offer.nextEg')], ['offer.until', date(until)], ['studio.contact', studio.contact]])}
+    <p class="offer-note">${t('sheet.note')}</p>`;
+}
+$('toOffer').onclick = () => go('offer');
+$('packs').onchange = e => {
+  state.offer.pack = e.target.value;
+  drawOfferDoc();
+  $('packs').querySelector(':checked').focus(); // список перерисован, возвращаем фокус
+  save();
+};
+$('offerArea').oninput = e => { state.offer.area = +e.target.value > 0 ? +e.target.value : null; drawOfferDoc(); save(); };
+$('offerNext').oninput = e => { state.offer.next = e.target.value.trim(); drawOfferDoc(); save(); };
+$('offerOption').onchange = e => { state.fav = +e.target.value; drawOfferDoc(); save(); };
+$('studio').oninput = e => {
+  const { studio: key, rate, pack } = e.target.dataset;
+  if (key) studio[key] = e.target.value;
+  else if (rate) { studio[rate][pack] = Math.max(0, +e.target.value || 0); studio.sample = false; }
+  else return;
+  saveStudio();
+  drawOfferDoc();
+};
+$('logoFile').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  $('logoError').textContent = '';
+  const image = new Image(), url = URL.createObjectURL(file);
+  try {
+    image.src = url;
+    await image.decode();
+    const k = Math.min(1, 600 / image.naturalWidth, 200 / image.naturalHeight), c = document.createElement('canvas');
+    c.width = Math.round(image.naturalWidth * k); c.height = Math.round(image.naturalHeight * k);
+    c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+    studio.logo = c.toDataURL('image/png');
+    saveStudio();
+    drawOfferDoc();
+  } catch (err) {
+    console.error(err);
+    $('logoError').textContent = t('photo.error');
+  } finally { URL.revokeObjectURL(url); }
+};
+$('logoRemove').onclick = () => { studio.logo = ''; saveStudio(); drawOfferDoc(); };
+$('offerPrint').onclick = async () => {
+  $('sheet').innerHTML = `<div class="offer-doc">${offerMarkup()}</div>`;
+  await Promise.all([...$('sheet').querySelectorAll('img')].map(img => img.decode()));
+  document.title = [t('offer.title'), state.client].filter(Boolean).join(', '); // имя файла PDF
+  addEventListener('afterprint', () => { document.title = t('title'); }, { once: true });
+  print();
+};
+
 // ---------- карточки клиентов ----------
 let saving = 0;
 function save() {
@@ -495,10 +608,10 @@ async function saveNow() {
   if (!state.planReady) return;
   state.id ??= crypto.randomUUID();
   state.created ||= Date.now();
-  const { id, created, notes, room, style, client, wishes, isSample, quad, under, fav } = state;
+  const { id, created, notes, room, style, client, wishes, isSample, quad, under, fav, offer } = state;
   try {
     await putMeeting({
-      id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, quad, under, fav,
+      id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, quad, under, fav, offer: { ...offer },
       plan: structuredClone(state.plan), photo: state.photo.toDataURL('image/jpeg', .85),
       variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, corner: v.corner, url: v.url, photo: v.photo })),
     });
@@ -515,7 +628,7 @@ async function startMeeting() {
   if (saving) await saveNow();
   Object.assign(state, {
     id: null, created: 0, notes: '', client: '', wishes: '', isSample: false,
-    photo: null, quad: null, sel: null, open: null,
+    photo: null, quad: null, sel: null, open: null, offer: { pack: 'full', area: null, next: '' },
   });
   $('client').value = $('wishes').value = $('notes').value = '';
   newPhoto();
@@ -532,7 +645,7 @@ async function openMeeting(id) {
   canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
   canvas.getContext('2d').drawImage(image, 0, 0);
   const { updated, variants, photo, ...rest } = m;
-  Object.assign(state, rest, {
+  Object.assign(state, { offer: { pack: 'full', area: null, next: '' } }, rest, {
     photo: canvas, planReady: true, sel: null, open: null, run: state.run + 1,
     variants: variants.every(v => v.url) ? variants.map(v => ({ ...v, busy: false })) : [],
   });

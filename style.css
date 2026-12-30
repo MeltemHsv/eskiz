@@ -1,5 +1,5 @@
 /* Чертежи остаются светлым листом бумаги и в тёмной теме */
-:root, .stage, .story svg {
+:root, .stage, .story svg, .offer-doc {
   --ink: #1a2024; --soft: #58636a; --line: #cfd5d8; --bg: #eceff0; --paper: #fff;
   --on-ink: #fff; --ink-hover: #333d43; --hint: #6d787e; --empty: #d9dee0; --edge: #0003; --focus: #3b7dd8;
   --pencil: #c2321f; --on-pencil: #fff; /* красный карандаш: выделение и отметки */
@@ -216,3 +216,49 @@ textarea { width: 100%; resize: vertical; }
 .theme svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 [data-theme=dark] .theme .moon, [data-theme=light] .theme .sun { display: none; }
 @media (max-width: 820px) { .top { column-gap: 12px; } .theme { margin-right: 0; } }
+
+/* ---------- предложение клиенту ---------- */
+#offer .detail { grid-template-columns: minmax(0, 1fr) 340px; }
+#offerForm { order: 1; display: grid; gap: 18px; }
+#offerForm fieldset { margin: 0; }
+#offerForm label:not(.button) { display: grid; gap: 6px; color: var(--soft); }
+#offerForm small { font-size: .85rem; }
+#offerForm input:not([type=radio], [type=file]), #offerForm select { width: 100%; min-width: 0; }
+.packs { display: grid; gap: 8px; }
+.packs label { position: relative; cursor: pointer; }
+.packs input { position: absolute; opacity: 0; }
+.packs span { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.packs b { font-weight: 500; }
+.packs em { font-style: normal; white-space: nowrap; }
+.packs input:checked + span { border-color: var(--pencil); box-shadow: 0 0 0 2px var(--pencil); }
+#studio { border-top: 1px solid var(--line); }
+#studio > * { margin-bottom: 14px; }
+#studio summary { padding: 14px 0; margin: 0; cursor: pointer; font-weight: 600; }
+.logo-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.rates { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 8px; align-items: center; color: var(--soft); font-size: .92rem; }
+.rates b { font-weight: 500; color: var(--ink); }
+
+.offer-doc { container-type: inline-size; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: clamp(16px, 3vw, 36px); }
+.offer-doc header { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.offer-doc header img { max-height: 44px; max-width: 160px; }
+.offer-doc header b { overflow-wrap: anywhere; }
+.offer-doc header span { margin-left: auto; color: var(--soft); }
+.offer-doc h2 { font-size: 1.6rem; line-height: 1.15; letter-spacing: -.02em; margin: 20px 0 16px; overflow-wrap: anywhere; }
+.offer-doc h3 { margin: 0 0 8px; font-size: 1.1rem; }
+.offer-look { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: center; }
+.offer-look img, .offer-look svg { display: block; width: 100%; border-radius: 4px; }
+.offer-doc dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 24px; margin: 18px 0; }
+.offer-doc dt { color: var(--soft); font-size: .85rem; }
+.offer-doc dd { margin: 0; overflow-wrap: anywhere; }
+.offer-price { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px 32px; padding: 18px 0; border-block: 1px solid var(--line); }
+.offer-price ul { margin: 0; padding-left: 18px; }
+.offer-price p { margin: 0; color: var(--soft); }
+.offer-price strong { display: block; font-size: 1.9rem; line-height: 1.25; letter-spacing: -.02em; }
+.offer-price .error { color: var(--pencil); }
+.offer-note { margin: 0; color: var(--soft); font-size: .85rem; }
+@container (max-width: 520px) { .offer-doc header img { max-width: 96px; } .offer-look, .offer-price { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 820px) {
+  #offer .detail { grid-template-columns: minmax(0, 1fr); }
+  #offerForm { order: 0; }
+}
+@media print { .offer-doc { border: 0; padding: 0; font-size: 14px; } #sheet .offer-look img { width: 100%; } #sheet .offer-doc svg { max-height: none; } #sheet .offer-doc dl { margin: 20px 0; } }
