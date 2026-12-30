@@ -9,7 +9,7 @@ import { BATH_DOOR, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULE
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power.js';
 import { judgeAll, looks, parseAsk } from './wishes.js';
-import { dxfToPlan, planToDxf } from './dxf.js';
+import { decodeDxf, dxfToPlans, planToDxf } from './dxf.js';
 import { drawing, drawingSvg } from './drawing.js';
 import { deleteMeeting, getMeeting, listMeetings, putMeeting } from './store.js';
 
@@ -82,6 +82,7 @@ const lookName = i => t(`look.${state.variants[i].style}.${i}`);
 // Всё, что зависит от языка. Вызывается при запуске и при смене языка.
 function renderTexts() {
   translatePage();
+  drawDxfRooms();
   themeLabel();
   document.querySelectorAll('#langs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === getLang()));
   const f = $('briefForm').elements, room = f.room?.value || state.room, style = f.style?.value || state.style;
@@ -750,34 +751,59 @@ $('dxfSave').onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
-const dxfNote = text => document.querySelectorAll('[data-dxf-note]').forEach(el => { el.textContent = text; });
+let dxfRooms = []; // комнаты открытого чертежа, пока одну не выбрали
+function dxfNote(text) {
+  document.querySelectorAll('[data-dxf-note]').forEach(el => { el.textContent = text; });
+  dxfRooms = [];
+  drawDxfRooms();
+}
+function drawDxfRooms() {
+  document.querySelectorAll('[data-dxf-rooms]').forEach(el => {
+    el.innerHTML = dxfRooms.length ? `<h2>${t('dxf.pick', { n: dxfRooms.length })}</h2><p>${t('dxf.pickLead')}</p><div>${dxfRooms.map((r, i) =>
+      `<button type="button" data-dxf-room="${i}"><svg viewBox="${planBox(r)}" aria-hidden="true">${planMarkup(false, r)}</svg><b>${esc(r.label || (r.room ? t('room.' + r.room) : t('dxf.nth', { n: i + 1 })))}</b><span>${sizeM(r)}</span></button>`).join('')}</div>` : '';
+  });
+}
+const metres = v => v.toLocaleString(locale(), { maximumFractionDigits: 2 }), sizeM = ({ w, l }) => `${metres(w)} × ${metres(l)} ${t('m')}`;
 async function openDxf(e) {
-  const file = e.target.files[0], onPlan = state.screen === 'plan', message = onPlan ? $('planError') : $('photoError');
+  const file = e.target.files[0], message = state.screen === 'plan' ? $('planError') : $('photoError');
   e.target.value = '';
   if (!file) return;
   message.textContent = '';
+  dxfNote('');
   try {
-    const { w, l, items, openings, points } = dxfToPlan(await file.text());
-    stopReading(); state.read = null; // план из чертежа важнее чтения наброска
-    Object.assign(state.plan, { w, l, items, openings, points });
-    items.forEach(fit); openings.forEach(fitOpening); points.forEach(fitPoint);
-    state.sel = state.fit = null;
-    $('roomW').value = w; $('roomL').value = l;
-    state.variants = []; state.fav = null; state.run++;
-    if (onPlan) {
-      state.under = straighten(state.photo, state.quad, w, l);
-      planChanged(); markSteps();
-    } else {
-      ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
-      state.isSample = state.imported = true;
-      go('brief');
-    }
-    dxfNote(t('dxf.done', { w: num(w), l: num(l), o: openings.length, f: items.length }));
+    const rooms = dxfToPlans(decodeDxf(await file.arrayBuffer()));
+    if (rooms.length === 1) return useDxfRoom(rooms[0]);
+    dxfRooms = rooms;
+    drawDxfRooms();
+    document.querySelector(`#${state.screen} [data-dxf-rooms]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (err) {
     if (!err.reason) console.error(err);
-    message.textContent = t('dxf.' + (err.reason || 'format'), { w: num(err.w || 0), l: num(err.l || 0) });
+    message.textContent = t('dxf.' + (err.reason || 'format'), { w: metres(err.w || 0), l: metres(err.l || 0) });
   }
 }
+function useDxfRoom({ w, l, items, openings, points, room, rough, unknown }) {
+  const onPlan = state.screen === 'plan';
+  stopReading(); state.read = null; // план из чертежа важнее чтения наброска
+  Object.assign(state.plan, { w, l, items, openings, points });
+  items.forEach(fit); openings.forEach(fitOpening); points.forEach(fitPoint);
+  state.sel = state.fit = null;
+  $('roomW').value = w; $('roomL').value = l;
+  if (room) { state.room = room; $('briefForm').elements.room.value = room; }
+  state.variants = []; state.fav = null; state.run++;
+  if (onPlan) {
+    state.under = straighten(state.photo, state.quad, w, l);
+    planChanged(); markSteps();
+    $('planView').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else {
+    ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
+    state.isSample = state.imported = true;
+    go('brief');
+  }
+  dxfNote([t('dxf.done', { w: metres(w), l: metres(l), o: openings.length, f: items.length }), rough && t('dxf.rough'), unknown && t('dxf.unknown', { n: unknown })].filter(Boolean).join(' '));
+}
+document.querySelectorAll('[data-dxf-rooms]').forEach(el => {
+  el.onclick = e => { const b = e.target.closest('[data-dxf-room]'); if (b) useDxfRoom(dxfRooms[b.dataset.dxfRoom]); };
+});
 document.querySelectorAll('[data-dxf]').forEach(el => { el.onchange = openDxf; });
 $('palette').onclick = e => {
   const type = e.target.closest('[data-add]')?.dataset.add, { w, l, items, openings } = state.plan;
