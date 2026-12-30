@@ -79,6 +79,25 @@ test('designs follow the known wishes, with and without AI', async ({ page }) =>
   expect(out.wood).not.toBe('#f39c12');
 });
 
+test('palettes stay calm: muted colours, one colour family, one busy tile', async ({ page }) => {
+  await page.goto('/');
+  const bad = await page.evaluate(async () => {
+    const { calm } = await import('/design.js');
+    const span = c => { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return (Math.max(...v) - Math.min(...v)) / 255; };
+    const loud = { wall: '#ffd0d0', accent: '#0a7a3c', sofa: '#d01010', rug: '#ff8800', floorColor: '#c08040', wood: '#b07030', pop: '#ff0000', stone: '#ffffff', set: { rug: 'boho' }, feature: 'plain' };
+    const out = [], room = calm(loud, 'scandi', false);
+    for (const [k, top] of [['wall', 0.08], ['accent', 0.17], ['sofa', 0.06], ['pop', 0.3]]) if (span(room[k]) > top) out.push(`${k} ${room[k]}`);
+    if (calm({ ...loud, led: '#ff5f95' }, 'artdeco', false).led !== '#ffd6a0') out.push('coloured light strip');
+    if (loud.sofa !== '#d01010') out.push('input changed');
+    const wet = calm({ ...loud, tile2: 'pattern', tileFloor: 'terrazzo', tile: 'large' }, 'boho', true);
+    if (wet.tile2 !== 'pattern' || wet.tileFloor !== 'large') out.push(`tiles ${wet.tile2} ${wet.tileFloor}`);
+    const quiet = { ...loud, accent: '#d8d0c4', sofa: '#8a9a8c', pop: '#8a6a50' };
+    if (calm(quiet, 'scandi', false).sofa !== '#8a9a8c') out.push('calm sofa changed');
+    return out;
+  });
+  expect(bad).toEqual([]);
+});
+
 test('AI designs reach the options, and other ideas keep the chosen one', async ({ page }) => {
   const asked = [];
   await page.route('**/api/status', route => route.fulfill({ json: { ai: false, layout: false, design: true } }));
@@ -136,4 +155,20 @@ test('other arrangements stay inside the room, keep the openings and add no rema
     });
   });
   for (const r of rooms) { expect(r, r.room).toMatchObject({ ok: true }); expect(r.n, r.room).toBeGreaterThan(0); }
+});
+
+test('a plan that already has two items overlapping does not get new overlaps when rearranged', async ({ page }) => {
+  await page.goto('/');
+  const out = await page.evaluate(async () => {
+    const { rearrange } = await import('/arrange.js'), { checkPlan } = await import('/check.js');
+    const it = (type, x, y, rot, w, d) => ({ type, x, y, rot, w, d });
+    const bath = { items: [it('bath', 0.87, 0.46, 0, 1.74, 0.93), it('washer', 2.06, 0.31, 90, 0.61, 0.62), it('basin', 2.12, 1.32, 90, 0.54, 0.55), it('toilet', 0.37, 1.71, 270, 0.48, 0.74), it('duct', 0.17, 1.07, 270, 0.45, 0.33)] };
+    const found = q => checkPlan(q, 'bathroom').issues.filter(i => ['overlap', 'doorway', 'swing', 'path'].includes(i.key)).map(i => `${i.key} ${[...(i.names || [])].sort()}`);
+    return [0.5, 0.9, 1.35, 1.6].map(t => {
+      const plan = { w: 2.4, l: 2.2, std: 'az', points: [], ...bath, openings: [{ type: 'door', wall: 2, t, w: 0.75, hinge: 1, swing: 'out' }] }, old = found(plan), lists = rearrange(plan, 'bathroom');
+      return { n: lists.length, old, fresh: lists.flatMap(items => found({ ...plan, items })).filter(s => !old.includes(s)) };
+    });
+  });
+  for (const r of out) { expect(r.old).toContain('overlap bath,duct'); expect(r.fresh).toEqual([]); }
+  expect(Math.max(...out.map(r => r.n))).toBeGreaterThan(0);
 });

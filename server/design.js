@@ -24,11 +24,14 @@ ${avoid.length ? `Already shown, propose something else: ${JSON.stringify(avoid)
 Rules:
 - The four designs must differ in mood, palette, wall finish and furniture shapes, not only in colour. Use a different ${types.includes('sofa') ? 'sofa' : types.includes('bed') ? 'bed' : 'main piece'} in each.
 - All four stay recognisable as the style, but avoid its most obvious clichés in at least two of them. Every design needs one clear idea.
+- These are real rooms that will be built, not illustrations. Use muted, slightly greyed colours like on a paint or fabric chart, never pure or bright ones. Each room has neutrals, one timber tone and at most one other colour, about 60, 30 and 10 percent. pop appears only in small textiles and stays in harmony with accent.
+- Sofa, rug and walls of a room with a coloured accent stay neutral or in the same colour family.
+- ${wet ? 'Only one surface may have a busy tile (pattern, terrazzo or checker). The other tiles are calm.' : 'Next to brick or arches the rug is calm. Lamp, table legs and shelves should look chosen together.'}
 - Colours are #rrggbb: wall (main walls, usually light), accent (one accent wall), floorColor, sofaColor (main upholstery), wood (all wooden furniture, a natural timber colour, never bright yellow or orange), rugColor, pop (small bright accents)${wet ? ', stone (worktop and shower tray)' : ''}. Sofa, rug and floor must be easy to tell apart.
 - For the other fields use exactly one of these words, never the explanation in brackets:
 ${Object.entries(fields).map(([k, v]) => `  ${k}: ${list(v)}`).join('\n')}
 - Models marked "fixed colour" keep their own colour, so build the palette around them.
-- name: two or three words about the idea of this design. Plain words for the main colour and material, such as "Sage and brass", not poetic ones such as haven, oasis or sanctuary. A colour in the name must be the accent colour. The four names share no word and do not name the style or its region. why: one short plain sentence for the client on why this suits the room${wishes.length ? ' and the wishes' : ''}, without mentioning measurements. Mention only what you chose. Both in English (en), Russian (ru) and Azerbaijani (az). Azerbaijani must be natural everyday language: mint is nanə, jade is nefrit, sage is adaçayı.`;
+- name: two or three words about the idea of this design. Plain words for the main colour and material, such as "Sage and oak", not poetic ones such as haven, oasis or sanctuary. A colour in the name must be the accent colour. Do not name a metal: the fittings are chosen by the style. The four names share no word and do not name the style or its region. why: one short plain sentence for the client on why this suits the room${wishes.length ? ' and the wishes' : ''}, without mentioning measurements. Mention only what you chose. Both in English (en), Russian (ru) and Azerbaijani (az). Azerbaijani must be natural everyday language: mint is nanə, jade is nefrit, emerald is zümrüd, sage is adaçayı. In Russian sage is шалфей, never шафран.`;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export async function design(env, body, { gemini, json, fail }) {

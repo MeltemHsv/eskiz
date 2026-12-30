@@ -797,7 +797,16 @@ function drawSheet() {
   const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions()));
   $('sheetSvg').setAttribute('viewBox', box);
   $('sheetSvg').innerHTML = markup;
+  const stage = $('sheetStage');
+  if (!stage.scrollLeft) stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2; // на телефоне сразу видна середина комнаты
+  sheetEdges();
 }
+function sheetEdges() { // бледный край там, где чертёж продолжается
+  const { scrollLeft: at, scrollWidth, clientWidth, style } = $('sheetStage'), px = v => `${Math.min(36, Math.max(0, v))}px`;
+  style.setProperty('--l', px(at));
+  style.setProperty('--r', px(scrollWidth - clientWidth - at));
+}
+$('sheetStage').onscroll = sheetEdges;
 /** Печать в масштабе 1:50: лист A4, если чертёж на него помещается, иначе A3. */
 $('sheetPrint').onclick = () => {
   const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions())), [, , w, h] = box.split(' ').map(v => v / 50), wide = w > h;
