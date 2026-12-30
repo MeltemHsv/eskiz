@@ -16,19 +16,21 @@ const SURFACES = {
 
 // Модель для каждого предмета: общая и особые для стиля
 const MODELS = {
-  armchair: { any: 'modern_arm_chair_01', midcentury: 'mid_century_lounge_chair', classic: 'ArmChair_01', provence: 'ArmChair_01', oriental: 'ArmChair_01' },
+  // Для остальных стилей кресло рисуем сами: мягкое, в цвет акцента
+  armchair: { scandi: 'modern_arm_chair_01', japandi: 'modern_arm_chair_01', loft: 'modern_arm_chair_01', midcentury: 'mid_century_lounge_chair', classic: 'ArmChair_01', provence: 'ArmChair_01', oriental: 'ArmChair_01' },
   coffee: { any: 'modern_coffee_table_01', loft: 'industrial_coffee_table', minimal: 'coffee_table_round_01', classic: 'coffee_table_round_01', artdeco: 'coffee_table_round_01', oriental: 'coffee_table_round_01' },
   tv: { any: 'modern_wooden_cabinet' },
   night: { any: 'side_table_01', classic: 'ClassicNightstand_01', provence: 'ClassicNightstand_01', artdeco: 'ClassicNightstand_01' },
   shelf: { any: 'steel_frame_shelves_01', scandi: 'wooden_display_shelves_01', japandi: 'wooden_display_shelves_01', boho: 'wooden_display_shelves_01', mediterranean: 'wooden_display_shelves_01', provence: 'wooden_display_shelves_01', oriental: 'wooden_display_shelves_01' },
   dining: { any: 'wooden_table_02' },
-  chair: { any: 'dining_chair_02' },
+  chair: { loft: 'dining_chair_02', classic: 'dining_chair_02', artdeco: 'dining_chair_02', oriental: 'dining_chair_02' },
   desk: { any: 'wooden_table_02', loft: 'metal_office_desk', hitech: 'metal_office_desk' },
   plant: { any: 'potted_plant_01' },
 };
-/** Предметы, которые ставятся готовой моделью: их цвет не меняется. */
-export const FIXED = Object.keys(MODELS);
-const DECOR = ['modern_ceiling_lamp_01', 'ceramic_vase_01', 'ceramic_vase_02', 'ceramic_vase_04', 'hanging_picture_frame_01'];
+// Деревянные модели перекрашиваются под дерево варианта
+const WOODEN = ['modern_coffee_table_01', 'modern_wooden_cabinet', 'side_table_01', 'ClassicNightstand_01', 'wooden_display_shelves_01', 'wooden_table_02'];
+/** Предметы, которые в этом стиле ставятся готовой моделью: их цвет не меняется. */
+export const fixedItems = style => Object.keys(MODELS).filter(k => modelId(k, style) && !WOODEN.includes(modelId(k, style)));
 
 const loaded = new Map(); // id -> готовый ресурс или null, если не загрузился
 const pending = new Map();
@@ -80,7 +82,7 @@ const modelId = (type, style) => MODELS[type] && (MODELS[type][style] || MODELS[
 
 /** Загружает всё нужное для плана. Без интернета сцена построится из простых форм. */
 export function loadAssets(plan, style) {
-  const ids = new Set([...plan.items.map(i => modelId(i.type, style)).filter(Boolean), ...DECOR]);
+  const ids = new Set([...plan.items.map(i => modelId(i.type, style)).filter(Boolean)]);
   return Promise.all([
     ...Object.keys(SURFACES).map(id => once(id, () => loadSurface(id))),
     ...[...ids].map(id => once(id, () => loadModel(id))),
@@ -117,7 +119,21 @@ export function model(id, { w, h, maxD = Infinity, tall } = {}) {
   return g;
 }
 
-export const itemModel = (type, style, size) => {
-  const id = modelId(type, style);
-  return id ? model(id, size) : null;
+const stains = new Map(); // перекрашенные материалы: одни на все картинки
+function stain(o, id, color) {
+  o.traverse(c => {
+    if (!c.isMesh || !c.material.map) return;
+    const key = id + c.material.name + color;
+    if (!stains.has(key)) {
+      const mat = c.material.clone(), a = averageColor(mat.map.image), want = new THREE.Color(color), k = v => Math.min(4, v);
+      mat.color.setRGB(k(want.r / a.r), k(want.g / a.g), k(want.b / a.b));
+      stains.set(key, mat);
+    }
+    c.material = stains.get(key);
+  });
+}
+export const itemModel = (type, style, size, wood) => {
+  const id = modelId(type, style), o = id ? model(id, size) : null;
+  if (o && wood && WOODEN.includes(id)) stain(o, id, wood);
+  return o;
 };

@@ -215,3 +215,85 @@ export const STYLES = {
   },
 };
 for (const [key, style] of Object.entries(STYLES)) style.key = key;
+
+// ---------- ванная по стилям ----------
+// Стены, пол и тумба здесь свои: плитка, камень и сантехника, а не краска и паркет.
+// tile, tile2, tileFloor: вид плитки (основные стены, акцентная стена, пол); second: второй цвет рисунка; vein: цвет прожилок мрамора
+const b = (wall, tile, accent, tile2, floorColor, tileFloor, wood, stone, more) => ({ wall, tile, accent, tile2, floorColor, tileFloor, wood, stone, ...more });
+export const BATHS = {
+  scandi: { vanity: 'legs', mirror: 'round', tub: 'oval', shower: 'frame', variants: [
+    b('#e9ebe6', 'subway', '#8fa8a0', 'stacked', '#cdc7bb', 'terrazzo', '#cfa876', '#f1efea', { metal: '#1d1e20' }),
+    b('#dfe6e8', 'stacked', '#2f4f60', 'stacked', '#aebabe', 'hex', '#c49a68', '#e9ecec', { metal: '#1d1e20' }),
+    b('#ebece2', 'subway', '#5f7355', 'zellige', '#d3cdbd', 'terrazzo', '#b98c5a', '#efece2', { second: '#5f7355' }),
+    b('#f1e8e5', 'subway', '#8f3b42', 'stacked', '#ddd3ca', 'checker', '#c9a273', '#f1ece8', { second: '#8f3b42' }),
+  ] },
+  loft: { vanity: 'metal', mirror: 'grid', tub: 'clad', shower: 'grid', variants: [
+    b('#8b8680', 'cement', '#9c5540', 'subway', '#4b4c4e', 'cement', '#7b5535', '#2b2c2e', { clad: '#3a3b3d', vessel: '#35363a' }),
+    b('#d3cfc7', 'subway', '#3d4347', 'subway', '#6d6c69', 'large', '#8a6340', '#3a3b3d', { clad: '#3d4347' }),
+    b('#5b5d61', 'cement', '#1f2124', 'marble', '#303236', 'large', '#6d4a30', '#1c1d1f', { ceramic: '#2b2d30', clad: '#1f2124', vessel: '#b9b3a8', pop: '#d29a3a' }),
+    b('#a99a86', 'cement', '#2f4a4f', 'zellige', '#5f5850', 'hex', '#94683e', '#33302c', { clad: '#5b4a3a', vessel: '#d2c7b8' }),
+  ] },
+  classic: { vanity: 'cabinet', mirror: 'arch', tub: 'feet', shower: 'frame', variants: [
+    b('#e6e0d6', 'marble', '#bfb3a0', 'marble', '#efece6', 'checker', '#6b4a33', '#e9e4da', { second: '#7d7266' }),
+    b('#ece9e0', 'marble', '#1b4537', 'marble', '#efece4', 'checker', '#1f4a3b', '#f0ede4', { second: '#1f4035', tubOut: '#1f4a3b' }),
+    b('#e6e9ec', 'marble', '#22385a', 'marble', '#e9ebee', 'checker', '#2a4163', '#eef0f2', { second: '#263850', tubOut: '#22385a' }),
+    b('#f0e3dc', 'marble', '#b98a7e', 'marble', '#efe4dd', 'checker', '#77543c', '#f2e8e2', { second: '#a06f63', tubOut: '#c79c90' }),
+  ] },
+  minimal: { vanity: 'block', mirror: 'led', tub: 'oval', shower: 'clear', variants: [
+    b('#e3e3e0', 'large', '#a9a8a4', 'cement', '#b5b4b0', 'cement', '#33353a', '#2a2b2d', {}),
+    b('#b5aea4', 'cement', '#857c72', 'marble', '#8b847a', 'cement', '#8a6f54', '#6d655b', { tubOut: '#857c72' }),
+    b('#e6e6e5', 'large', '#17181a', 'marble', '#2b2d30', 'large', '#1d1e20', '#17181a', { tubOut: '#17181a' }),
+    b('#dccdb4', 'marble', '#bfa684', 'marble', '#b9a383', 'large', '#8f7350', '#cdb896', { tubOut: '#d8c7ab' }),
+  ] },
+  japandi: { vanity: 'fluted', mirror: 'round', tub: 'clad', shower: 'clear', variants: [
+    b('#d6cebf', 'cement', '#b8936a', 'woodtile', '#8f8a80', 'large', '#b8936a', '#3c3a36', { clad: '#b8936a', cladWood: true, vessel: '#4a4742' }),
+    b('#c2b8a7', 'cement', '#6b4a35', 'woodtile', '#4a443d', 'large', '#4f382a', '#2a2826', { clad: '#4f382a', cladWood: true, vessel: '#d9cfbd' }),
+    b('#d6d7c6', 'stacked', '#566447', 'stacked', '#9d968a', 'large', '#9c7b56', '#46523d', { clad: '#9c7b56', cladWood: true, vessel: '#e4e0d0' }),
+    b('#d6c0ac', 'cement', '#a5654a', 'zellige', '#7d6656', 'large', '#94704e', '#2f2c29', { clad: '#94704e', cladWood: true, vessel: '#8d4a32' }),
+  ] },
+  midcentury: { vanity: 'legs', mirror: 'round', tub: 'clad', shower: 'frame', variants: [
+    b('#ede4cf', 'small', '#2f6262', 'stacked', '#e2d8c0', 'terrazzo', '#84502c', '#f0e8d6', { second: '#d19a2e', clad: '#84502c', cladWood: true }),
+    b('#ebe5d3', 'small', '#d19a3a', 'stacked', '#2f7475', 'hex', '#8b5731', '#efe9da', { clad: '#2f7475' }),
+    b('#efe2d0', 'small', '#b85b35', 'stacked', '#dccbb2', 'terrazzo', '#7a4727', '#f1e6d6', { second: '#b85b35', clad: '#7a4727', cladWood: true }),
+    b('#e8e2ca', 'small', '#6d6f3e', 'zellige', '#d8cfae', 'checker', '#80502f', '#ece6d2', { second: '#6d6f3e', clad: '#6d6f3e' }),
+  ] },
+  artdeco: { vanity: 'console', mirror: 'deco', tub: 'clad', shower: 'frame', variants: [
+    b('#e9e1d2', 'marble', '#123a34', 'marble', '#101716', 'checker', '#3a241a', '#123a34', { second: '#e3dac8', vein: '#d3ad5c', clad: '#123a34', cladTile: 'marble' }),
+    b('#2b3150', 'stacked', '#141830', 'marble', '#dcd6d2', 'checker', '#23263a', '#141830', { second: '#1c2036', vein: '#d9b56a', clad: '#141830', cladTile: 'marble' }),
+    b('#ecdcd4', 'marble', '#5a1f2c', 'marble', '#ecdcd4', 'checker', '#42281d', '#5a1f2c', { second: '#5a1f2c', vein: '#d9b56a', clad: '#5a1f2c', cladTile: 'marble' }),
+    b('#17181a', 'marble', '#e6decd', 'marble', '#e6dfd0', 'checker', '#17181a', '#17181a', { second: '#17181a', vein: '#c9a14e', clad: '#17181a', cladTile: 'marble' }),
+  ] },
+  mediterranean: { vanity: 'masonry', mirror: 'arch', tub: 'clad', shower: 'frame', variants: [
+    b('#efe6d6', 'zellige', '#c07a52', 'zellige', '#b86f48', 'hex', '#8a5f3c', '#e4d8c0', { clad: '#efe6d6', vessel: '#b86f48' }),
+    b('#edece4', 'zellige', '#2f6d94', 'pattern', '#d0b694', 'large', '#a3774c', '#ece4d4', { second: '#f0ece2', clad: '#2f6d94', vessel: '#2f6d94' }),
+    b('#e6d2b5', 'cement', '#b8704a', 'zellige', '#a85f3c', 'hex', '#7a5233', '#dccdb2', { clad: '#b8704a', vessel: '#6f7d4a' }),
+    b('#ece7d4', 'zellige', '#74804f', 'zellige', '#cfa07a', 'pattern', '#8b6440', '#e6dfcc', { second: '#74804f', clad: '#74804f', vessel: '#b9543a' }),
+  ] },
+  boho: { vanity: 'fluted', mirror: 'rattan', tub: 'oval', shower: 'curtain', variants: [
+    b('#eedfca', 'zellige', '#c4683f', 'zellige', '#e5cdb0', 'pattern', '#a0703f', '#e3d3ba', { second: '#2f7a78', tubOut: '#c4683f', vessel: '#2f7a78' }),
+    b('#e6dfcc', 'zellige', '#5f7359', 'zellige', '#b5523b', 'hex', '#8c5e35', '#d9c4a3', { tubOut: '#5f7359', vessel: '#d9c4a3' }),
+    b('#e6d2c2', 'zellige', '#7a3f4a', 'zellige', '#e2cdb5', 'pattern', '#9b6b40', '#c9a98a', { second: '#7a3f4a', tubOut: '#7a3f4a', vessel: '#e0a83f' }),
+    b('#efe6d2', 'subway', '#98a588', 'pattern', '#c8a274', 'woodtile', '#b58351', '#f0e6d4', { second: '#f1ead9', tubOut: '#98a588', vessel: '#8c4a66' }),
+  ] },
+  provence: { vanity: 'cabinet', mirror: 'oval', tub: 'feet', shower: 'curtain', dado: 1.25, variants: [
+    b('#e9e4ee', 'subway', '#aaa3c8', 'subway', '#ece6ea', 'pattern', '#b7afcf', '#efeae2', { second: '#8f84b5', tubOut: '#aaa3c8' }),
+    b('#eeebdb', 'subway', '#9db292', 'subway', '#e9e2cf', 'checker', '#a9bb9e', '#efeadb', { second: '#9db292', tubOut: '#9db292' }),
+    b('#e8edf0', 'subway', '#90a8b8', 'subway', '#ebe7dc', 'checker', '#9db2c0', '#eeebe2', { second: '#90a8b8', tubOut: '#90a8b8' }),
+    b('#f3e4db', 'subway', '#d6a797', 'subway', '#efe0d3', 'pattern', '#d3b3a2', '#f1e7dd', { second: '#c58585', tubOut: '#d6a797' }),
+  ] },
+  hitech: { vanity: 'block', mirror: 'led', tub: 'oval', shower: 'clear', variants: [
+    b('#d9dfe4', 'large', '#7f93a6', 'large', '#8d949b', 'large', '#c3c9cf', '#3a4149', { tubOut: '#c3c9cf' }),
+    b('#4a4f55', 'large', '#1d2126', 'marble', '#2a2f36', 'large', '#2f343a', '#1d2126', { ceramic: '#25292e', tubOut: '#1d2126' }),
+    b('#cbd0d4', 'large', '#25282c', 'large', '#6d7277', 'large', '#25282c', '#25282c', { tubOut: '#25282c' }),
+    b('#b7bdc2', 'cement', '#2e3740', 'marble', '#454d55', 'large', '#46525e', '#2e3740', { tubOut: '#2e3740' }),
+  ] },
+  oriental: { vanity: 'cabinet', mirror: 'pointed', tub: 'oval', shower: 'frame', variants: [
+    b('#ead9bd', 'zellige', '#8c2f2b', 'pattern', '#7a2a27', 'hex', '#5c361f', '#d9c49f', { second: '#e7cf9f', tubOut: '#b98a3c' }),
+    b('#e3dcc6', 'zellige', '#1f6a72', 'pattern', '#1f5560', 'pattern', '#6a4024', '#1f5560', { second: '#e3cf9a', tubOut: '#1f6a72' }),
+    b('#ecdcb9', 'marble', '#c08a3e', 'pattern', '#6b4226', 'pattern', '#4f2e1c', '#d8bd8a', { second: '#5c3a20', tubOut: '#b98a3c' }),
+    b('#e0d3bf', 'marble', '#4a3a5e', 'pattern', '#3c3049', 'marble', '#54331f', '#4a3a5e', { second: '#c99a45', tubOut: '#4a3a5e' }),
+  ] },
+};
+export const isWet = plan => plan.items.some(it => ['toilet', 'bath', 'shower'].includes(it.type));
+/** Цвета и отделка варианта: в ванной свои. */
+export const lookOf = (style, i, wet) => ({ ...STYLES[style].variants[i], ...(wet && BATHS[style].variants[i]) });

@@ -1,8 +1,8 @@
-import { isBuilt, ITEMS, OPENINGS, ROOMS, SAMPLE_BUILT, STYLES } from './catalog.js';
+import { isBuilt, isWet, ITEMS, lookOf, OPENINGS, ROOMS, SAMPLE_BUILT, STYLES } from './catalog.js';
 import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
 import { renderRoom, traceRoom, bestCorner } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
-import { FIXED, loadAssets } from './assets.js';
+import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, makePhoto, readSketch } from './ai.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
@@ -924,7 +924,7 @@ async function generate() {
   }
   const run = ++state.run, corner = bestCorner(state.plan), style = STYLES[state.style];
   state.fav = null;
-  state.variants = style.variants.map(look => ({ style: state.style, look: { ...look }, corner, url: null, photo: null, busy: false }));
+  state.variants = style.variants.map((_, i) => ({ style: state.style, look: lookOf(state.style, i, isWet(state.plan)), corner, url: null, photo: null, busy: false }));
   $('resultError').textContent = '';
   go('result');
   drawVariants();
@@ -1081,20 +1081,24 @@ $('variants').onclick = e => {
 
 // ---------- один вариант ----------
 // Раздел: [что меняем, варианты, предметы, для которых это видно]. dry и wet: только сухие комнаты или только ванная
+const WALL_TILES = ['marble', 'large', 'medium', 'subway', 'small', 'stacked', 'zellige', 'pattern', 'terrazzo', 'cement', 'woodtile'];
+const matName = (key, c) => t(`mat.${key.startsWith('tile') ? 'tile' : key}.${c}`);
 const TWEAKS = {
   walls: [
     ['wall', ['#f4f3ef', '#e8e0d2', '#d8dcd6', '#c9d3da', '#cbb9a3', '#8d9089']],
     ['accent', ['#efeeea', '#c9c0b1', '#7f8f86', '#2f5748', '#2d425f', '#a85a3f']],
     ['feature', ['plain', 'panels', 'slats', 'brick', 'arches'], 'dry'],
-    ['tile', ['medium', 'large', 'small'], 'wet'],
+    ['tile', WALL_TILES, 'wet'],
+    ['tile2', WALL_TILES, 'wet'],
   ],
   floors: [
     ['floor', ['planks', 'herringbone', 'concrete', 'tile'], 'dry'],
+    ['tileFloor', ['large', 'marble', 'checker', 'hex', 'terrazzo', 'pattern', 'cement', 'woodtile'], 'wet'],
     ['floorColor', ['#d9c19c', '#b98f60', '#8a5d3a', '#5a4030', '#b5b2ac', '#77787a']],
   ],
   furniture: [
     ['sofa', ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'], ['sofa', 'bed']],
-    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'wardrobe', 'kitchen', 'basin']],
+    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'desk']],
   ],
   hard: [
     ['stone', ['#d9d6d0', '#f3f2ef', '#b9a88f', '#8c9390', '#3b3c3e', '#5d6f62'], ['kitchen', 'basin']],
@@ -1107,7 +1111,7 @@ const TWEAKS = {
 };
 const isColor = c => c.startsWith('#');
 /** Исходные материалы варианта: цвета из каталога, отделка из стиля. */
-const looksOwn = v => ({ stone: '#d9d6d0', tile: 'medium', ...STYLES[v.style], ...STYLES[v.style].variants[state.variants.indexOf(v)] });
+const looksOwn = v => ({ stone: '#d9d6d0', tile: 'medium', ...STYLES[v.style], ...lookOf(v.style, state.variants.indexOf(v), isWet(state.plan)) });
 /** Какие категории видны в этой комнате. */
 function tweaksFor() {
   const { items, openings } = state.plan, has = [...items, ...openings].map(o => o.type), wet = ['toilet', 'bath', 'shower'].some(k => has.includes(k));
@@ -1126,7 +1130,7 @@ function drawDetail() {
   $('detailInfo').innerHTML = infoMarkup(v);
   const own = looksOwn(v), chosen = key => v.look[key] || own[key];
   const swatch = (key, c, i) => `<button data-key="${key}" data-color="${c}" style="--c:${c}" aria-pressed="${chosen(key) === c}" aria-label="${t('detail.' + key)}: ${i ? t('detail.color', { n: i + 1 }) : t('detail.original')}"></button>`;
-  const kind = (key, c) => `<button data-key="${key}" data-color="${c}" aria-pressed="${chosen(key) === c}">${t(`mat.${key}.${c}`)}</button>`;
+  const kind = (key, c) => `<button data-key="${key}" data-color="${c}" aria-pressed="${chosen(key) === c}">${matName(key, c)}</button>`;
   $('tweaks').innerHTML = tweaksFor().map(([group, rows]) => `<details data-group="${group}" ${openTweaks.has(group) ? 'open' : ''}><summary>${t('mat.' + group)}</summary>${rows.map(([key, list]) => {
     const all = [own[key], ...list.filter(c => c !== own[key])], colors = isColor(list[0]);
     return `<h2>${t('detail.' + key)}</h2><div class="${colors ? 'swatches' : 'segments'}">${all.map((c, i) => (colors ? swatch(key, c, i) : kind(key, c))).join('')}</div>`;
@@ -1208,7 +1212,7 @@ function matsMarkup(v) {
   const own = looksOwn(v), rows = tweaksFor().flatMap(([, r]) => r), tiled = rows.some(r => r[0] === 'tile');
   return `<dl class="mats">${rows.map(([key, list]) => {
     const c = v.look[key] || own[key], made = MADE.includes(key) ? `${t('made.' + (tiled && ['wall', 'accent'].includes(key) ? 'tile' : key))}, ` : '';
-    return `<div><dt>${t('detail.' + key)}</dt><dd>${isColor(list[0]) ? `<i style="--c:${c}"></i>${made}${c.toUpperCase()}` : t(`mat.${key}.${c}`)}</dd></div>`;
+    return `<div><dt>${t('detail.' + key)}</dt><dd>${isColor(list[0]) ? `<i style="--c:${c}"></i>${made}${c.toUpperCase()}` : matName(key, c)}</dd></div>`;
   }).join('')}</dl>`;
 }
 const sizeList = list => `<dl>${list.map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>`;
@@ -1243,7 +1247,7 @@ function normLists() {
 }
 /** Под картинкой варианта: из чего он сделан, какие размеры и по каким правилам. */
 function infoMarkup(v) {
-  const fixed = [...new Set(state.plan.items.map(it => it.type).filter(k => FIXED.includes(k)))];
+  const fixed = [...new Set(state.plan.items.map(it => it.type).filter(k => fixedItems(v.style).includes(k)))];
   return `<h3>${t('sum.materials')}</h3>${matsMarkup(v)}${fixed.length ? `<p class="fine">${t('mat.fixed', { names: itemNames(fixed) })}</p>` : ''}
     <h3>${t('sum.sizes')}</h3>${roomSizes()}
     <h3>${t('sum.items')}</h3>${itemSizes()}

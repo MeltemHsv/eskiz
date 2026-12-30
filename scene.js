@@ -7,10 +7,11 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, isBuilt } from './catalog.js';
+import { BATHS, ITEMS, isBuilt, isWet } from './catalog.js';
 import { ROOM_H, windowHeight } from './check.js';
-import { itemModel, model, surface } from './assets.js';
+import { itemModel, surface } from './assets.js';
 import { createDenoiser } from './denoise.js';
+import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
 
 let H = ROOM_H;               // высота потолка, своя у каждого плана
 let renderer, env;
@@ -32,17 +33,17 @@ function init() {
 }
 
 // ---------- текстуры ----------
-function seeded(seed) {
+export function seeded(seed) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-function shade(hex, k) {
+export function shade(hex, k) {
   const c = new THREE.Color(hex);
   const hsl = c.getHSL({});
   return '#' + c.setHSL(hsl.h, hsl.s, Math.min(1, Math.max(0, hsl.l + k))).getHexString();
 }
 
-function texture(size, draw, metres) {
+export function texture(size, draw, metres) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   draw(c.getContext('2d'), size, seeded(7));
@@ -54,7 +55,7 @@ function texture(size, draw, metres) {
   return t;
 }
 
-function grain(g, x, y, w, h, rnd, color) {
+export function grain(g, x, y, w, h, rnd, color) {
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = shade(color, (rnd() - 0.5) * 0.09);
@@ -75,7 +76,7 @@ function grain(g, x, y, w, h, rnd, color) {
   g.restore();
 }
 
-function floorTexture(kind, color) {
+export function floorTexture(kind, color) {
   if (kind === 'planks') return texture(1024, (g, s, rnd) => {
     const rows = 8, h = s / rows;
     for (let r = 0; r < rows; r++) {
@@ -135,21 +136,9 @@ function weaveTexture(color) {
   }, 0.5);
 }
 
-const blend = (a, b, k) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
-// Плитка со швом: сколько штук помещается в квадрат 1,2 x 1,2 м
-const TILES = { large: [2, 2], medium: [2, 4], small: [6, 12] };
-function tileTexture(color, kind = 'medium') {
-  return texture(1024, (g, s, rnd) => {
-    const [cols, rows] = TILES[kind], w = s / cols, h = s / rows;
-    g.fillStyle = shade(color, -0.12); g.fillRect(0, 0, s, s);
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      g.fillStyle = shade(color, (rnd() - 0.5) * 0.035);
-      g.fillRect(c * w + 2, r * h + 2, w - 4, h - 4);
-    }
-  }, 1.2);
-}
-
 // ---------- материалы ----------
+// Плитка кухонного фартука
+const SPLASH = { scandi: 'stacked', loft: 'subway', classic: 'marble', minimal: 'marble', japandi: 'zellige', midcentury: 'stacked', artdeco: 'marble', mediterranean: 'pattern', boho: 'zellige', provence: 'subway', hitech: 'large', oriental: 'pattern' };
 function materials(style, o, wet) {
   const std = (color, roughness, metalness = 0, extra = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -157,15 +146,18 @@ function materials(style, o, wet) {
   const real = (id, color, extra, fallback) => surface(id, color, extra) || fallback();
   const oak = (color, extra = {}) => real('oak_veneer_01', color, extra, () => std(color, 0.55));
   const FLOORS = { planks: 'laminate_floor_02', herringbone: 'herringbone_parquet', concrete: 'concrete_floor_02' };
-  const tile = (color, kind) => std('#fff', kind === 'large' ? 0.35 : 0.22, 0, { map: tileTexture(color, kind) });
-  const own = key => o.own?.[key]; // цвет выбран вручную: показываем как есть
+  const main = rest();
   return {
-    ...rest(),
-    ...(wet && { wall: tile(o.wall, o.tile), accent: tile(own('accent') ? o.accent : blend(o.accent, o.wall, 0.45), o.tile),
-      floor: tile(own('floorColor') ? o.floorColor : blend(o.floorColor, '#c9c6c0', 0.7), 'large') }), // в ванной плитка, цвет ближе к камню
+    ...main, ...extraMaterials(style.key, o, style),
+    ...(wet && { // в ванной плитка и камень
+      wall: tile(o.wall, o.tile, o.second, o.vein), accent: tile(o.accent, o.tile2 || o.tile, o.second, o.vein),
+      floor: tile(o.floorColor, o.tileFloor || 'large', o.second, o.vein), paint: main.wall,
+      stone: tile(o.stone || '#d9d6d0', 'marble', null, o.vein), pot: main.pop,
+      clad: o.cladWood ? tile(o.clad, 'woodtile') : tile(o.clad || o.accent, o.cladTile || o.tile2 || 'large', o.second, o.vein),
+    }),
   };
   function rest() { return {
-    white: std('#f7f7f4', 0.12),
+    white: std(wet && o.ceramic || '#f7f7f4', 0.12),
     mirror: std('#f4f7f8', 0.16, 0.85, { envMapIntensity: 2.2 }),
     water: std('#d9ecf0', 0.04),
     wall: real('painted_plaster_wall', o.wall, { map: null, color: o.wall, relief: 0.35 }, () => std(o.wall, 0.94)),
@@ -178,6 +170,7 @@ function materials(style, o, wet) {
     trim: std(shade(o.wall, 0.05), 0.6),
     floor: real(FLOORS[style.floor], o.floorColor, { relief: 0.7 },
       () => (style.floor === 'tile' ? tile(o.floorColor, 'large') : std('#fff', 0.5, 0, { map: floorTexture(style.floor, o.floorColor) }))),
+    splash: SPLASH[style.key] ? tile(o.accent, SPLASH[style.key], '#efe6d2') : std(o.stone || '#d9d6d0', 0.25),
     wood: oak(o.wood),
     front: oak(style.legs === 'plinth' ? o.wood : shade(o.wood, 0.03)),
     metal: std(style.metal, 0.32, 0.75),
@@ -193,7 +186,7 @@ function materials(style, o, wet) {
     stone: std(o.stone || '#d9d6d0', 0.25),
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 2.2 : 1.1) }),
     sky: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#141a26' : '#eaf4ff').multiplyScalar(o.evening ? 1 : 3.5) }),
-    glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.18 }),
+    glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.1 }),
   }; }
 }
 
@@ -211,7 +204,7 @@ function metricUV(geo, size) {
 }
 
 // Мягкая подушка: скруглённая форма, чуть выпуклая сверху
-function puff(parent, w, h, d, x, y, z, mat, { n = 5, dome = 0.14 } = {}) {
+export function puff(parent, w, h, d, x, y, z, mat, { n = 5, dome = 0.14 } = {}) {
   const geo = new THREE.BoxGeometry(2, 2, 2, 22, 10, 22), p = geo.attributes.position, nor = geo.attributes.normal;
   const pow = v => Math.sign(v) * Math.abs(v) ** (n - 1), v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -233,7 +226,7 @@ function puff(parent, w, h, d, x, y, z, mat, { n = 5, dome = 0.14 } = {}) {
   return mesh;
 }
 
-function box(parent, w, h, d, x, y, z, mat, r = 0.012) {
+export function box(parent, w, h, d, x, y, z, mat, r = 0.012) {
   const geo = r > 0
     ? new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01))
     : new THREE.BoxGeometry(w, h, d);
@@ -246,7 +239,7 @@ function box(parent, w, h, d, x, y, z, mat, r = 0.012) {
   return mesh;
 }
 
-function cyl(parent, r1, r2, h, x, y, z, mat, seg = 24) {
+export function cyl(parent, r1, r2, h, x, y, z, mat, seg = 24) {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), mat);
   mesh.position.set(x, y + h / 2, z);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -255,7 +248,7 @@ function cyl(parent, r1, r2, h, x, y, z, mat, seg = 24) {
 }
 
 // Прямоугольник со скруглёнными углами
-function outline(Kind, a, b, r) {
+export function outline(Kind, a, b, r) {
   const s = new Kind();
   s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.absarc(a - r, -b + r, r, -Math.PI / 2, 0);
   s.lineTo(a, b - r); s.absarc(a - r, b - r, r, 0, Math.PI / 2);
@@ -264,22 +257,17 @@ function outline(Kind, a, b, r) {
   return s;
 }
 // Чаша: стенки толщиной rim и дно. Для ванны, раковины и поддона
-function tub(g, w, h, d, x, y, z, rim, deep, mat) {
+export function tub(g, w, h, d, x, y, z, rim, deep, mat) {
   const r = Math.min(w, d) * 0.22, shape = outline(THREE.Shape, w / 2, d / 2, Math.min(0.05, r));
   shape.holes.push(outline(THREE.Path, w / 2 - rim, d / 2 - rim, r));
   raise(g, shape, h, x, y, z, mat);
   box(g, w - rim * 1.2, 0.02, d - rim * 1.2, x, y + h - deep, z, mat, 0);
 }
-function raise(g, shape, h, x, y, z, mat, bevel = 0.006) {
+export function raise(g, shape, h, x, y, z, mat, bevel = 0.006) {
   const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: h - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 20 }), mat);
   mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, y + bevel, z);
   mesh.castShadow = mesh.receiveShadow = true;
   g.add(mesh);
-}
-function tap(g, x, y, z, m, h = 0.2, reach = 0.14) {
-  cyl(g, 0.014, 0.018, h, x, y, z, m.metal, 14);
-  box(g, 0.022, 0.018, reach, x, y + h - 0.018, z + reach / 2, m.metal, 0.006);
-  box(g, 0.012, 0.012, 0.07, x, y + h, z - 0.01, m.metal, 0.004);
 }
 
 function legs(g, w, d, h, m, kind, inset = 0.07) {
@@ -302,6 +290,7 @@ function structure(g, w, d, m) {
   box(g, w, H, d, 0, 0, 0, m.wall, 0.004);
   box(g, w + 0.036, 0.08, d + 0.036, 0, 0, 0, m.trim, 0);
 }
+const THROW = ['scandi', 'boho', 'mediterranean', 'provence', 'japandi', 'midcentury', 'oriental'];
 const build = {
   column: structure, pier: structure, duct: structure,
   toilet(g, w, d, m) {
@@ -312,35 +301,9 @@ const build = {
     part(0.96, d - 0.19, 0.022, 0.392, 0.008);
     part(0.97, d - 0.185, 0.024, 0.418, 0.01);
   },
-  basin(g, w, d, m, k, fromBehind) {
-    box(g, w, 0.46, d - 0.03, 0, 0.3, -0.015, m.wood, 0.006);
-    for (const y of [0.32, 0.55]) box(g, w - 0.02, 0.2, 0.016, 0, y, d / 2 - 0.02, m.front, 0.003);
-    box(g, w + 0.01, 0.03, d, 0, 0.76, 0, m.stone, 0.004);
-    const bw = Math.min(0.5, w - 0.1);
-    tub(g, bw, 0.12, d - 0.14, 0, 0.79, 0.04, 0.02, 0.09, m.white);
-    tap(g, 0, 0.79, -d / 2 + 0.06, m, 0.26, 0.15);
-    if (fromBehind) return [0, 1.95, 0, 1];
-    box(g, w, 0.8, 0.02, 0, 1.15, -d / 2 + 0.03, m.mirror, 0.004);
-    box(g, w * 0.8, 0.03, 0.05, 0, 1.98, -d / 2 + 0.05, m.glow, 0.004).castShadow = false;
-    return [0, 1.95, 0, 1];
-  },
-  bath(g, w, d, m) {
-    tub(g, w, 0.57, d, 0, 0, 0, 0.065, 0.42, m.white);
-    box(g, w - 0.22, 0.006, d - 0.2, 0, 0.4, 0, m.water, 0);
-    tap(g, w / 2 - 0.2, 0.57, -d / 2 + 0.035, m, 0.14, 0.15);
-    box(g, 0.3, 0.05, 0.2, -w / 2 + 0.22, 0.57, -d / 2 + 0.12, m.linen, 0.02);
-  },
-  shower(g, w, d, m) {
-    tub(g, w, 0.05, d, 0, 0, 0, 0.025, 0.03, m.white);
-    const h = Math.min(2, H - 0.3);
-    box(g, w - 0.02, h, 0.008, 0, 0.05, d / 2 - 0.012, m.glass, 0).castShadow = false;
-    box(g, 0.008, h, d - 0.02, w / 2 - 0.012, 0.05, 0, m.glass, 0).castShadow = false;
-    for (const at of [[w, 0.025, 0.02, 0, 0.05 + h, d / 2 - 0.012], [0.02, 0.025, d, w / 2 - 0.012, 0.05 + h, 0], [0.02, h, 0.02, w / 2 - 0.012, 0.05, d / 2 - 0.012]]) box(g, ...at, m.metal, 0).castShadow = false;
-    cyl(g, 0.011, 0.011, 1.15, 0, 0.95, -d / 2 + 0.05, m.metal, 12);
-    box(g, 0.02, 0.02, 0.3, 0, 2.09, -d / 2 + 0.19, m.metal, 0.004);
-    cyl(g, 0.11, 0.11, 0.015, 0, 2.07, -d / 2 + 0.34, m.metal);
-    box(g, 0.2, 0.05, 0.06, 0, 1, -d / 2 + 0.05, m.metal, 0.01);
-  },
+  basin: (g, w, d, m, k, fromBehind) => vanity(g, w, d, m, m.key, m.bath.vanity, m.bath.mirror, fromBehind, H),
+  bath: (g, w, d, m, k, fromBehind) => bathtub(g, w, d, m, m.key, m.bath.tub, fromBehind, H),
+  shower: (g, w, d, m, k, fromBehind) => showerBox(g, w, d, m, m.key, m.bath.shower, fromBehind, H),
   washer(g, w, d, m) {
     box(g, w, 0.85, d, 0, 0, 0, m.white, 0.015);
     box(g, w - 0.06, 0.09, 0.008, 0, 0.73, d / 2, m.metal, 0.003);
@@ -360,6 +323,12 @@ const build = {
     }
     pillow(g, -w / 2 + 0.44, 0.45, 0.02, m.pop, -0.32);
     pillow(g, w / 2 - 0.44, 0.45, 0.02, m.linen, -0.32);
+    if (w > 1.7) { pillow(g, -w / 2 + 0.72, 0.45, 0.06, m.pattern || m.linen, -0.4, 0.36); pillow(g, w / 2 - 0.7, 0.45, 0.07, m.pattern || m.pop, -0.4, 0.36); }
+    if (THROW.includes(m.key)) { // плед через подлокотник
+      const x = w / 2 - 0.085;
+      box(g, 0.21, 0.018, 0.5, x, 0.6, 0.14, m.rugPlain, 0.008);
+      for (const [sx, drop] of [[1, 0.34], [-1, 0.14]]) box(g, 0.018, drop, 0.5, x + sx * 0.1, 0.612 - drop, 0.14, m.rugPlain, 0.008);
+    }
   },
   armchair(g, w, d, m, k) {
     legs(g, w, d, 0.16, m, k === 'plinth' ? 'metal' : k);
@@ -466,7 +435,7 @@ const build = {
     box(g, w, 0.08, d - 0.08, 0, 0, -0.04, m.dark, 0);
     box(g, w, 0.78, d - 0.02, 0, 0.08, -0.01, m.wood, 0);
     box(g, w + 0.02, 0.035, d, 0, 0.86, 0, m.stone, 0.005);
-    box(g, w, 0.56, 0.015, 0, 0.895, -d / 2 + 0.01, m.stone, 0);
+    box(g, w, 0.56, 0.015, 0, 0.895, -d / 2 + 0.01, m.splash, 0);
     box(g, w, 0.72, 0.34, 0, 1.46, -d / 2 + 0.17, m.wood, 0);
     const n = Math.max(3, Math.round(w / 0.6)), c = w / n;
     for (let i = 0; i < n; i++) {
@@ -483,18 +452,13 @@ const build = {
   },
   rug(g, w, d, m) {
     const geo = new THREE.BoxGeometry(w, 0.022, d);
-    metricUV(geo, [w, 0.022, d]);
+    if (!m.rug.map || m.rug.map.repeat.x !== 1) metricUV(geo, [w, 0.022, d]); // рисунок ковра один на весь ковёр
     const mesh = new THREE.Mesh(geo, m.rug);
     mesh.position.y = 0.012;
     mesh.receiveShadow = true;
     g.add(mesh);
   },
-  lamp(g, w, d, m) {
-    cyl(g, 0.14, 0.15, 0.02, 0, 0, 0, m.metal);
-    cyl(g, 0.011, 0.011, 1.4, 0, 0.02, 0, m.metal, 10);
-    cyl(g, 0.14, 0.2, 0.27, 0, 1.36, 0, m.glow).castShadow = false;
-    return [0, 1.5, 0, 1.6];
-  },
+  lamp: (g, w, d, m) => floorLamp(g, m.key, m),
   plant(g, w, d, m) {
     const r = Math.min(w, d) / 2, rnd = seeded(5);
     cyl(g, r * 0.62, r * 0.46, 0.34, 0, 0, 0, m.pot);
@@ -531,7 +495,7 @@ function fillShelf(g, o, m) {
       .filter(h => n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.8).map(h => h.point.y)
       .filter((y, i, a) => i === 0 || a[i - 1] - y > 0.15);
     boards.slice(1).forEach((y, i) => {
-      if ((i + col) % 4 === 3) return put(g, 'ceramic_vase_04', { h: 0.2 }, f * w, y, 0);
+      if ((i + col) % 4 === 3) return vase(g, m.key, 0.055, 0.2, f * w, y, 0, i % 2 ? m.pot : m.pop);
       let x = f * w - 0.12;
       const end = x + 0.12 + rnd() * 0.12;
       while (x < end) {
@@ -543,29 +507,22 @@ function fillShelf(g, o, m) {
   });
 }
 
-function put(g, id, size, x, y, z, turn = 0) {
-  const o = model(id, size);
-  if (!o) return;
-  o.position.set(x, y, z);
-  o.rotation.y = turn;
-  g.add(o);
-}
 
 /** Ставит модель вместо простой формы. Возвращает [лампа] или null, если модели нет. */
 function placeReal(g, it, m, styleKey, fromBehind) {
   const { type, w, d } = it;
-  const o = itemModel(type, styleKey, HEIGHT[type] ? { h: HEIGHT[type] } : { w, maxD: d * 1.25, tall: TALL[type] });
+  const o = itemModel(type, styleKey, HEIGHT[type] ? { h: HEIGHT[type] } : { w, maxD: d * 1.25, tall: TALL[type] }, m.look.wood);
   if (!o) return null;
   g.add(o);
   const size = o.userData.size, top = size.y;
   if (type === 'tv') {
     const sw = Math.min(1.45, w * 0.8);
     if (!fromBehind) box(g, sw, sw * 0.57, 0.03, 0, top + 0.18, -d / 2 + 0.05, m.screen, 0.008);
-    put(g, 'ceramic_vase_02', {}, w / 2 - 0.25, top, 0);
+    vase(g, m.key, 0.07, 0.26, w / 2 - 0.22, top, 0, m.pop); vase(g, m.key, 0.05, 0.16, w / 2 - 0.4, top, 0.03, m.pot);
   }
-  if (type === 'coffee') put(g, 'ceramic_vase_04', { h: 0.2 }, w * 0.12, top, 0);
+  if (type === 'coffee') tableDecor(g, m.key, size.x, top, m, m.look);
   if (type === 'shelf') {
-    put(g, 'ceramic_vase_01', {}, size.x * 0.22, top, 0);
+    vase(g, m.key, 0.08, 0.28, size.x * 0.22, top, 0, m.pop);
     fillShelf(g, o, m);
   }
   if (type === 'night') {
@@ -579,10 +536,8 @@ function placeReal(g, it, m, styleKey, fromBehind) {
     box(g, 0.42, 0.015, 0.13, 0, top, 0.06, m.dark, 0.004);
   }
   if (type === 'dining') {
-    put(g, 'ceramic_vase_01', {}, 0.1, top, 0);
-    const lamp = model('modern_ceiling_lamp_01');
-    if (lamp) { lamp.position.y = H - lamp.userData.size.y; g.add(lamp); }
-    return [[0, H - 1.1, 0, 1.3]];
+    tableDecor(g, m.key, size.x, top, m, m.look);
+    return [[0, ceilingLight(g, m.key, H, m, m.look, true), 0, 1.3]];
   }
   return [null];
 }
@@ -606,17 +561,44 @@ function wallFrame(i, W, L) {
   return g;
 }
 
-function buildWall(i, W, L, m, style, isAccent, openings, evening) {
+/** Что занимает стену: отрезок вдоль неё и высота. По этому ищем место для картин и полотенец. */
+const REACH = { wardrobe: 2.35, shelf: 2.1, kitchen: 2.3, tv: 1.75, bed: 1.2, sofa: 0.88, desk: 1.3, basin: 2.15, shower: 2.2, bath: 2.15, washer: 0.9, lamp: 1.7, plant: 1.5, toilet: 0.86, rug: 0 };
+const pitch = len => Math.max(2, Math.round(len / 1.6)); // сколько молдингов или арок на стене
+function wallUse(i, W, L, items, spots) {
+  const len = i % 2 ? L : W, flip = i < 2 ? 1 : -1, near = [];
+  for (const it of items) {
+    const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), hx = (it.w * c + it.d * s) / 2, hy = (it.w * s + it.d * c) / 2;
+    const gap = [it.y - hy, W - it.x - hx, L - it.y - hy, it.x - hx][i];
+    if (gap > 0.4 || it.type === 'rug') continue;
+    const at = flip * ((i % 2 ? it.y : it.x) - len / 2), half = i % 2 ? hy : hx;
+    near.push({ a: at - half, b: at + half, top: isBuilt(it) ? 9 : REACH[it.type] ?? 1, type: it.type, at });
+  }
+  return near.concat(spots.map(o => ({ a: o.x - o.w / 2 - (o.type === 'door' ? 0.1 : 0.45), b: o.x + o.w / 2 + (o.type === 'door' ? 0.1 : 0.45), top: 9 })));
+}
+function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
   const g = wallFrame(i, W, L);
   const len = i % 2 ? L : W;
-  const wall = plane(len, H, isAccent ? m.accent : m.wall);
-  wall.position.y = H / 2;
-  g.add(wall);
-
   const spots = openings.filter(o => o.wall === i).map(o => {
     const flip = i === 1 || i === 0 ? 1 : -1; // направление оси стены относительно плана
     return { ...o, x: flip * (o.t - len / 2) };
   });
+  const busy = wallUse(i, W, L, items, spots);
+  // В некоторых стилях плитка до пояса, выше краска; у ванны и душа плитка на всю высоту
+  const dado = wet && !isAccent && BATHS[style.key].dado, low = dado && !busy.some(q => q.type === 'bath' || q.type === 'shower') ? dado : H;
+  const wall = plane(len, low, isAccent ? m.accent : m.wall);
+  wall.position.y = low / 2;
+  g.add(wall);
+  if (low < H) {
+    const up = plane(len, H - low, m.paint);
+    up.position.y = (H + low) / 2;
+    g.add(up);
+    box(g, len, 0.035, 0.03, 0, low - 0.02, 0.015, m.trim, 0.008);
+  }
+  if (wet) { if (!m.railed) m.railed = towelRail(g, len, style.key, m, busy); } else {
+    const anchor = busy.find(q => ['sofa', 'bed', 'desk'].includes(q.type))?.at;
+    const arch = isAccent && style.feature === 'arches', panel = (arch || style.feature === 'panels') && len / pitch(len);
+    if (wallDecor(g, len, H, style.key, m, m.look, { busy, anchor, panel, margin: arch ? 0.45 : 0.3, second: m.hung })) m.hung = true;
+  }
   const free = (a, b, y0, y1) => !spots.some(o =>
     b > o.x - o.w / 2 - 0.12 && a < o.x + o.w / 2 + 0.12 && (o.type === 'door' ? y0 < 2.2 : y1 > 0.7 && y0 < 2.4));
 
@@ -624,7 +606,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening) {
     for (let x = -len / 2 + 0.04; x < len / 2 - 0.02; x += 0.075)
       if (free(x - 0.02, x + 0.02, 0, H)) box(g, 0.038, H, 0.028, x, 0, 0.014, m.accentWood, 0);
   if (style.feature === 'panels') {
-    const n = Math.max(2, Math.round(len / 1.1)), c = len / n, mat = isAccent ? m.accentWood : m.trim;
+    const n = pitch(len), c = len / n, mat = isAccent ? m.accentWood : m.trim;
     for (let k = 0; k < n; k++) {
       const x = -len / 2 + (k + 0.5) * c, w = c - 0.2;
       for (const [y, h] of [[0.2, 0.62], [1.0, Math.min(1.5, H - 1.2)]]) {
@@ -638,9 +620,9 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening) {
     box(g, len, 0.09, 0.07, 0, H - 0.09, 0.035, m.trim, 0.02);
   }
   if (isAccent && style.feature === 'arches') {
-    const n = Math.max(2, Math.round(len / 1.2)), c = len / n;
+    const n = pitch(len), c = len / n;
     for (let k = 0; k < n; k++) {
-      const x = -len / 2 + (k + 0.5) * c, w = Math.min(0.95, c - 0.2);
+      const x = -len / 2 + (k + 0.5) * c, w = Math.min(1.15, c - 0.2);
       if (free(x - w / 2, x + w / 2, 0.1, H)) archFrame(g, w, Math.min(2.3, H - 0.3), x, style.arch === 'pointed', m);
     }
   }
@@ -842,7 +824,6 @@ function dispose(scene) {
   });
 }
 
-const WET = ['toilet', 'bath', 'shower'];
 function buildScene(plan, style, look, corner, width, height, closed) {
   const { w: W, l: L } = plan, evening = !!look.evening;
   H = plan.h || ROOM_H;
@@ -851,7 +832,8 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   scene.environment = env;
   scene.environmentIntensity = evening ? 0.16 : 0.5;
   style = { ...style, floor: look.floor || style.floor, feature: look.feature || style.feature, metal: look.metal || style.metal }; // отделка, выбранная клиентом
-  const wet = plan.items.some(it => WET.includes(it.type)), m = materials(style, look, wet);
+  const wet = isWet(plan), m = materials(style, look, wet);
+  Object.assign(m, { key: style.key, look, bath: BATHS[style.key], rugPlain: m.rug, pattern: rugMaterial(style.key, look, 0.45, 0.45, true) });
   if (wet) style = { ...style, feature: '' }; // дерево и панели у воды не показываем
 
   const floor = plane(W, L, m.floor);
@@ -868,7 +850,15 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const visible = [0, 1, 2, 3].filter(i => seen[i]);
   const windows = i => plan.openings.filter(o => o.wall === i).length;
   const accent = visible.sort((a, b) => windows(a) - windows(b) || (b % 2 ? L : W) - (a % 2 ? L : W))[0];
-  for (const i of visible) scene.add(buildWall(i, W, L, m, style, i === accent, plan.openings, evening));
+  for (const i of [...visible].sort((a, b) => (b === accent) - (a === accent))) scene.add(buildWall(i, W, L, m, style, i === accent, plan.openings, evening, plan.items, wet));
+  let lampY = H - 0.35;
+  if (!wet) ceilingDecor(scene, style.key, W, L, H, m);
+  if (!wet && !plan.items.some(it => it.type === 'dining')) {
+    const g = new THREE.Group();
+    g.position.set(W / 2, 0, L / 2);
+    lampY = ceilingLight(g, style.key, H, m, look);
+    scene.add(g);
+  }
 
   // Для честного расчёта света комната замкнута: ближние стены видны только изнутри
   if (closed) for (const i of [0, 1, 2, 3].filter(k => !seen[k])) {
@@ -881,6 +871,8 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   for (const it of plan.items) {
     if (spot.hidden.includes(it)) continue;
     const g = new THREE.Group();
+    if (it.type === 'rug') m.rug = rugMaterial(style.key, look, it.w, it.d) || m.rug;
+    if (it.type === 'bath') bathMat(g, it.w, it.d, style.key, m, look);
     const a = it.rot * Math.PI / 180;
     const fromBehind = -Math.sin(a) * (cx * W - it.x) + Math.cos(a) * (cz * L - it.y) < 0;
     const real = placeReal(g, it, m, style.key, fromBehind);
@@ -910,7 +902,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   scene.add(new THREE.HemisphereLight('#ffffff', shade(look.floorColor, 0.05), evening ? 0.18 : 0.65));
   if (evening) {
     const main = new THREE.PointLight('#ffd6a0', 9, 0, 1.8);
-    main.position.set(W / 2, H - 0.35, L / 2);
+    main.position.set(W / 2, lampY, L / 2);
     main.castShadow = true;
     main.shadow.mapSize.set(1024, 1024);
     main.shadow.radius = 6;
@@ -924,7 +916,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const vx = (cx ? -1 : 1) * Math.cos(turn), vz = (cz ? -1 : 1) * Math.sin(turn);
   const stand = back => {
     camera.position.set(spot.x - vx * back, 1.7, spot.z - vz * back);
-    camera.lookAt(camera.position.x + vx, wet ? 1.25 : 1.4, camera.position.z + vz);
+    camera.lookAt(camera.position.x + vx, wet ? 1.25 : 1.5, camera.position.z + vz);
     camera.updateMatrixWorld();
   };
   // Края комнаты со стороны камеры не должны попасть в кадр: проверяем точки на полу, потолке и в дальних углах
