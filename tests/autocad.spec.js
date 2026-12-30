@@ -48,6 +48,7 @@ test('a turned L-shaped room keeps its double and sliding doors', async ({ page 
   const note = page.locator('#brief [data-dxf-note]');
   await expect(note).toContainText('openings: 3, furniture: 3'); // window, double door, sliding door
   await expect(note).toContainText('largest rectangle');
+  await expect(note).toContainText('Items left out, add them by hand: 2'); // the table in the other arm, a loose rectangle
 });
 
 test('a wall projection and a column come from the wall lines', async ({ page }) => {

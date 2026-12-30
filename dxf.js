@@ -16,7 +16,9 @@ const plain = s => String(s || '').replace(/([a-zа-я])([A-ZА-Я])/g, '$1 $2')
   .replace(/ı/g, 'i').replace(/ə/g, 'e').replace(/[^a-zа-я]+/g, ' ').trim();
 const isWall = s => /wall(?!paper)|стен|divar|duvar/.test(plain(s)), isWindow = s => /window|glaz|окн|okn|pencer/.test(plain(s));
 const isDoor = s => /door|двер|\bqapi|\bkapi/.test(plain(s));
-const isHelper = s => /\bdim|размер|\bolcu|text|текст|\bax[ie]s\b|(^| )ос[ьи]( |$)|\baks\b|defpoints|furn|мебел|mebel|mobilya|hatch|штрих/.test(plain(s));
+const isHelper = s => /\bdim|размер|\bolcu|text|текст|\bax[ie]s\b|(^| )ос[ьи]( |$)|\baks\b|defpoints|hatch|штрих/.test(plain(s)) || isFurniture(s);
+
+const isFurniture = s => /furn|мебел|mebel|mobilya|tefris/.test(plain(s));
 
 // Порядок важен: «журнальный стол» раньше стола, «кресло» раньше стула
 const FURNITURE = [
@@ -113,6 +115,11 @@ function flatten({ entities, blocks, hidden, names }, matrix) {
         const pts = [];
         for (const [c, v] of e.codes) { if (c === 10) pts.push([+v, 0, 0]); if (c === 20 && pts.length) pts.at(-1)[1] = +v; if (c === 42 && pts.length) pts.at(-1)[2] = +v; }
         chain(pts, get(e, 70) & 1);
+        // Мебель линиями без блока: узнать её нельзя, но сказать о ней надо
+        if (depth === 0 && get(e, 70) & 1 && isFurniture(layer)) {
+          const all = pts.map(at), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+          to.inserts.push({ name: '', layer, kind: 'other', p: all[0], m, c: [(least(xs) + most(xs)) / 2, (least(ys) + most(ys)) / 2], w: most(xs) - least(xs), d: most(ys) - least(ys) });
+        }
       }
       if (e.type === 'POLYLINE') open = { pts: [], closed: get(e, 70) & 1 };
       if (e.type === 'VERTEX' && open) open.pts.push([+get(e, 10), +get(e, 20), +get(e, 42) || 0]);
@@ -316,7 +323,10 @@ export function dxfToPlans(text) {
     pick = { ...first, rooms: [box] };
   }
   const texts = raw.texts.map(x => ({ ...x, p: apply(level.map(v => v * pick.k), x.p) }));
-  return pick.rooms.map(r => roomPlan(r, pick, texts)).sort((p, q) => q.w * q.l - p.w * p.l);
+  // У непрямоугольной комнаты часть мебели остаётся за её прямоугольником
+  const lost = pick.inserts.filter(i => i.kind === 'item' && !pick.rooms.some(r => i.c[0] > r.x0 && i.c[0] < r.x1 && i.c[1] > r.y0 && i.c[1] < r.y1));
+  const near = (r, [x, y]) => Math.max(r.x0 - x, x - r.x1, r.y0 - y, y - r.y1) < 4;
+  return pick.rooms.map(r => { const plan = roomPlan(r, pick, texts); return { ...plan, unknown: plan.unknown + (r.rough ? lost.filter(i => near(r, i.c)).length : 0) }; }).sort((p, q) => q.w * q.l - p.w * p.l);
 }
 const round = v => Math.round(v * 100) / 100;
 
