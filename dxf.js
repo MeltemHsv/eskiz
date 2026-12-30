@@ -354,8 +354,8 @@ function roomPlan(r, { inserts, doors, windows, walls, leaves, named }, texts) {
     }
     const spot = /^(SOCKET|SWITCH|GAS|SINK|RISER)_/.exec(name)?.[1].toLowerCase();
     if (spot) { const { wall, far, t } = wallOf(p); if (far < 0.3 && inside(p, 0.05)) points.push({ type: spot, wall, t: round(t), w: POINTS[spot].w }); continue; }
-    const own = /^(DOOR|WINDOW)_(\d+)(?:_([LR])_(IN|OUT|SLIDE))?/.exec(name);
-    if (own) { addOpening(own[1].toLowerCase(), p, own[2] / 100, own[3] ? { hinge: own[3] === 'R' ? 1 : 0, swing: own[4].toLowerCase() } : {}); continue; }
+    const own = /^(DOOR|WINDOW)_(\d+)(?:_([LR])_(IN|OUT|SLIDE)(.*))?/.exec(name);
+    if (own) { addOpening(own[1].toLowerCase(), p, own[2] / 100, own[3] ? { hinge: own[3] === 'R' ? 1 : 0, swing: own[4].toLowerCase(), ...(/_2(_|$)/.test(own[5]) && { leaves: 2 }), ...(/_G(_|$)/.test(own[5]) && { glass: true }) } : {}); continue; }
     if (!e.c || !inside(at(e.c))) continue;
     if (e.kind === 'other' && Math.min(e.w, e.d) > 0.25 && Math.max(e.w, e.d) < 4) unknown.push(e.name);
     if (e.kind === 'item') items.push(furniture(e, at(e.c), rot, [w, l]));
@@ -383,7 +383,7 @@ function roomPlan(r, { inserts, doors, windows, walls, leaves, named }, texts) {
   for (let i = 0; i < openings.length; i++) for (let j = openings.length - 1; j > i; j--) {
     const [a, b] = [openings[i], openings[j]].sort((p, q) => p.t - q.t), start = o => (o.wall < 2) === !o.hinge; // петли со стороны меньшего t
     if (a.type !== 'door' || b.type !== 'door' || a.wall !== b.wall || a.swing !== b.swing || Math.abs(b.t - a.t - (a.w + b.w) / 2) > 0.06 || !start(a) || start(b)) continue;
-    openings[i] = { ...openings[i], t: round((a.t - a.w / 2 + b.t + b.w / 2) / 2), w: round(a.w + b.w) };
+    openings[i] = { ...openings[i], t: round((a.t - a.w / 2 + b.t + b.w / 2) / 2), w: round(a.w + b.w), hinge: 0, leaves: 2 };
     openings.splice(j, 1);
   }
   const wide = e => Math.max(e.w, e.d), level = e => { const v = e.w >= e.d ? [e.m[0], e.m[1]] : [e.m[2], e.m[3]]; return Math.abs(v[0]) > Math.abs(v[1]) ? 0 : 1; };
@@ -396,7 +396,7 @@ function roomPlan(r, { inserts, doors, windows, walls, leaves, named }, texts) {
     const flat = leaves.map(s => [at(s.a), at(s.b)]).filter(([a, b]) => Math.abs(a[1 - only] - b[1 - only]) < 0.02 && depth(a)[wall] < 0.02 && depth(a)[wall] > -0.5);
     for (const [a, b] of union(flat.map(([p, q]) => [p[only], q[only]].sort((u, v) => u - v)))) {
       const face = [0, w, l, 0][wall], on = v => (only ? [face, v] : [v, face]);
-      if (b - a >= 0.6 && closed(only, on(a), on(b)) < 0.2) addOpening('door', on((a + b) / 2), b - a, { hinge: 0, swing: 'slide' }, only);
+      if (b - a >= 0.6 && closed(only, on(a), on(b)) < 0.2) addOpening('door', on((a + b) / 2), b - a, { hinge: 0, swing: 'slide', ...(b - a >= 1.4 && { glass: true }) }, only);
     }
   }
 

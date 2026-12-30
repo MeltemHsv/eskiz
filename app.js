@@ -4,7 +4,7 @@ import { renderRoom, traceRoom, bestCorner } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, makePhoto, readSketch } from './ai.js';
-import { byCountry, causedBy, checkPlan, collide, floorArea, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
+import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power.js';
@@ -467,11 +467,14 @@ function glyph(type) {
 function openingSvg(o, i, on, { w, l }) {
   const h = o.w / 2;
   const at = [[o.t, 0, 0], [w, o.t, 90], [o.t, l, 180], [0, o.t, 270]][o.wall];
-  const mark = o.swing === 'slide'
+  const leaf = (x, w, hinge) => `<path class="leaf" d="M${-w / 2} 0V${w}A${w} ${w} 0 0 0 ${w / 2} 0" transform="translate(${x} 0) scale(${hinge ? -1 : 1} ${o.swing === 'out' ? -1 : 1})"/>`;
+  const mark = o.swing === 'slide' && o.glass
+    ? `<path class="leaf" d="M${-h} -.11H${h * .06}M${-h * .06} -.06H${h}M${-h} -.14V-.03M${h} -.14V-.03"/>`
+    : o.swing === 'slide'
     ? `<path class="leaf" d="M${-h * .4} .06H${h * 1.4}M${-h * .4} .03V.09M${h * 1.4} .03V.09"/>`
     : o.type === 'window'
     ? `<path class="leaf" d="M${-h} -.09H${h}"/>`
-    : `<path class="leaf" d="M${-h} 0V${o.w}A${o.w} ${o.w} 0 0 0 ${h} 0" transform="scale(${o.hinge ? -1 : 1} ${o.swing === 'out' ? -1 : 1})"/>`;
+    : o.leaves === 2 ? leaf(-h / 2, h, 0) + leaf(h / 2, h, 1) : leaf(0, o.w, o.hinge);
   return `<g class="opening ${on ? 'on' : ''}" data-opening="${i}" transform="translate(${at[0]} ${at[1]}) rotate(${at[2]})">
     <rect class="gap" x="${-h}" y="-.18" width="${o.w}" height=".18"/>${mark}<rect class="hit" x="${-h}" y="-.3" width="${o.w}" height=".5"/></g>`;
 }
@@ -496,7 +499,7 @@ function planMarkup(withPhoto, plan = state.plan, sel = withPhoto && state.sel) 
     ${(plan.points || []).map((p, i) => pointSvg(p, i, is('point', i), plan)).join('')}`;
 }
 const planBox = (plan = state.plan) => {
-  const m = Math.max(.35, ...plan.openings.filter(o => o.swing === 'out').map(o => o.w + .1)); // место для двери наружу
+  const m = Math.max(.35, ...plan.openings.filter(o => o.swing === 'out').map(o => leavesOf(o)[0].w + .1)); // место для двери наружу
   return `${-m} ${-m} ${plan.w + 2 * m} ${plan.l + 2 * m}`;
 };
 const size = v => `${Math.round(v * 100)} ${t('cm')}`;
@@ -546,7 +549,7 @@ function selectedMarkup(o, s) {
   return `<strong>${t('item.' + o.type)}</strong>${sizes ? `<div>${sizes}</div>` : ''}
     <div><label>${t('plan.wall')}<select data-dim="wall">${[0, 1, 2, 3].map(i => `<option value="${i}" ${i === o.wall ? 'selected' : ''}>${t('wall.' + i)}</option>`).join('')}</select></label></div>
     <div>${dim('from', o.wall % 2 ? 'plan.fromTop' : 'plan.fromLeft', o.t - (s.kind === 'point' ? 0 : o.w / 2))}${s.kind === 'point' ? '' : dim('w', 'plan.sizeW', o.w)}</div>
-    ${o.type === 'door' ? `<div ${state.room === 'bathroom' ? 'hidden' : ''}><label>${t('door.leads')}<select data-dim="leads">${['', 'bath'].map(k => `<option value="${k}" ${k === (o.leads || '') ? 'selected' : ''}>${t('door.to' + k)}</option>`).join('')}</select></label></div><div>${['in', 'out', 'slide'].map(k => act(k, k === swing, state.room !== 'bathroom' && o.leads === 'bath' && k !== 'slide' ? 'door.b' + k : undefined)).join('')}${swing === 'slide' ? '' : act('hinge')}</div>` : ''}<div>${act('remove')}</div>`;
+    ${o.type === 'door' ? `<div ${state.room === 'bathroom' ? 'hidden' : ''}><label>${t('door.leads')}<select data-dim="leads">${['', 'bath'].map(k => `<option value="${k}" ${k === (o.leads || '') ? 'selected' : ''}>${t('door.to' + k)}</option>`).join('')}</select></label></div><div>${['in', 'out', 'slide'].map(k => act(k, k === swing, state.room !== 'bathroom' && o.leads === 'bath' && k !== 'slide' ? 'door.b' + k : undefined)).join('')}${swing === 'slide' || o.leaves === 2 ? '' : act('hinge')}</div><div>${swing === 'slide' ? '' : act('double', o.leaves === 2)}${act('glass', !!o.glass)}</div>` : ''}<div>${act('remove')}</div>`;
 }
 
 // ---------- объяснение выбранного ----------
@@ -569,10 +572,10 @@ function explain(o, s, plan = state.plan) {
   } else if (o.type === 'door') {
     if (!has('swing', 'doors', 'doorway')) say(true, 'doorFree');
     const bath = room !== 'bathroom' && o.leads === 'bath';
-    if (o.swing === 'slide' || (o.swing === 'out' && !bath)) lines.push({ ok: null, text: t(`way.${o.swing}Now`) });
+    if ((o.swing === 'slide' && !o.glass) || (o.swing === 'out' && !bath)) lines.push({ ok: null, text: t(`way.${o.swing}Now`) });
     lines.push(...doorAdvice(o));
     for (const way of doorWays(plan, s.i).filter(w => !w.now && !(bath && w.swing === 'out'))) {
-      const name = t('way.' + way.swing + (way.swing === 'in' ? way.hinge : '')), bad = way.names.length || way.doors;
+      const name = t('way.' + way.swing + (way.swing === 'in' ? (o.leaves === 2 ? 'Both' : way.hinge) : '')), bad = way.names.length || way.doors;
       lines.push({ ok: !bad, text: `${name}: ${way.names.length ? t('way.hits', { names: itemNames(way.names) }) : way.doors ? t('way.doors') : t(way.swing === 'in' ? 'way.free' : 'way.' + way.swing + 'Note')}` });
     }
   } else if (o.type === 'window') {
@@ -637,7 +640,10 @@ function setSize(o, kind, key, v) {
   kind === 'item' ? fit(o) : fitOpening(o);
 }
 function changeDoor(o, act) {
-  if (act === 'hinge') o.hinge = o.hinge ? 0 : 1; else o.swing = act;
+  if (act === 'hinge') o.hinge = o.hinge ? 0 : 1;
+  else if (act === 'double') o.leaves = o.leaves === 2 ? 1 : 2;
+  else if (act === 'glass') o.glass = !o.glass;
+  else o.swing = act;
 }
 $('selected').onclick = e => {
   const { act, size: preset } = e.target.dataset, s = state.sel;
@@ -649,7 +655,7 @@ $('selected').onclick = e => {
   if (act === 'aside') stepAside();
   if (act === 'rotate') { o.rot = (o.rot + 45) % 360; fit(o); }
   if (act === 'remove') { list.splice(s.i, 1); state.sel = null; }
-  if (['hinge', 'in', 'out', 'slide'].includes(act)) changeDoor(o, act);
+  if (['hinge', 'in', 'out', 'slide', 'double', 'glass'].includes(act)) changeDoor(o, act);
   if (act === 'apply') { Object.assign(o, answer.spot, { w: answer.other }); state.fit = { key: 'yes', size: o.w }; }
   if (act === 'place') tryFit(o);
   planChanged();

@@ -1,6 +1,6 @@
 // Рабочий чертёж с размерами. Одна модель, два вида: DXF для AutoCAD и SVG для экрана и печати.
 // Миллиметры, ось Y вверх, как в AutoCAD. Начало координат: левый нижний угол комнаты внутри.
-import { wallPoint } from './check.js';
+import { leavesOf, wallPoint } from './check.js';
 import { isBuilt } from './catalog.js';
 
 const MM = 1000, WALL = 180, BIG = 120, SMALL = 95; // толщина стены, высота размерного текста
@@ -111,12 +111,13 @@ export function drawing(plan, { names = t => t.toUpperCase(), info = [], words =
     let name = `WINDOW_${cm(o.w)}`;
     const shape = [line(layer, -h, 0, -h, WALL), line(layer, h, 0, h, WALL)];
     if (door) {
-      const swing = o.swing || 'in', s = o.hinge ? 1 : -1, dir = swing === 'out' ? 1 : -1, r = o.w * MM, y0 = swing === 'out' ? WALL : 0;
-      name = `DOOR_${cm(o.w)}_${o.hinge ? 'R' : 'L'}_${swing.toUpperCase()}`;
-      if (swing === 'slide') shape.push(...box(layer, -h + s * -h * 0.6, -70, h + s * -h * 0.6, -30));
-      else {
+      const swing = o.swing || 'in', s = o.hinge ? 1 : -1, dir = swing === 'out' ? 1 : -1, y0 = swing === 'out' ? WALL : 0;
+      name = `DOOR_${cm(o.w)}_${o.hinge ? 'R' : 'L'}_${swing.toUpperCase()}${o.leaves === 2 ? '_2' : ''}${o.glass ? '_G' : ''}`;
+      if (swing === 'slide' && o.glass) shape.push(...box(layer, -h, WALL / 2 - 50, h * 0.06, WALL / 2), ...box(layer, -h * 0.06, WALL / 2, h, WALL / 2 + 50));
+      else if (swing === 'slide') shape.push(...box(layer, -h + s * -h * 0.6, -70, h + s * -h * 0.6, -30));
+      else for (const s of o.leaves === 2 ? [-1, 1] : [o.hinge ? 1 : -1]) {
         // От закрытого полотна к открытому, против часовой стрелки
-        const shut = s < 0 ? 0 : 180, open = dir > 0 ? 90 : 270, ccw = (open - shut + 360) % 360 === 90, leaf = 40;
+        const r = o.w * MM / (o.leaves === 2 ? 2 : 1), shut = s < 0 ? 0 : 180, open = dir > 0 ? 90 : 270, ccw = (open - shut + 360) % 360 === 90, leaf = 40;
         shape.push(...box(layer, s * h, y0, s * (h - leaf), y0 + dir * r), ['arc', layer, s * h, y0, r, ccw ? shut : open, ccw ? open : shut]);
       }
     } else shape.push(line(layer, -h, 0, h, 0), line(layer, -h, WALL, h, WALL), line(layer, -h, WALL / 2 - 15, h, WALL / 2 - 15), line(layer, -h, WALL / 2 + 15, h, WALL / 2 + 15));
@@ -187,7 +188,7 @@ export function drawing(plan, { names = t => t.toUpperCase(), info = [], words =
 
   // ---------- размерные цепочки снаружи ----------
   const reach = [0, 0, 0, 0];
-  const start = reach.map((_, i) => WALL + 330 + Math.max(0, ...plan.openings.filter(o => o.wall === i && o.type === 'door' && o.swing === 'out').map(o => o.w * MM))); // место для двери наружу
+  const start = reach.map((_, i) => WALL + 330 + Math.max(0, ...plan.openings.filter(o => o.wall === i && o.type === 'door' && o.swing === 'out').map(o => leavesOf(o)[0].w * MM))); // место для двери наружу
   const chain = (wall, layer, stops) => {
     const off = start[wall] + reach[wall]++ * 380;
     const at = (s, o) => [[s, L + o], [W + o, L - s], [s, -o], [-o, L - s]][wall];

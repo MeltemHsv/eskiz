@@ -1,5 +1,6 @@
 // Фото наброска: загрузка, пример и выравнивание по четырём углам.
 import { isBuilt } from './catalog.js';
+import { leavesOf } from './check.js';
 import { getLang, t } from './i18n.js';
 
 const MAX = 1400;
@@ -101,11 +102,13 @@ export function samplePhoto(plan) {
   };
   // Дверь: разрыв в стене, полотно и дуга, раздвижная — полотно вдоль стены. Так её не спутать с окном
   const door = o => {
+    if (leavesOf(o).length > 1) return leavesOf(o).forEach(door);
     const h = o.w / 2, sx = o.hinge ? -1 : 1, sy = o.swing === 'out' ? -1 : 1;
     const at = (u, v) => [[o.t + u, v], [w - v, o.t + u], [o.t - u, l - v], [v, o.t - u]][o.wall];
     g.save(); g.strokeStyle = '#f2f1ea'; g.lineWidth = 16; g.lineCap = 'butt';
     path([P(...at(-h, 0)), P(...at(h, 0))]); g.stroke();
     g.restore();
+    if (o.swing === 'slide' && o.glass) { line(...at(-h, -0.06), ...at(h * 0.06, -0.06)); return line(...at(-h * 0.06, 0.02), ...at(h, 0.02)); }
     if (o.swing === 'slide') return line(...at(-h * 0.4, 0.06), ...at(h * 1.4, 0.06));
     line(...at(-h * sx, 0), ...at(-h * sx, o.w * sy));
     path(Array.from({ length: 13 }, (_, i) => i / 12 * Math.PI / 2).map(r => P(...at((-h + o.w * Math.sin(r)) * sx, o.w * Math.cos(r) * sy))));

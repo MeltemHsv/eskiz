@@ -49,6 +49,13 @@ test('a turned L-shaped room keeps its double and sliding doors', async ({ page 
   await expect(note).toContainText('openings: 3, furniture: 3'); // window, double door, sliding door
   await expect(note).toContainText('largest rectangle');
   await expect(note).toContainText('Items left out, add them by hand: 2'); // the table in the other arm, a loose rectangle
+  await page.locator('#briefForm button.primary').click();
+  await page.locator('#talkNext').click();
+  await page.locator('#planSvg [data-opening="0"] .hit').dispatchEvent('pointerdown', { pointerId: 1 });
+  await expect(page.locator('#planSvg [data-opening="0"] .leaf')).toHaveCount(2);
+  await expect(page.locator('#selected [data-act=double]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#selected [data-act=double]').click();
+  await expect(page.locator('#planSvg [data-opening="0"] .leaf')).toHaveCount(1);
 });
 
 test('a wall projection and a column come from the wall lines', async ({ page }) => {

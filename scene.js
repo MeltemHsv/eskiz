@@ -639,6 +639,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
   for (const o of spots) {
     if (o.type === 'door') {
       box(g, o.w + 0.14, 2.17, 0.05, o.x, 0, 0.025, m.trim, 0.006);
+      if (o.glass || o.leaves === 2) { doorLeaves(g, o, m, evening); continue; }
       box(g, o.w, 2.08, 0.06, o.x, 0.005, 0.032, m.trim, 0.004);
       for (const [y, h] of [[0.2, 0.7], [1.1, 0.8]]) box(g, o.w - 0.3, h, 0.012, o.x, y, 0.064, m.trim, 0.005);
       box(g, 0.13, 0.02, 0.03, o.x + (o.hinge ? -1 : 1) * (o.w / 2 - 0.11), 1.0, 0.085, m.metal, 0.006);
@@ -672,6 +673,35 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
     g.add(light);
   }
   return g;
+}
+
+// Двустворчатая или стеклянная дверь. За стеклом светло, как за окном
+function doorLeaves(g, o, m, evening) {
+  const n = o.leaves === 2 || o.swing === 'slide' ? 2 : 1, w = o.w / n, y = 0.02, h = 2.06, edge = 0.07;
+  if (o.glass) {
+    const sky = plane(o.w - edge, h - edge, m.sky);
+    sky.position.set(o.x, y + h / 2, 0.052);
+    g.add(sky);
+  }
+  for (let k = 0; k < n; k++) {
+    const x = o.x - o.w / 2 + (k + 0.5) * w, slide = o.swing === 'slide', z = slide && k ? 0.09 : 0.07;
+    if (o.glass) {
+      for (const s of [-1, 1]) box(g, edge, h, 0.03, x + s * (w - edge) / 2, y, z, m.trim, 0.004);
+      for (const at of [y, y + h - edge]) box(g, w - 2 * edge, edge, 0.03, x, at, z, m.trim, 0.004);
+    } else {
+      box(g, w - 0.006, h, 0.04, x, y, 0.04, m.trim, 0.004);
+      for (const [at, high] of [[0.2, 0.7], [1.1, 0.8]]) box(g, w - 0.24, high, 0.012, x, at, 0.064, m.trim, 0.005);
+    }
+    // Ручки двух створок стоят рядом, у одной створки: напротив петель
+    const side = n === 2 ? (k ? -1 : 1) : (o.hinge ? -1 : 1), hx = x + side * (w / 2 - (slide ? edge / 2 : o.glass ? edge / 2 : 0.09));
+    if (slide) box(g, 0.018, 0.3, 0.025, hx, 0.95, z + 0.025, m.metal, 0.004);
+    else box(g, 0.11, 0.02, 0.03, hx - side * 0.03, 1.0, z + 0.025, m.metal, 0.006);
+  }
+  if (!o.glass) return;
+  const light = new THREE.RectAreaLight(evening ? '#41557d' : '#eaf3ff', evening ? 0.6 : 5, o.w, h);
+  light.position.set(o.x, y + h / 2, 0.2);
+  light.rotation.y = Math.PI;
+  g.add(light);
 }
 
 // Декоративная арка на стене: светлая ниша и рама вокруг неё
