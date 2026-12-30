@@ -2,6 +2,7 @@
 // Рамки в ответе: [ymin, xmin, ymax, xmax] в долях 0–1000 от присланной картинки. В метры их переводит браузер.
 // Списки предметов и комнат берём из каталога сайта, чтобы новое там сразу распознавалось и здесь.
 import { ITEMS as CATALOG, OPENINGS as GAPS, ROOMS } from '../catalog.js';
+import { askTwice } from './retry.js';
 
 const ITEMS = Object.keys(CATALOG), OPENINGS = Object.keys(GAPS);
 const FACING = ['up', 'right', 'down', 'left'];
@@ -52,11 +53,11 @@ export async function layout(env, { image, room, w, l }, { gemini, json, fail })
   const size = n => typeof n === 'number' && n >= 1.2 && n <= 9; // как в форме на сайте
   if (!Object.hasOwn(ROOMS, room) || !size(w) || !size(l)) return fail(422, 'Bad room');
 
-  const r = await gemini(env, {
+  const r = await askTwice(gemini, env, {
     model: env.LAYOUT_MODEL || 'gemini-3.8-flash',
     input: [{ type: 'text', text: prompt(room, w, l) }, { type: 'image', mime_type: 'image/jpeg', data: image }],
     response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
-  }, 25_000);
+  });
   if (!r.ok) return r;
 
   let found;

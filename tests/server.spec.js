@@ -36,3 +36,14 @@ test('design endpoint asks once more when Gemini is overloaded, but not when the
     expect([r.status, n]).toEqual([status, times]);
   }
 });
+
+test('sketch reading asks once more when Gemini is overloaded, but not when the limit is used up', async () => {
+  const { layout } = await import('../server/layout.js');
+  const found = { items: [{ type: 'sofa', box_2d: [100, 100, 300, 600], facing: 'down' }], openings: [] };
+  const answer = () => Response.json({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(found) }] }] });
+  for (const [first, status, times] of [[503, 200, 2], [429, 429, 1]]) {
+    let n = 0;
+    const r = await layout({}, { image: 'x', room: 'living', w: 5, l: 4 }, { gemini: async () => (n++ ? answer() : Response.json({}, { status: first })), json: o => Response.json(o), fail: (s, error) => Response.json({ error }, { status: s }) });
+    expect([r.status, n]).toEqual([status, times]);
+  }
+});
