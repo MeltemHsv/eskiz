@@ -20,6 +20,7 @@ const isHelper = s => /\bdim|размер|\bolcu|text|текст|\bax[ie]s\b|(^|
 
 // Порядок важен: «журнальный стол» раньше стола, «кресло» раньше стула
 const FURNITURE = [
+  ['column', /\bcolumn|колонн|\bsutun|\bkolon/], ['pier', /pilaster|пилястр|выступ|cixinti/], ['duct', /\bshaft|\bduct|вент ?(канал|шахт|блок)|шахт|короб(?!к)|\bsaxta|\bsaft/],
   ['night', /night|bedside|тумбоч|прикроват|komodin|\btumba/], ['tv', /\btv\b|телевиз|televiz/], ['coffee', /coffee|журнальн|sehpa|jurnal/],
   ['armchair', /arm ?chair|кресл|berjer|kreslo|koltuk/], ['sofa', /sofa|couch|диван|\bdivan|kanepe/],
   ['wardrobe', /wardrobe|closet|шкаф|гардероб|dolab|dolap|gardirop|skaf|qarderob/],

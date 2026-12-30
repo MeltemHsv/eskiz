@@ -57,7 +57,7 @@ export function sketchToPlan({ items, openings }, w, l, margin) {
 function prompt({ room, style, look, evening, wishes }) {
   return [
     `Turn this simple 3D render into a photorealistic interior photograph of a ${room.toLowerCase()}, at the level of a premium 3ds Max and Corona Renderer visualisation.`,
-    'Keep exactly: the camera position and framing, the room shape, windows and doors, and the position, size, count and colour of every piece of furniture. Do not add, move or remove furniture.',
+    'Keep exactly: the camera position and framing, the room shape, columns, wall projections and boxed shafts, windows and doors, and the position, size, count and colour of every piece of furniture. Do not add, move or remove furniture.',
     `Style: ${style}, palette "${look}".`,
     'Replace simplified shapes with believable real furniture. Show fine material detail: fabric weave and soft folds, wood grain, natural plant leaves, curtains with real drape, subtle surface imperfections.',
     evening

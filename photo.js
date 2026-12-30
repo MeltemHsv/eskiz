@@ -1,4 +1,5 @@
 // Фото наброска: загрузка, пример и выравнивание по четырём углам.
+import { isBuilt } from './catalog.js';
 import { getLang, t } from './i18n.js';
 
 const MAX = 1400;
@@ -117,6 +118,10 @@ export function samplePhoto(plan) {
       return [it.x + x * cos - y * sin, it.y + x * sin + y * cos];
     });
     q.forEach((p, i) => line(...p, ...q[(i + 1) % 4]));
+    if (isBuilt(it)) { // колонна и короб на набросках заштрихованы
+      for (const k of [0.25, 0.5, 0.75]) line(q[0][0] + (q[1][0] - q[0][0]) * k, q[0][1] + (q[1][1] - q[0][1]) * k, q[3][0] + (q[2][0] - q[3][0]) * k, q[3][1] + (q[2][1] - q[3][1]) * k);
+      continue;
+    }
     const xs = q.map(p => p[0]), ys = q.map(p => p[1]), left = Math.min(...xs), wide = Math.max(...xs) - left;
     // На ковре обычно стоит мебель, поэтому его подпись в углу
     if (it.type === 'rug') write(it.type, left + 0.3, Math.min(...ys) + 0.13, 0.6); else write(it.type, it.x, it.y, wide);

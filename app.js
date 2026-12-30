@@ -1,11 +1,11 @@
-import { ITEMS, OPENINGS, ROOMS, STYLES } from './catalog.js';
+import { isBuilt, ITEMS, OPENINGS, ROOMS, SAMPLE_BUILT, STYLES } from './catalog.js';
 import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
 import { renderRoom, traceRoom, bestCorner } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { FIXED, loadAssets } from './assets.js';
 import { aiStatus, makePhoto, readSketch } from './ai.js';
-import { byCountry, causedBy, checkPlan, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
-import { BATH_DOOR, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
+import { byCountry, causedBy, checkPlan, collide, floorArea, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
+import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power.js';
 import { judgeAll, looks, parseAsk } from './wishes.js';
@@ -94,8 +94,9 @@ function renderTexts() {
       [v.wall, v.accent, v.sofa, v.wood, v.pop].map(c => `<b style="background:${c}"></b>`).join('')}</i><em>${t('style.' + k)}</em></span></label>`;
   }).join('');
   $('styleSwitch').innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${t('style.' + k)}</option>`).join('');
-  $('palette').innerHTML = [['items', ITEMS], ['openings', OPENINGS], ['points', POINTS]].map(([key, list]) => `<h3>${t('add.' + key)}</h3><div>${
-    Object.keys(list).map(k => `<button type="button" data-add="${k}">${glyph(k)}<span>${t('item.' + k)}</span></button>`).join('')}</div>`).join('');
+  const kinds = Object.keys(ITEMS), built = kinds.filter(type => isBuilt({ type }));
+  $('palette').innerHTML = [['built', built], ['openings', Object.keys(OPENINGS)], ['items', kinds.filter(k => !built.includes(k))], ['points', Object.keys(POINTS)]].map(([key, list]) => `<h3>${t('add.' + key)}</h3><div>${
+    list.map(k => `<button type="button" data-add="${k}">${glyph(k)}<span>${t('item.' + k)}</span></button>`).join('')}</div>`).join('');
   $('stdSwitch').innerHTML = $('talkStd').innerHTML = Object.keys(STANDARDS).map(k => `<option value="${k}">${t('std.' + k)}</option>`).join('');
   $('heroStyles').innerHTML = Object.keys(STYLES)
     .map(k => `<button data-style="${k}" aria-pressed="${k === heroStyle}">${t('style.' + k)}</button>`).join('');
@@ -141,12 +142,24 @@ function roomSize() {
 }
 $('rooms').onchange = roomSize;
 
-function template() {
-  const { w, l } = state.plan, base = ROOMS[state.room].layout(w, l);
+/** Типовая расстановка. Колонны и короба, которые уже отметили на плане, остаются; в примере ставим свой выступ. */
+function template(sample = false) {
+  const { w, l } = state.plan, base = ROOMS[state.room].layout(w, l), [type, x, y, bw, bd] = SAMPLE_BUILT[state.room](w, l);
+  const built = sample ? [{ type, x, y, rot: 0, w: bw, d: bd }] : state.plan.items.filter(isBuilt);
   state.plan.items = base.items.map(([type, x, y, rot]) => fit({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d }));
   state.plan.openings = base.openings.map(([type, wall, at, ow, swing]) => fitOpening({ type, wall, t: at, w: ow, ...(swing && { swing }) }));
   state.plan.points = [];
+  state.plan.items.push(...built.map(fit));
+  stepAside();
   state.sel = state.fit = null;
+}
+const blocked = () => state.plan.items.filter(it => !isBuilt(it) && it.type !== 'rug' && state.plan.items.some(b => isBuilt(b) && collide(b, it)));
+/** Отодвигает мебель, которая попала на колонну, выступ или короб. */
+function stepAside() {
+  for (const it of blocked()) {
+    const spot = findPlace(state.plan, state.room, it);
+    if (spot) Object.assign(it, { x: spot.x, y: spot.y, rot: spot.rot });
+  }
 }
 
 function saveBrief() {
@@ -161,7 +174,7 @@ function saveBrief() {
   if (fresh) {
     // Новое фото или другая комната: начинаем с типовой расстановки
     Object.assign(state.plan, { w, l, items: [], openings: [] });
-    template();
+    template(state.isSample);
     if (state.isSample) ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
   }
   state.under = straighten(state.photo, state.quad, w, l);
@@ -190,7 +203,8 @@ async function readPlan() {
   if (state.reading !== job) return; // не дождались или открыли другую встречу
   state.reading = null;
   if (found) {
-    state.plan.items = found.items.map(fit);
+    // Колонны, отмеченные вручную, остаются, если на наброске их не нашли
+    state.plan.items = [...found.items, ...(found.items.some(isBuilt) ? [] : state.plan.items.filter(isBuilt))].map(fit);
     state.plan.openings = found.openings.map(fitOpening);
   }
   state.read = found ? 'ok' : 'failed';
@@ -223,7 +237,7 @@ function checkWishes() {
 }
 /** Причины «почему нет»: нормы и физика отдельно от того, как смотрится. */
 const whyList = v => [
-  ...v.issues.map(it => `<li class="no"><b>${issueText(it)}.</b> ${t('fix.' + it.key)}<small>${basis(it)}</small></li>`),
+  ...v.issues.map(it => `<li class="no"><b>${issueText(it)}.</b> ${fixText(it)}<small>${basis(it)}</small></li>`),
   ...v.looks.map(x => `<li class="no"><b>${t('look2.' + x.key, x.vars)}</b><small>${t('level.look')}</small></li>`),
 ].join('');
 function adviceText({ key, vars }) {
@@ -341,7 +355,7 @@ async function takeFile(e) {
 }
 $('camera').onchange = $('gallery').onchange = takeFile;
 $('sample').onclick = () => {
-  template();
+  template(true);
   ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
   state.isSample = true;
   newPhoto();
@@ -382,7 +396,20 @@ $('align').onpointerdown = e => {
 $('aligned').onclick = () => go('brief');
 
 // ---------- план ----------
+/** Выступ и короб всегда у стены, колонна прилипает к ней рядом. Ближе 15 см к углу: ставим в угол. */
+function seat(it) {
+  const { w, l } = state.plan;
+  if (it.type !== 'column') {
+    const far = [it.y, w - it.x, l - it.y, it.x], wall = far.indexOf(Math.min(...far));
+    it.rot = wall * 90;
+    if (wall % 2) it.x = wall === 1 ? w : 0; else it.y = wall === 2 ? l : 0;
+  }
+  if (it.rot % 90) return;
+  const [bw, bd] = it.rot % 180 ? [it.d, it.w] : [it.w, it.d], snap = (v, half, len) => (v - half < 0.15 ? half : len - v - half < 0.15 ? len - half : v);
+  it.x = snap(it.x, bw / 2, w); it.y = snap(it.y, bd / 2, l);
+}
 function fit(it) {
+  if (isBuilt(it)) seat(it);
   const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
   const hw = (it.w * c + it.d * s) / 2, hd = (it.w * s + it.d * c) / 2, { w, l } = state.plan;
   it.x = hw * 2 > w ? w / 2 : clamp(it.x, hw, w - hw);
@@ -420,10 +447,11 @@ function itemSvg(it, i, on) {
   if (it.type === 'basin') s += `<ellipse cy=".02" rx="${w * .34}" ry="${d * .32}"/><circle cy=".02" r=".02"/>`;
   if (it.type === 'bath') s += `<rect x="${x + .07}" y="${y + .07}" width="${w - .14}" height="${d - .14}" rx=".18"/><circle cx="${w / 2 - .2}" r=".03"/>`;
   if (it.type === 'shower') s += line(x, y, -x, -y) + line(x, -y, -x, y) + '<circle r=".05"/>';
+  if (it.type === 'duct') s += `<path d="M${x} ${-y}L${x * .45} ${y * .55}L${-x} ${y}"/>`; // пустота внутри, как на строительных планах
   if (it.type === 'washer') s += `<circle r="${Math.min(w, d) * .3}"/>`;
   const flip = it.rot > 90 && it.rot < 270 ? 180 : 0;
   const name = t('item.' + it.type), size = Math.min(.17, it.w * 1.6 / name.length);
-  const label = it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : 0}">${name}</text>` : '';
+  const label = isBuilt(it) ? `<title>${name}</title>` : it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : 0}">${name}</text>` : '';
   return `<g class="item ${it.type} ${on ? 'on' : ''}" data-item="${i}" transform="translate(${it.x} ${it.y}) rotate(${it.rot})">${s}${label}</g>`;
 }
 /** Значок для кнопки «Добавить»: тот же знак, что и на плане. */
@@ -431,7 +459,7 @@ function glyph(type) {
   let svg, box;
   if (ITEMS[type]) {
     const { w, d } = ITEMS[type], m = Math.max(w, d) * 1.12;
-    svg = itemSvg({ type, x: 0, y: 0, rot: 0, w, d }, 0, false).replace(/<text.*?<\/text>/, ''); box = [-m / 2, -m / 2, m, m];
+    svg = itemSvg({ type, x: 0, y: 0, rot: 0, w, d }, 0, false).replace(/<(text|title).*?<\/\1>/, ''); box = [-m / 2, -m / 2, m, m];
   } else if (OPENINGS[type]) { svg = openingSvg({ type, wall: 0, t: 0, w: 0.9 }, 0, false, { w: 0, l: 0 }); box = [-.6, -.25, 1.2, 1.2]; }
   else { svg = pointSvg({ type, wall: 0, t: 0, w: POINTS[type].w }, 0, false, { w: 0, l: 0 }).replace(/<title>.*?<\/title>/, ''); box = type === 'sink' ? [-.35, -.08, .7, .7] : [-.17, -.07, .34, .34]; }
   return `<svg viewBox="${box.join(' ')}" aria-hidden="true">${svg.replace(/data-(item|opening|point)="0"/, '')}</svg>`;
@@ -459,7 +487,7 @@ function pointSvg(p, i, on, { w, l }) {
 }
 function planMarkup(withPhoto, plan = state.plan, sel = withPhoto && state.sel) {
   const { w, l, items, openings } = plan, is = (kind, i) => sel && sel.kind === kind && sel.i === i;
-  const order = items.map((it, i) => [it, i]).sort((a, b) => (b[0].type === 'rug') - (a[0].type === 'rug'));
+  const layer = it => (it.type === 'rug' ? 0 : isBuilt(it) ? 2 : 1), order = items.map((it, i) => [it, i]).sort((a, b) => layer(a[0]) - layer(b[0]));
   return `<rect x="-.18" y="-.18" width="${w + .36}" height="${l + .36}" fill="#1a2024"/>
     <rect width="${w}" height="${l}" fill="#fff"/>
     ${withPhoto && state.under ? `<image href="${state.under}" width="${w}" height="${l}" preserveAspectRatio="none" opacity="${$('photoOpacity').value}"/>` : ''}
@@ -509,6 +537,8 @@ function selectedMarkup(o, s) {
   const { fit: result } = state;
   const verdict = result ? `<p class="fit" role="status">${t('fit.' + result.key, { name: t('item.' + o.type), size: Math.round(result.size * 100), other: Math.round(result.other * 100) })}</p>${
     result.key === 'smaller' ? `<div><button data-act="apply">${t('fit.apply', { size: Math.round(result.other * 100) })}</button></div>` : ''}` : '';
+  if (isBuilt(o)) return `<strong>${t('item.' + o.type)}</strong><div>${sizes}</div><div>${dim('w', 'plan.sizeW', o.w)}${dim('d', 'plan.sizeD', o.d)}</div>
+    <div>${o.type === 'column' ? act('rotate') : ''}${act('remove')}</div>${blocked().length ? `<div>${act('aside')}</div>` : ''}`;
   if (s.kind === 'item') return `<strong>${t('item.' + o.type)}</strong>
     ${sizes ? `<div>${sizes}</div>` : ''}<div>${dim('w', 'plan.sizeW', o.w)}${dim('d', 'plan.sizeD', o.d)}</div>
     <div>${act('rotate')}${act('remove')}</div>${o.type === 'rug' ? '' : `<div>${act('place')}</div>`}${verdict}`;
@@ -524,8 +554,9 @@ function selectedMarkup(o, s) {
 function explain(o, s, plan = state.plan) {
   const { room } = state, lines = [], say = (ok, key, vars) => lines.push({ ok, text: t('tell.' + key, vars) });
   const caused = causedBy(plan, room, s.kind, s.i), has = (...keys) => caused.some(i => keys.includes(i.key));
-  for (const it of caused) lines.push({ ok: false, text: `${issueText(it)}. ${t('fix.' + it.key)}<small>${basis(it)}</small>` });
-  if (s.kind === 'item') {
+  for (const it of caused) lines.push({ ok: false, text: `${issueText(it)}. ${fixText(it)}<small>${basis(it)}</small>` });
+  if (isBuilt(o)) lines.push(...explainBuilt(plan, o, caused));
+  else if (s.kind === 'item') {
     const flat = o.type === 'rug', area = it => it.w * it.d / (plan.w * plan.l) * 100;
     if (!flat && !has('swing', 'doorway', 'overlap', 'big', 'path')) say(true, 'free');
     if (ITEMS[o.type].tall && plan.openings.some(x => x.type === 'window') && !has('window')) say(true, 'window');
@@ -534,7 +565,7 @@ function explain(o, s, plan = state.plan) {
     if (seen !== null) say(null, seen ? 'seen' : 'aside');
     for (const x of looks(plan, o)) if (x.key !== 'dark') lines.push({ ok: false, text: t('look2.' + x.key, x.vars) }); // про окно уже сказано выше
     if (['toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) lines.push(drainLine(plan, o));
-    if (!flat) say(null, 'floor', { n: num(area(o)), all: num(plan.items.filter(it => it.type !== 'rug').reduce((a, it) => a + area(it), 0)) });
+    if (!flat) say(null, 'floor', { n: num(area(o)), all: num(plan.items.filter(it => it.type !== 'rug' && !isBuilt(it)).reduce((a, it) => a + area(it), 0)) });
   } else if (o.type === 'door') {
     if (!has('swing', 'doors', 'doorway')) say(true, 'doorFree');
     const bath = room !== 'bathroom' && o.leads === 'bath';
@@ -547,7 +578,7 @@ function explain(o, s, plan = state.plan) {
   } else if (o.type === 'window') {
     if (!has('window')) say(true, 'windowFree');
     const glass = plan.openings.filter(x => x.type === 'window').reduce((a, x) => a + x.w * windowHeight(plan.h || ROOM_H), 0);
-    say(null, 'glass', { n: num(glass / (plan.w * plan.l) * 100) });
+    say(null, 'glass', { n: num(glass / floorArea(plan) * 100) });
   } else {
     if (!caused.length) say(true, 'pointFree');
     say(null, o.type);
@@ -556,6 +587,28 @@ function explain(o, s, plan = state.plan) {
     if (['socket', 'switch'].includes(o.type) && gas.length) say(null, 'gasFar', { have: size(Math.min(...gas.map(g => between(plan, o, g)))) });
   }
   return `<ul class="tell">${lines.map(x => `<li class="${x.ok === null ? 'info' : x.ok ? 'yes' : 'no'}">${x.text}</li>`).join('')}</ul>`;
+}
+/** Колонна, выступ или короб: где бывает, зачем, когда не нужна, где мешает, размер, можно ли убрать, что с ней делать. */
+function explainBuilt(plan, o, caused) {
+  const { type } = o, info = (key, text, at = []) => ({ ok: null, text: `<b>${t('built.' + key)}</b> ${text}${at.length ? `<small>${at.map(a => sourceLink(a) || a).join('; ')}</small>` : ''}` });
+  const own = key => t(`built.${type}.${key}`), out = caused.length ? [] : [{ ok: true, text: t('built.free') }], thin = Math.min(o.w, o.d);
+  if (type === 'column' && thin < BUILT.thin - 0.005) out.push({ ok: false, text: `${t('built.column.thin', { have: size(thin) })}<small>${sourceLink(BUILT.size)}</small>` });
+  out.push(info('size', own('size'), type === 'column' ? [BUILT.size] : [t('built.practice')]));
+  for (const key of ['where', 'need', 'extra', 'bad']) out.push(info(key, own(key), key === 'bad' ? [t('built.practice')] : []));
+  out.push(info('law', own('law'), [...BUILT.law[type], t('built.edition')]));
+  if (type === 'column') out.push(info('niche', own('niche')));
+  else {
+    // Сколько стены остаётся до угла, двери, окна или другой конструкции с каждой стороны
+    const wall = o.rot / 90, side = wall % 2, len = side ? plan.l : plan.w, at = side ? o.y : o.x, stops = [[0, 0], [len, len]];
+    for (const x of plan.openings) if (x.wall === wall) stops.push([x.t - x.w / 2, x.t + x.w / 2]);
+    for (const x of plan.items) if (x !== o && isBuilt(x) && x.rot === o.rot) { const c = side ? x.y : x.x; stops.push([c - x.w / 2, c + x.w / 2]); }
+    const from = Math.max(...stops.filter(p => p[1] <= at).map(p => p[1])), to = Math.min(...stops.filter(p => p[0] >= at).map(p => p[0]));
+    const free = [at - o.w / 2 - from, to - at - o.w / 2].filter(v => v >= 0.2).map(size);
+    if (free.length) out.push(info('niche', t('built.nicheText', { list: free.join(', '), d: size(o.d) })));
+  }
+  const m2 = o.w * o.d;
+  out.push(info('area', `${t('built.takes', { n: m2.toLocaleString(locale(), { maximumFractionDigits: 2 }), p: num(m2 / (plan.w * plan.l) * 100) })} ${t(type === 'duct' ? 'built.ductArea' : 'built.otherArea')}`, [BUILT.area]));
+  return out;
 }
 /** Сколько до стояка и на сколько опустится труба. Считаем вдоль стен: по двум сторонам угла. */
 function drainLine(plan, o) {
@@ -578,9 +631,9 @@ function doorAdvice(o) {
 }
 function planChanged() { $('planError').textContent = ''; drawPlan(); save(); }
 
-const LIMITS = { item: [0.3, 5], opening: [0.5, 5] };
+const LIMITS = { item: [0.3, 5], opening: [0.5, 5], built: [0.1, 2] };
 function setSize(o, kind, key, v) {
-  o[key] = clamp(v, ...LIMITS[kind]);
+  o[key] = clamp(v, ...LIMITS[isBuilt(o) ? 'built' : kind]);
   kind === 'item' ? fit(o) : fitOpening(o);
 }
 function changeDoor(o, act) {
@@ -592,6 +645,8 @@ $('selected').onclick = e => {
   const list = listOf(s.kind), o = list[s.i], answer = state.fit;
   state.fit = null;
   if (preset) setSize(o, s.kind, 'w', +preset);
+  if (preset && o.type === 'column') setSize(o, s.kind, 'd', +preset); // обычно квадратная
+  if (act === 'aside') stepAside();
   if (act === 'rotate') { o.rot = (o.rot + 45) % 360; fit(o); }
   if (act === 'remove') { list.splice(s.i, 1); state.sel = null; }
   if (['hinge', 'in', 'out', 'slide'].includes(act)) changeDoor(o, act);
@@ -630,7 +685,9 @@ function tryFit(o) {
 
 // ---------- проверка по нормам ----------
 const amount = (v, unit) => (unit === 'm2' ? `${num(v)} ${t('m2')}` : size(v));
-const issueText = it => t('issue.' + it.key, { names: itemNames(it.names || []), have: amount(it.vars.have, it.vars.unit), need: amount(it.vars.need, it.vars.unit) });
+const BY_BUILT = ['overlap', 'doorway', 'swing', 'window', 'pointHidden']; // причина не мебель, а сама конструкция: слова другие
+const wording = it => it.key + (it.built && BY_BUILT.includes(it.key) ? 'B' : ''), fixText = it => t('fix.' + wording(it));
+const issueText = it => t('issue.' + wording(it), { names: itemNames(it.names || []), have: amount(it.vars.have, it.vars.unit), need: amount(it.vars.need, it.vars.unit) });
 function drawCheck({ rules, issues }) {
   const { std } = state.plan;
   $('checkBadge').textContent = issues.length || '✓';
@@ -639,7 +696,7 @@ function drawCheck({ rules, issues }) {
   $('stdSwitch').value = std;
   $('stdNote').innerHTML = t('stdNote.' + std) + (STANDARDS[std].url ? ` <a href="${STANDARDS[std].url}" target="_blank" rel="noopener">${t('check.source')}</a>` : '');
   $('issues').innerHTML = issues.map((it, i) => {
-    return `<li class="${it.level}"><i>${i + 1}</i><div><strong>${issueText(it)}</strong><p>${t('fix.' + it.key)}</p>${
+    return `<li class="${it.level}"><i>${i + 1}</i><div><strong>${issueText(it)}</strong><p>${fixText(it)}</p>${
       it.fix ? `<div class="fixes">${it.fix.filter(f => f !== (it.door.swing || 'in')).map(f => `<button data-fix="${f}" data-door="${state.plan.openings.indexOf(it.door)}">${t('plan.' + f)}</button>`).join('')}</div>` : ''}
       <small>${basis(it)}</small></div></li>`;
   }).join('');
@@ -799,7 +856,7 @@ function useDxfRoom({ w, l, items, openings, points, room, rough, unknown }) {
     state.isSample = state.imported = true;
     go('brief');
   }
-  dxfNote([t('dxf.done', { w: metres(w), l: metres(l), o: openings.length, f: items.length }), rough && t('dxf.rough'), unknown && t('dxf.unknown', { n: unknown })].filter(Boolean).join(' '));
+  dxfNote([t('dxf.done', { w: metres(w), l: metres(l), o: openings.length, f: items.filter(it => !isBuilt(it)).length }), items.some(isBuilt) && t('dxf.built', { n: items.filter(isBuilt).length }), rough && t('dxf.rough'), unknown && t('dxf.unknown', { n: unknown })].filter(Boolean).join(' '));
 }
 document.querySelectorAll('[data-dxf-rooms]').forEach(el => {
   el.onclick = e => { const b = e.target.closest('[data-dxf-room]'); if (b) useDxfRoom(dxfRooms[b.dataset.dxfRoom]); };
@@ -812,7 +869,8 @@ $('palette').onclick = e => {
     const it = fit({ type, x: w / 2, y: l / 2, rot: 0, w: ITEMS[type].w, d: ITEMS[type].d });
     items.push(it);
     state.sel = { kind: 'item', i: items.length - 1 }; state.fit = null;
-    if (type !== 'rug') tryFit(it);
+    if (isBuilt(it)) { const spot = findPlace(state.plan, state.room, it); if (spot) fit(Object.assign(it, { x: spot.x, y: spot.y, rot: spot.rot })); }
+    else if (type !== 'rug') tryFit(it);
   } else if (POINTS[type]) {
     state.plan.points.push(fitPoint({ type, wall: 0, t: w / 2, w: POINTS[type].w }));
     state.sel = { kind: 'point', i: state.plan.points.length - 1 };
@@ -860,7 +918,7 @@ $('planSvg').onpointerdown = e => {
 const draw = v => renderRoom(state.plan, STYLES[v.style], v.look, v.corner);
 
 async function generate() {
-  if (!state.plan.items.length) {
+  if (state.plan.items.every(isBuilt)) {
     $('planError').textContent = t('plan.empty');
     return;
   }
@@ -1157,12 +1215,13 @@ const sizeList = list => `<dl>${list.map(([k, x]) => `<div><dt>${k}</dt><dd>${x}
 function roomSizes() {
   const { w, l, h = ROOM_H, openings } = state.plan;
   return sizeList([[t('brief.w'), size(w)], [t('brief.l'), size(l)], [t('brief.h'), size(h)], [t('draw.area'), `${num(roomArea())} ${t('m2')}`],
-    ...openings.map(o => [t('item.' + o.type), `${size(o.w)}, ${t('advice.wall.' + o.wall)}`])]);
+    ...openings.map(o => [t('item.' + o.type), `${size(o.w)}, ${t('advice.wall.' + o.wall)}`]),
+    ...state.plan.items.filter(isBuilt).map(o => [t('item.' + o.type), `${Math.round(o.w * 100)} × ${size(o.d)}`])]);
 }
 /** Предметы с размерами; одинаковые одной строкой. */
 function itemSizes() {
   const same = new Map();
-  for (const it of state.plan.items) {
+  for (const it of state.plan.items.filter(x => !isBuilt(x))) {
     const key = [it.type, it.w, it.d].join();
     same.set(key, { it, n: (same.get(key)?.n || 0) + 1 });
   }
@@ -1178,7 +1237,7 @@ function normLists() {
   if (openings.some(o => o.type === 'door') && !bad(['doorway', 'swing', 'doors'])) passed.push(li('yes', t('sum.doors')));
   if (openings.some(o => o.type === 'window') && !bad(['window'])) passed.push(li('yes', t('sum.windows')));
   if (!bad(['overlap', 'big'])) passed.push(li('yes', t('sum.fits')));
-  const wrong = issues.map(it => li('no', `${issueText(it)}.`, t('fix.' + it.key), basis(it)));
+  const wrong = issues.map(it => li('no', `${issueText(it)}.`, fixText(it), basis(it)));
   return `<h3>${t('sum.wrong')}</h3>${wrong.length ? `<ul class="tell">${wrong.join('')}</ul>` : `<p>${t('check.ok')}.</p>`}
     <h3>${t('sum.right')}</h3><p class="fine">${t('std.' + state.plan.std)}</p><ul class="tell">${passed.join('')}</ul>`;
 }
@@ -1224,7 +1283,7 @@ function saveStudio() {
 }
 const num = n => n.toLocaleString(locale(), { maximumFractionDigits: 1 });
 const money = n => `${Math.round(n).toLocaleString(locale())} ${studio.currency}`;
-const roomArea = () => Math.round(state.plan.w * state.plan.l * 10) / 10;
+const roomArea = () => Math.round(floorArea(state.plan) * 10) / 10;
 const offerArea = () => state.offer.area ?? roomArea();
 const offerIndex = () => state.fav ?? 0;
 

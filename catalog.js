@@ -22,6 +22,16 @@ export const ITEMS = {
   bath:     { w: 1.7, d: 0.75 },
   shower:   { w: 0.9, d: 0.9 },
   washer:   { w: 0.6, d: 0.6 },
+  // Части здания: от пола до потолка, их не переставляют
+  column:   { w: 0.4, d: 0.4, tall: true, built: true },
+  pier:     { w: 0.6, d: 0.3, tall: true, built: true },
+  duct:     { w: 0.6, d: 0.4, tall: true, built: true },
+};
+export const isBuilt = it => !!ITEMS[it.type]?.built;
+/** В примере комнаты стены не идеально прямые, как и в жизни: [тип, x, y, ширина, глубина]. */
+export const SAMPLE_BUILT = {
+  living: (w, l) => ['pier', w, 1.2, 0.5, 0.3], bedroom: (w, l) => ['pier', w, 1.3, 0.5, 0.3], kitchen: (w, l) => ['duct', w - 0.25, 0.2, 0.5, 0.4],
+  office: (w, l) => ['pier', 2.4, l, 0.5, 0.3], bathroom: (w, l) => ['duct', 0, 1.1, 0.4, 0.25],
 };
 
 export const OPENINGS = {

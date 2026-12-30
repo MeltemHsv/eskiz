@@ -1,9 +1,11 @@
 // Техническая проверка плана: двери, проходы, место у мебели, размеры комнаты.
-import { ITEMS } from './catalog.js';
+import { ITEMS, isBuilt } from './catalog.js';
 import { rulesFor, STANDARDS } from './standards.js';
 
 export const windowHeight = h => Math.min(1.5, h - 0.95); // высота окна на картинках, м
 export const ROOM_H = 2.75;        // высота потолка, если её не указали
+/** Площадь комнаты. Вертикальные вентиляционные шахты в неё не входят (правила подсчёта площади, 3.2). */
+export const floorArea = plan => plan.w * plan.l - plan.items.reduce((s, it) => s + (it.type === 'duct' ? it.w * it.d : 0), 0);
 const LEAF = 0.05;                 // полотно и притвор: чистый проход уже двери (826 мм полотно даёт 775 мм, AD M)
 
 // Не норма и не вкус: так просто не встанет или не откроется
@@ -116,9 +118,9 @@ export function passedRules(plan, room) {
   const plain = room[0].toUpperCase() + room.slice(1), name = plain + ((room === 'bedroom' && single) || (wet && !has('toilet')) ? '1' : '');
   const doorRule = (wet && rules.doorBathroom) || rules.door;
   const list = [
-    ['area' + name, 'area', true, plan.w * plan.l], ['width' + (wet ? plain : name), 'width', true, Math.min(plan.w, plan.l)],
+    ['area' + name, 'area', true, floorArea(plan)], ['width' + (wet ? plain : name), 'width', true, Math.min(plan.w, plan.l)],
     [wet ? 'heightBathroom' : 'height', 'height', true, height],
-    ['glazing', 'glazing', !wet, plan.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w * windowHeight(height), 0) / (plan.w * plan.l)],
+    ['glazing', 'glazing', !wet, plan.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w * windowHeight(height), 0) / floorArea(plan)],
     [wet && rules.doorBathroom ? 'doorBathroom' : 'door', 'door', doors.length, Math.min(...doors.map(o => o.w)) - (doorRule?.opening ? 0 : LEAF)],
     ['nib', 'nib', doors.some(o => (o.swing || 'in') === 'in')], ['path', 'path', doors.length], ['turn', 'turn', true],
     ['bedSide', 'bedSide', has('bed')], ['bedFoot', 'bedFoot', has('bed')], ['wardrobe', 'wardrobe', has('wardrobe')], ['kitchen', 'kitchen', has('kitchen')],
@@ -131,7 +133,7 @@ export function passedRules(plan, room) {
 /** Возвращает {rules, issues}. issue: {key, level, at, vars, names, zone, fix, door}. only: нужны только эти замечания, без проходов. */
 export function checkPlan(plan, room, only) {
   const rules = rulesFor(plan), issues = [], { w, l, items, openings } = plan;
-  const add = (key, rule, vars = {}, more = {}) => issues.push({ key, level: rule?.level || (HARD.includes(key) ? 'fact' : 'comfort'), at: rule?.at, vars, ...more });
+  const add = (key, rule, vars = {}, more = {}) => issues.push({ key, level: rule?.level || (HARD.includes(key) ? 'fact' : 'comfort'), at: rule?.at, vars, built: !!more.names?.some(type => ITEMS[type]?.built), ...more });
   const doors = openings.filter(o => o.type === 'door'), windows = openings.filter(o => o.type === 'window');
   const solid = items.filter(it => it.type !== 'rug');
 
@@ -141,11 +143,12 @@ export function checkPlan(plan, room, only) {
   const name = plain + (single || (wet && !items.some(it => it.type === 'toilet')) ? '1' : ''); // ванная без унитаза может быть меньше
   const area = rules['area' + name], width = rules['width' + (wet ? plain : name)], height = plan.h || ROOM_H;
   const low = wet ? rules.heightBathroom : rules.height, doorRule = (wet && rules.doorBathroom) || rules.door;
-  if (area && w * l < area.v - 0.005) add('area', area, { have: w * l, need: area.v, unit: 'm2' });
+  const floor = floorArea(plan);
+  if (area && floor < area.v - 0.005) add('area', area, { have: floor, need: area.v, unit: 'm2' });
   if (width && Math.min(w, l) < width.v - 0.005) add('width', width, { have: Math.min(w, l), need: width.v });
   if (low && height < low.v - 0.005) add('height', low, { have: height, need: low.v });
   if (rules.glazing && !wet) {
-    const glass = windows.reduce((s, o) => s + o.w * windowHeight(height), 0), need = w * l * rules.glazing.v;
+    const glass = windows.reduce((s, o) => s + o.w * windowHeight(height), 0), need = floor * rules.glazing.v;
     if (glass < need - 0.005) add('glazing', rules.glazing, { have: glass, need, unit: 'm2' });
   }
 
@@ -175,7 +178,7 @@ export function checkPlan(plan, room, only) {
   for (const it of items) if (it.w > Math.max(w, l) + 0.005 || Math.min(it.w, it.d) > Math.min(w, l) + 0.005) add('big', null, {}, { names: [it.type] });
   const pair = (a, b, x, y) => (a.type === x && b.type === y) || (a.type === y && b.type === x);
   solid.forEach((a, i) => solid.slice(i + 1).forEach(b => {
-    if (pair(a, b, 'chair', 'dining') || pair(a, b, 'chair', 'desk')) return;
+    if (pair(a, b, 'chair', 'dining') || pair(a, b, 'chair', 'desk') || (isBuilt(a) && isBuilt(b))) return; // колонна и короб часто стоят вплотную
     if (overlap(body(a), body(b), 0.03)) add('overlap', null, {}, { names: [a.type, b.type], zone: body(b) });
   }));
   for (const o of windows) {

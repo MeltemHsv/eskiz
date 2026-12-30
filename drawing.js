@@ -1,6 +1,7 @@
 // Рабочий чертёж с размерами. Одна модель, два вида: DXF для AutoCAD и SVG для экрана и печати.
 // Миллиметры, ось Y вверх, как в AutoCAD. Начало координат: левый нижний угол комнаты внутри.
 import { wallPoint } from './check.js';
+import { isBuilt } from './catalog.js';
 
 const MM = 1000, WALL = 180, BIG = 120, SMALL = 95; // толщина стены, высота размерного текста
 const ANGLE = [0, 270, 180, 90]; // поворот блока проёма на каждой стене
@@ -17,6 +18,8 @@ const DIGIT = 0.78; // ширина знака относительно высо
 function symbol({ type, w, d }) {
   const F = 'FURNITURE', a = w * MM / 2, b = d * MM / 2, l = (...p) => line(F, ...p);
   if (ROUND.includes(type)) return [['arc', F, 0, 0, a, 0, 360], ...(type === 'lamp' ? [['arc', F, 0, 0, a * 0.45, 0, 360]] : [0, 45, 90, 135, 180, 225, 270, 315].map(q => { const c = Math.cos(q * Math.PI / 180) * a, s = Math.sin(q * Math.PI / 180) * a; return l(c * 0.6, s * 0.6, c, s); }))];
+  if (type === 'column' || type === 'pier') return [['solid', 'WALLS_FILL', [-a, -b], [a, -b], [a, b], [-a, b]], ...box('STRUCTURE', -a, -b, a, b)];
+  if (type === 'duct') return [...box('STRUCTURE', -a, -b, a, b), line('STRUCTURE', -a, -b, -a * 0.45, b * 0.55), line('STRUCTURE', -a * 0.45, b * 0.55, a, b)]; // шахта: ломаная через пустоту
   const s = box(F, -a, -b, a, b);
   if (type === 'sofa' || type === 'armchair') {
     const back = b - Math.min(220, b * 0.5), arm = Math.min(180, a * 0.22), seats = type === 'armchair' ? 1 : w >= 2 ? 3 : 2;
@@ -138,9 +141,9 @@ export function drawing(plan, { names = t => t.toUpperCase(), info = [], words =
     kind.n++; kinds.set(key, kind);
     const [x, y] = up([it.x, it.y]), turn = it.rot * Math.PI / 180, c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
     const hw = (it.w * c + it.d * s) * MM / 2, hh = (it.w * s + it.d * c) * MM / 2;
-    inserts.push({ name: key, layer: 'FURNITURE', x, y, rot: -it.rot, shape: symbol(it) });
+    inserts.push({ name: key, layer: isBuilt(it) ? 'STRUCTURE' : 'FURNITURE', x, y, rot: -it.rot, shape: symbol(it) });
     const flat = it.type === 'rug', long = `${kind.no} ${names(it.type)}`, side = hh > hw * 1.4, room = (side ? hh : hw) * 2 - 80;
-    const whole = !ROUND.includes(it.type) && it.type !== 'chair' && it.type !== 'night', value = whole ? long : String(kind.no);
+    const whole = !ROUND.includes(it.type) && !isBuilt(it) && it.type !== 'chair' && it.type !== 'night', value = whole ? long : String(kind.no);
     const h = Math.min(SMALL, room / (value.length * DIGIT)), ly = flat ? y - hh + 170 : y, len = value.length * h * DIGIT;
     shapes.push(text('LABELS', x, ly, h, value, side ? 90 : 0));
     labels.push(side ? [x - h / 2, ly - len / 2, x + h / 2, ly + len / 2] : [x - len / 2, ly - h / 2, x + len / 2, ly + h / 2]);
@@ -242,7 +245,7 @@ export function drawingSvg(model) {
 }
 
 // ---------- DXF ----------
-const LAYERS = [['WALLS', 7], ['WALLS_FILL', 8], ['DOORS', 1], ['WINDOWS', 5], ['FURNITURE', 9], ['LABELS', 7], ['ELECTRIC', 4], ['GAS', 2], ['PLUMBING', 5],
+const LAYERS = [['WALLS', 7], ['WALLS_FILL', 8], ['STRUCTURE', 7], ['DOORS', 1], ['WINDOWS', 5], ['FURNITURE', 9], ['LABELS', 7], ['ELECTRIC', 4], ['GAS', 2], ['PLUMBING', 5],
   ['DIM_ROOM', 3], ['DIM_OPENINGS', 3], ['DIM_POINTS', 4], ['DIM_FURNITURE', 6], ['DIM_POSITION', 30], ['TITLE', 7]];
 
 /** Самый простой вариант формата (R12). Размеры: настоящие объекты DIMENSION, их можно править в AutoCAD. */

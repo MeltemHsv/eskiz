@@ -7,7 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS } from './catalog.js';
+import { ITEMS, isBuilt } from './catalog.js';
 import { ROOM_H, windowHeight } from './check.js';
 import { itemModel, model, surface } from './assets.js';
 import { createDenoiser } from './denoise.js';
@@ -297,7 +297,13 @@ function pillow(g, x, y, z, mat, tilt, s = 0.42) {
   return p;
 }
 
+// Часть здания: стена вокруг, от пола до потолка, с тем же плинтусом
+function structure(g, w, d, m) {
+  box(g, w, H, d, 0, 0, 0, m.wall, 0.004);
+  box(g, w + 0.036, 0.08, d + 0.036, 0, 0, 0, m.trim, 0);
+}
 const build = {
+  column: structure, pier: structure, duct: structure,
   toilet(g, w, d, m) {
     box(g, w, 0.4, 0.17, 0, 0.4, -d / 2 + 0.085, m.white, 0.03);
     cyl(g, 0.022, 0.022, 0.01, 0, 0.8, -d / 2 + 0.085, m.metal);
@@ -773,7 +779,7 @@ function cameraSpot(plan, corner) {
       const a = turn + ((i + 0.5) / rays - 0.5) * ACROSS;
       if (hitItem(it, best.x, best.z, (cx ? -1 : 1) * Math.cos(a), (cz ? -1 : 1) * Math.sin(a)) < 1.6) share += 1 / rays;
     }
-    return share > 0.07;
+    return share > (isBuilt(it) ? 0.25 : 0.07); // колонну прячем, только если она закрывает четверть кадра
   });
   return best;
 }

@@ -88,6 +88,8 @@ export const STANDARDS = {
 
 // Где открыть документ. Первое совпадение с началом ссылки «at»; для PDF сразу нужная страница.
 const DQR_URL = STANDARDS.comfort.url, LINKS = [
+  ['Mənzil Məcəlləsi', 'https://www.family.gov.az/store/media/M%C9%99nzil%20M.doc'], ['TBDY 2018', 'https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-2-1.pdf#page=135'],
+  ['Tikinti obyektinin sahəsinin', 'https://arxkom.gov.az/qanunvericilik/normativler/binalarin-muhendis-sistemleri/tikinti-obyektlerinin-sahesinin-ve-hecminin-hesablanmasi-qaydalari#page=2'],
   [`${DQR}, Appendix C, a`, `${DQR_URL}#page=50`], [`${DQR}, Appendix C, b`, `${DQR_URL}#page=51`], [`${DQR}, 1.2.2`, `${DQR_URL}#page=9`],
   [`${DQR}, 1.2.3`, `${DQR_URL}#page=10`], [`${DQR}, 1.2.6`, `${DQR_URL}#page=11`],
   [`${US}, P27`, 'https://up.codes/viewer/texas/irc-2021/chapter/27/plumbing-fixtures'], [`${ADM}, Diagram 2.5`, `${STANDARDS.uk.url}#page=28`],
@@ -122,6 +124,13 @@ export const WATER = [
 /** Уклон труб, которые не рассчитывают отдельно: унитаз 85 и 100 мм, остальное 40-50 мм. */
 export const DRAIN = { at: `${SNIP}, 18.2`, of: type => (type === 'toilet' ? { d: '100', k: 0.02 } : { d: '50', k: 0.03 }) };
 
+/** Колонны, выступы и короба: какие документы открыты и что из них взято. */
+const HOME = 'Mənzil Məcəlləsi (2009)';
+export const BUILT = {
+  thin: 0.3, size: 'TBDY 2018, 7.3.1.1', area: 'Tikinti obyektinin sahəsinin və həcminin hesablanması Qaydaları (2012), 3.2',
+  law: { column: [`${HOME}, 23.1, 24.1`], pier: [`${HOME}, 23.1, 24.1`], duct: [`${HOME}, 35.1, 39.2`, `${AZ}, 4.4`] },
+};
+
 /** Своя таблица начинается с азербайджанских норм и удобства. */
 export const ownDefaults = () => Object.fromEntries(RULES.map(k => [k, (STANDARDS.az.rules[k] || COMFORT[k])?.v ?? null]));
 
@@ -140,5 +149,5 @@ export function rulesFor(plan) {
 export const SIZES = {
   bath: [1.5, 1.6, 1.7, 1.8], shower: [0.8, 0.9, 1, 1.2], basin: [0.5, 0.6, 0.8, 1, 1.2],
   sofa: [1.6, 1.85, 2.2, 2.5], bed: [0.9, 1.4, 1.6, 1.8, 2], wardrobe: [1.2, 1.8, 2.4], dining: [1.2, 1.4, 1.6, 1.8],
-  desk: [1.2, 1.4, 1.6], coffee: [0.8, 1.1, 1.3], tv: [1.2, 1.5, 1.8], kitchen: [2.4, 3, 3.6], door: [0.7, 0.8, 0.9], window: [0.9, 1.2, 1.5, 1.8],
+  desk: [1.2, 1.4, 1.6], coffee: [0.8, 1.1, 1.3], tv: [1.2, 1.5, 1.8], kitchen: [2.4, 3, 3.6], column: [0.3, 0.4, 0.5, 0.6], pier: [0.4, 0.6, 0.8], duct: [0.3, 0.4, 0.6, 0.8, 1], door: [0.7, 0.8, 0.9], window: [0.9, 1.2, 1.5, 1.8],
 };

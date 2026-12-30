@@ -1,13 +1,15 @@
 // Пожелания клиента: разбор текста по ключевым словам, проверка и совет. Работает без ИИ и без интернета.
 // Пожелание: {text, what, where, size, n, choice}. what: предмет, дверь, окно, точка, dark, bright или ''.
 // where: auto, remove, window, door, facingDoor, center, corner, wall0..wall3, near:X, on:X, facing:X; для двери in, out, slide, hinge.
-import { ITEMS, OPENINGS } from './catalog.js';
+import { ITEMS, OPENINGS, isBuilt } from './catalog.js';
 import { causedBy, checkPlan, collide, doorWays, findPlace, seenFromDoor, toLocal, wallPoint } from './check.js';
 import { POINTS, between } from './power.js';
 import { SIZES } from './standards.js';
 
 // Порядок важен: «журнальный стол» раньше просто «стола», «рабочий стол» раньше «стула»
 const NAMES = {
+  column: 'columns?|колонн\\S*|sütun\\S*|kolon\\S*', pier: 'wall projections?|pilasters?|выступ\\S*|пилястр\\S*|çıxıntı\\S*',
+  duct: '(?:ventilation )?(?:shafts?|ducts?)|(?:вентиляционн\\S* )?(?:короб(?!к)\\S*|шахт\\S*)|вентканал\\S*|(?:ventilyasiya )?şaxta\\S*|ventkanal\\S*',
   washer: 'washing machine\\S*|стиральн\\S*(?: машин\\S*)?|стиралк\\S*|paltaryuyan\\S*', riser: '(?:sewer )?stack|riser|стояк\\S*|dayaq borusu\\S*',
   toilet: 'toilet\\S*|wc|унитаз\\S*|туалет\\S*|unitaz\\S*|tualet\\S*', shower: 'shower\\S*|душ\\S*|duş\\S*',
   basin: 'wash ?basin\\S*|basin\\S*|умывальник\\S*|раковин\\S*|əlüzyuyan\\S*', bath: 'bath ?tubs?|baths?|ванн(?!\\S* комнат)\\S*|vanna(?! ota)\\S*',
@@ -103,7 +105,7 @@ function move(plan, it, to) {
 function makeRoom(plan, room, it) {
   const own = friendsOf(plan, it);
   for (const o of plan.items) {
-    if (o === it || o.asked || o.type === 'rug' || own.includes(o) || !collide(o, it)) continue;
+    if (o === it || o.asked || isBuilt(o) || o.type === 'rug' || own.includes(o) || !collide(o, it)) continue;
     const spot = findPlace(plan, room, o);
     if (spot?.ok) move(plan, o, spot);
   }
@@ -155,7 +157,7 @@ function pointTarget(plan, p, where) {
 function literal(plan0, room, ask) {
   const plan = structuredClone(plan0), { what, where } = ask;
   plan.points ??= [];
-  if (!what || what === 'dark' || what === 'bright') return { plan, same: true };
+  if (!what || what === 'dark' || what === 'bright' || ITEMS[what]?.built) return { plan, same: true };
   const kind = ITEMS[what] ? 'item' : OPENINGS[what] ? 'opening' : 'point', list = plan[{ item: 'items', opening: 'openings', point: 'points' }[kind]];
   if (where === 'remove') {
     const key = { item: 'items', opening: 'openings', point: 'points' }[kind];
@@ -203,7 +205,7 @@ function literal(plan0, room, ask) {
 // ---------- оценка ----------
 /** Как это смотрится. Советы, не нормы: [{ok, key, vars}]. */
 export function looks(plan, it) {
-  if (it.type === 'rug') return [];
+  if (it.type === 'rug' || isBuilt(it)) return [];
   const out = [], tall = ITEMS[it.type].tall, windows = plan.openings.filter(o => o.type === 'window'), doors = plan.openings.filter(o => o.type === 'door');
   const at = o => toLocal(it, ...wallPoint(plan, o, 0, 0));
   const covers = tall && windows.some(o => { const [x, y] = wallPoint(plan, o, 0, 0.15); const [a, b] = toLocal(it, x, y); return Math.abs(a) < (it.w + o.w) / 2 && Math.abs(b) < it.d / 2 + 0.1; });
@@ -211,7 +213,7 @@ export function looks(plan, it) {
   if (tall && it.type !== 'kitchen' && doors.length && seenFromDoor(plan, it) && doors.some(o => { const [x, y] = wallPoint(plan, o, 0, 0); return Math.hypot(it.x - x, it.y - y) < 2.5; })) out.push({ ok: false, key: 'entry' });
   if (['sofa', 'armchair'].includes(it.type) && doors.some(o => at(o)[1] < -it.d / 2 - 0.05)) out.push({ ok: false, key: 'back' });
   if (['tv', 'desk'].includes(it.type) && windows.some(o => { const [x, y] = at(o); return y > 1 && Math.abs(x) < y; })) out.push({ ok: false, key: 'glare' });
-  const share = plan.items.filter(o => o.type !== 'rug').reduce((a, o) => a + o.w * o.d, 0) / (plan.w * plan.l) * 100;
+  const share = plan.items.filter(o => o.type !== 'rug' && !isBuilt(o)).reduce((a, o) => a + o.w * o.d, 0) / (plan.w * plan.l) * 100;
   if (share > 45) out.push({ ok: false, key: 'crowd', vars: { n: Math.round(share) } });
   return out;
 }

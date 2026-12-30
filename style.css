@@ -89,6 +89,9 @@ textarea { width: 100%; resize: vertical; }
 .item rect, .item circle, .item ellipse, .item path { fill: #ffffffd9; stroke: var(--ink); stroke-width: .025; }
 .item text { font-size: .17px; text-anchor: middle; dominant-baseline: central; fill: var(--ink); pointer-events: none; }
 .item.rug rect { fill: #dfe5e780; stroke-dasharray: .08 .05; }
+.item:is(.column, .pier) rect { fill: #1a2024; stroke: #1a2024; }
+.item.duct rect { fill: #fff; stroke: #1a2024; stroke-width: .05; }
+.item.duct path { fill: none; }
 .item.on rect, .item.on circle, .item.on ellipse, .item.on path { stroke: var(--pencil); stroke-width: .045; }
 .opening { cursor: grab; }
 .opening .hit { fill: transparent; }
@@ -476,6 +479,7 @@ input[type=range] { accent-color: var(--accent); }
 #palette span, #planTabs span, #planTabs b { pointer-events: none; }
 .item.on rect, .item.on circle, .item.on ellipse, .item.on path, .opening.on .gap, .opening.on .leaf, .point.on path, .point.on circle, .point.on rect:not(.hit) { stroke: #2f55e8; }
 .item.on rect { fill: #e8edffd9; }
+.item.on:is(.column, .pier) rect { fill: #2f55e8; }
 #plan > .actions button { min-height: 50px; padding-inline: 26px; }
 @media (min-width: 821px) {
   #plan { position: relative; }
@@ -512,7 +516,7 @@ input[type=range] { accent-color: var(--accent); }
 #sheetSvg *, svg.sheet * { fill: none; stroke: #1a2024; stroke-width: 8; }
 #sheetSvg text, svg.sheet text { stroke: none; fill: #1a2024; text-anchor: middle; dominant-baseline: central; font-family: Arial, sans-serif; }
 #sheetSvg .WALLS_FILL, svg.sheet .WALLS_FILL { fill: #c4c9cf; stroke: none; }
-#sheetSvg .WALLS, svg.sheet .WALLS { stroke-width: 18; }
+#sheetSvg :is(.WALLS, .STRUCTURE), svg.sheet :is(.WALLS, .STRUCTURE) { stroke-width: 18; }
 #sheetSvg :is(.DIM_ROOM, .DIM_OPENINGS), svg.sheet :is(.DIM_ROOM, .DIM_OPENINGS) { stroke-width: 6; }
 #sheetSvg .DIM_POINTS, svg.sheet .DIM_POINTS, #sheetSvg .ELECTRIC, svg.sheet .ELECTRIC { stroke: #1c5fb0; }
 #sheetSvg .DIM_FURNITURE, svg.sheet .DIM_FURNITURE { stroke: #8b1a8f; stroke-width: 6; }
