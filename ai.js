@@ -41,6 +41,17 @@ const near = (v, base) => Math.min(base * 1.8, Math.max(base * 0.6, v)); // ра
 const BACKED = ['night', 'toilet', 'basin', 'washer', 'wardrobe', 'kitchen', 'tv']; // спинкой к стене
 const BED_MAX = 2.2; // длиннее и шире кроватей не бывает: в рамку попал край ковра
 
+// Два узких куска рядом на одной стене — это края одной двери: косяк с полотном и конец дуги
+function joinDoors(list) {
+  const out = [];
+  for (const { drawn, ...o } of [...list].sort((a, b) => a.t - b.t)) {
+    const a = out.find(p => p.o.type === 'door' && o.type === 'door' && p.o.wall === o.wall && !p.joined && p.drawn < 0.55 && drawn < 0.55
+      && o.t + drawn / 2 - (p.o.t - p.drawn / 2) < 1.4);
+    if (a) { a.o.t = (a.o.t - a.drawn / 2 + o.t + drawn / 2) / 2; a.o.w = OPENINGS.door.w; a.joined = true; } else out.push({ o, drawn });
+  }
+  return out.map(p => p.o);
+}
+
 /** Рамки [ymin, xmin, ymax, xmax] в долях 0–1000 -> предметы и проёмы плана в метрах. */
 export function sketchToPlan({ items, openings }, w, l, margin) {
   const rows = list => (Array.isArray(list) ? list : []).filter(o => Array.isArray(o?.box) && o.box.length === 4 && o.box.every(Number.isFinite));
@@ -86,7 +97,7 @@ export function sketchToPlan({ items, openings }, w, l, margin) {
       }
       return item;
     }),
-    openings: rows(openings).filter(o => Object.hasOwn(OPENINGS, o.type)).map(o => {
+    openings: joinDoors(rows(openings).filter(o => Object.hasOwn(OPENINGS, o.type)).map(o => {
       const { x, y, bw, bh } = place(o);
       const gap = [Math.abs(y), Math.abs(w - x), Math.abs(l - y), Math.abs(x)];
       // Вытянутый проём лежит вдоль своей стены, даже если нарисован у угла. Если та стена далеко, рамка обвела полотно двери: берём ближнюю
@@ -94,9 +105,9 @@ export function sketchToPlan({ items, openings }, w, l, margin) {
       const along = nearest(bw > bh * 1.5 ? [0, 2] : bh > bw * 1.5 ? [1, 3] : [0, 1, 2, 3]), closest = nearest([0, 1, 2, 3]);
       const leaf = gap[along] > 0.6 && gap[closest] < gap[along] / 2;
       const wall = leaf ? closest : along;
-      if (leaf) return { type: o.type, wall, t: wall % 2 ? y : x, w: OPENINGS[o.type].w };
-      return { type: o.type, wall, t: wall % 2 ? y : x, w: near(wall % 2 ? bh : bw, OPENINGS[o.type].w) };
-    }),
+      const t = wall % 2 ? y : x, base = OPENINGS[o.type].w, drawn = leaf ? base : wall % 2 ? bh : bw;
+      return { type: o.type, wall, t, w: leaf ? base : near(drawn, base), drawn };
+    })),
   };
 }
 
