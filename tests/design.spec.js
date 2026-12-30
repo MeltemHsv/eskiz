@@ -87,6 +87,7 @@ test('palettes stay calm: muted colours, one colour family, one busy tile', asyn
     const loud = { wall: '#ffd0d0', accent: '#0a7a3c', sofa: '#d01010', rug: '#ff8800', floorColor: '#c08040', wood: '#b07030', pop: '#ff0000', stone: '#ffffff', set: { rug: 'boho' }, feature: 'plain' };
     const out = [], room = calm(loud, 'scandi', false);
     for (const [k, top] of [['wall', 0.08], ['accent', 0.17], ['sofa', 0.06], ['pop', 0.3]]) if (span(room[k]) > top) out.push(`${k} ${room[k]}`);
+    if (calm({ ...loud, led: '#ff5f95' }, 'artdeco', false).led !== '#ffd6a0') out.push('coloured light strip');
     if (loud.sofa !== '#d01010') out.push('input changed');
     const wet = calm({ ...loud, tile2: 'pattern', tileFloor: 'terrazzo', tile: 'large' }, 'boho', true);
     if (wet.tile2 !== 'pattern' || wet.tileFloor !== 'large') out.push(`tiles ${wet.tile2} ${wet.tileFloor}`);

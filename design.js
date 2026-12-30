@@ -217,6 +217,7 @@ const BUSY = ['pattern', 'terrazzo', 'checker'], LOUD = ['boho', 'midcentury', '
 export function calm(look, style, wet) {
   const out = { ...look, set: { ...look.set } };
   for (const [k, top] of Object.entries(PURE)) if (out[k]) out[k] = mute(out[k], k === 'accent' && ['boho', 'oriental', 'midcentury'].includes(style) ? top + 0.05 : top);
+  if (style !== 'hitech' && out.led) out.led = '#ffd6a0'; // дома свет 2700–3000 K; цветную подсветку клиент включает сам
   const [h] = hsl(out.accent);
   if (!earthy(out.accent)) for (const k of ['sofa', 'rug', 'stone', 'second']) { // второй цвет спорил бы с акцентной стеной
     if (out[k] && !earthy(out[k]) && Math.abs((hsl(out[k])[0] - h + 540) % 360 - 180) > 40) out[k] = mute(out[k], 0.04);
