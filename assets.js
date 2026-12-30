@@ -1,6 +1,7 @@
 // Отсканированные модели и материалы Poly Haven (лицензия CC0, можно в коммерческих проектах).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FORMS } from './design.js';
 
 const ROOT = 'https://dl.polyhaven.org/file/ph-assets/';
 const manager = new THREE.LoadingManager();
@@ -29,8 +30,11 @@ const MODELS = {
 };
 // Деревянные модели перекрашиваются под дерево варианта
 const WOODEN = ['modern_coffee_table_01', 'modern_wooden_cabinet', 'side_table_01', 'ClassicNightstand_01', 'wooden_display_shelves_01', 'wooden_table_02'];
-/** Предметы, которые в этом стиле ставятся готовой моделью: их цвет не меняется. */
-export const fixedItems = style => Object.keys(MODELS).filter(k => modelId(k, style) && !WOODEN.includes(modelId(k, style)));
+/** Предметы, которые в этом варианте ставятся готовой моделью: их цвет не меняется. */
+export const fixedItems = (style, look) => Object.keys({ ...MODELS, ...FORMS }).filter(k => {
+  const form = formOf(k, look), id = modelId(k, style, look);
+  return id && !(form ? form.stain : WOODEN.includes(id));
+});
 
 const loaded = new Map(); // id -> готовый ресурс или null, если не загрузился
 const pending = new Map();
@@ -78,11 +82,13 @@ async function loadModel(id) {
   return { scene, box: new THREE.Box3().setFromObject(scene) };
 }
 
-const modelId = (type, style) => MODELS[type] && (MODELS[type][style] || MODELS[type].any);
+// look.set: какие формы выбраны для варианта (design.js). Без него, как в старых встречах и на главной, модель зависит от стиля
+const formOf = (type, look) => FORMS[type]?.[look?.set?.[type]];
+const modelId = (type, style, look) => { const form = formOf(type, look); return form ? form.model : MODELS[type] && (MODELS[type][style] || MODELS[type].any); };
 
 /** Загружает всё нужное для плана. Без интернета сцена построится из простых форм. */
-export function loadAssets(plan, style) {
-  const ids = new Set([...plan.items.map(i => modelId(i.type, style)).filter(Boolean)]);
+export function loadAssets(plan, style, looks = [null]) {
+  const ids = new Set(looks.flatMap(look => plan.items.map(i => modelId(i.type, style, look))).filter(Boolean));
   return Promise.all([
     ...Object.keys(SURFACES).map(id => once(id, () => loadSurface(id))),
     ...[...ids].map(id => once(id, () => loadModel(id))),
@@ -103,16 +109,20 @@ export function surface(id, color, extra = {}) {
 }
 
 /** Копия модели: стоит на полу, центр в нуле. size: {w} или {h} в метрах, maxD ограничивает глубину,
- *  tall задаёт высоту отдельно (столы разной ширины одинаковой высоты). */
-export function model(id, { w, h, maxD = Infinity, tall } = {}) {
+ *  tall задаёт высоту отдельно (столы разной ширины одинаковой высоты); turn: повернуть модель на 90°. */
+export function model(id, { w, h, maxD = Infinity, tall, turn } = {}) {
   const m = loaded.get(id);
   if (!m) return null;
   const size = m.box.getSize(new THREE.Vector3()), mid = m.box.getCenter(new THREE.Vector3());
+  if (turn) [size.x, size.z] = [size.z, size.x];
   let k = w ? w / size.x : h ? h / size.y : 1;
   k = Math.min(k, maxD / size.z);
   const g = new THREE.Group(), copy = m.scene.clone(true);
   copy.position.sub(new THREE.Vector3(mid.x, m.box.min.y, mid.z));
-  g.add(copy);
+  const holder = new THREE.Group();
+  holder.add(copy);
+  if (turn) holder.rotation.y = -Math.PI / 2;
+  g.add(holder);
   g.scale.setScalar(k);
   if (tall) g.scale.y = tall / size.y;
   g.userData.size = size.multiply(g.scale);
@@ -132,8 +142,8 @@ function stain(o, id, color) {
     c.material = stains.get(key);
   });
 }
-export const itemModel = (type, style, size, wood) => {
-  const id = modelId(type, style), o = id ? model(id, size) : null;
-  if (o && wood && WOODEN.includes(id)) stain(o, id, wood);
+export const itemModel = (type, style, size, wood, look) => {
+  const form = formOf(type, look), id = modelId(type, style, look), o = id ? model(id, { ...size, ...(form?.tall && { tall: form.tall }), ...(form?.h && { h: form.h }), turn: form?.turn }) : null;
+  if (o && wood && (form ? form.stain : WOODEN.includes(id))) stain(o, id, wood);
   return o;
 };

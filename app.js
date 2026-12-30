@@ -3,7 +3,9 @@ import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
 import { renderRoom, traceRoom, bestCorner } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
-import { aiStatus, makePhoto, readSketch } from './ai.js';
+import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
+import { cleanDesigns, FORMS, ownDesign } from './design.js';
+import { rearrange } from './arrange.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
@@ -25,7 +27,7 @@ const state = {
   base: null, applied: '',                // план до пожеланий и отпечаток плана после них
   plan: { w: 5, l: 4, h: ROOM_H, std: 'az', own: null, items: [], openings: [], points: [] },
   imported: false, fit: null,             // план взят из чертежа; ответ «поместится ли»
-  screen: 'home', ai: false, canRead: false, isSample: false, planReady: false,
+  screen: 'home', ai: false, canRead: false, canDesign: false, ideas: null, seed: 0, designing: 0, noIdeas: false, isSample: false, planReady: false,
   photo: null, quad: null, under: null,   // исходное фото, углы, распрямлённое фото
   read: null, reading: null,              // итог чтения наброска ('ok' | 'failed') и текущий запрос
   sel: null, variants: [], fav: null, open: null, run: 0,
@@ -77,7 +79,7 @@ $('steps').onclick = $('summary').onclick = e => {
 
 // ---------- пожелания ----------
 const roomName = () => t('room.' + state.room);
-const lookName = i => t(`look.${state.variants[i].style}.${i}`);
+const lookName = (i, to = getLang()) => state.variants[i].look.name?.[to] || t(`look.${state.variants[i].style}.${i}`, {}, to);
 
 // Всё, что зависит от языка. Вызывается при запуске и при смене языка.
 function renderTexts() {
@@ -921,24 +923,63 @@ $('planSvg').onpointerdown = e => {
 };
 
 // ---------- варианты ----------
-const draw = v => renderRoom(state.plan, STYLES[v.style], v.look, v.corner);
+// У части вариантов та же мебель стоит иначе (arrange.js). Если план с тех пор правили, такой вариант возвращается к плану
+const planOf = v => (v?.moved && v.movedFrom === planPrint(state.plan) ? { ...state.plan, items: v.moved } : state.plan);
+const draw = v => renderRoom(planOf(v), STYLES[v.style], v.look, v.corner);
 
-async function generate() {
+/** Оформление четырёх вариантов: от ИИ, а если его нет или он не ответил, из подборок. null, пока ждали, всё изменилось. */
+async function designs(run, more) {
+  const { room, style, plan, wishes, client } = state, looks = STYLES[style].variants.map((_, i) => lookOf(style, i, isWet(plan)));
+  const own = () => looks.map((look, i) => ownDesign(style, i, plan, look, state.seed));
+  const key = JSON.stringify([room, style, wishes, [...new Set(plan.items.map(it => it.type))].sort()]);
+  state.noIdeas = false;
+  if (!more && state.ideas?.key === key) return structuredClone(state.ideas.list); // мебель только передвинули: оформление то же
+  if (more) state.seed++;
+  let list = null;
+  if (state.canDesign) {
+    const avoid = more ? state.shown.slice(-12) : [];
+    state.designing = run;
+    drawVariants();
+    try { list = cleanDesigns(await askDesigns({ room, style, plan, wishes, client, avoid }), style, plan, own()); } catch (err) { console.error(err); }
+    if (run !== state.run) return null;
+    state.designing = 0;
+    state.noIdeas = !list;
+  }
+  if (list || !state.canDesign) state.ideas = { key, list: structuredClone(list || own()) }; // без ответа ИИ в следующий раз спросим снова
+  return list || own();
+}
+
+async function generate(more) {
+  more = more === true;
   if (state.plan.items.every(isBuilt)) {
     $('planError').textContent = t('plan.empty');
     return;
   }
   const run = ++state.run, corner = bestCorner(state.plan), style = STYLES[state.style];
-  state.fav = null;
-  state.variants = style.variants.map((_, i) => ({ style: state.style, look: lookOf(state.style, i, isWet(state.plan)), corner, url: null, photo: null, busy: false }));
+  // Третий и четвёртый варианты предлагают другую расстановку. Точный план из AutoCAD и план, исправленный по пожеланиям, не трогаем
+  const placed = state.verdicts?.some(v => !v.own.missing && !v.own.same) || (state.base && planPrint(state.base) !== planPrint(state.plan)); // пожелание о расстановке
+  const moves = state.imported || placed ? [] : rearrange(state.plan, state.room), from = planPrint(state.plan);
+  if (more && state.seed % 2) moves.reverse();
+  const place = i => { const items = moves[i - 2]; return items ? { moved: items, movedFrom: from, corner: bestCorner({ ...state.plan, items }) } : { corner }; };
+  // «Другие идеи»: понравившийся вариант остаётся на месте
+  const keep = more && state.fav !== null ? { i: state.fav, v: state.variants[state.fav] } : null;
+  state.shown = more ? [...state.shown || [], ...state.variants.map((_, i) => lookName(i, 'en').slice(0, 60))] : [];
+  if (!keep) state.fav = null;
+  const fill = list => { state.variants = list.map((look, i) => (keep?.i === i ? keep.v : { style: state.style, look, base: structuredClone(look), ...place(i), url: null, photo: null, busy: false })); };
+  fill(style.variants.map((_, i) => lookOf(state.style, i, isWet(state.plan))));
   $('resultError').textContent = '';
   go('result');
   drawVariants();
   try {
-    await loadAssets(state.plan, state.style);
+    const list = await designs(run, more);
+    if (!list) return;
+    fill(list);
+    drawVariants();
+    await loadAssets(state.plan, state.style, list);
     for (const v of state.variants) {
       await tick();
       if (run !== state.run) return;
+      if (v.url) continue;
       v.url = draw(v);
       drawVariants();
     }
@@ -949,7 +990,8 @@ async function generate() {
     $('resultError').textContent = t(err.reason === 'graphics' ? 'error.graphics' : 'result.error');
   }
 }
-$('generate').onclick = generate;
+$('generate').onclick = () => generate();
+$('moreIdeas').onclick = () => generate(true);
 $('styleSwitch').onchange = e => {
   state.style = e.target.value;
   $('briefForm').elements.style.value = state.style;
@@ -959,10 +1001,14 @@ $('styleSwitch').onchange = e => {
 const shown = v => v.photo || v.preview || v.url;
 const busyText = v => (state.ai ? t('ai.busy') : t('trace.busy', { n: Math.round((v.progress || 0) * 100) }));
 
+const movedNote = v => (planOf(v) !== state.plan ? `<p class="why">${t('design.moved')}</p>` : '');
 function drawVariants() {
   const { variants } = state;
   markSteps();
-  $('resultLead').textContent = t(state.ai ? 'result.leadAi' : 'result.lead');
+  const thinking = !!state.designing && state.designing === state.run;
+  $('resultLead').textContent = t(thinking ? 'design.busy' : state.ai ? 'result.leadAi' : 'result.lead');
+  $('designNote').textContent = state.noIdeas ? t('design.none') : '';
+  $('moreIdeas').disabled = thinking || !variants.length || variants.some(v => !v.url);
   $('traceHint').hidden = state.ai || variants.every(v => v.photo);
   $('photoAll').hidden = !manual();
   $('photoAll').disabled = !variants.some(v => v.url && !v.photo && !v.busy);
@@ -977,9 +1023,10 @@ function drawVariants() {
     b.setAttribute('aria-pressed', ready && variants.every(v => (light ? !!v.look.evening === (light === '1') : v.corner === +corner)));
   }
   $('variants').innerHTML = variants.map((v, i) => `
-    <article class="variant ${state.fav === i ? 'fav' : ''}">
+    <article class="variant ${state.fav === i ? 'fav' : ''}"><div class="shot">
       <button class="open ${v.busy ? 'busy' : ''}" data-open="${i}" data-busy="${busyText(v)}" ${v.url ? '' : 'disabled'} aria-label="${t('result.open', { name: lookName(i) })}">${v.url ? `<img src="${shown(v)}" alt="">` : t('result.wait')}</button>
-      <footer>${lookName(i)}<button class="like" data-like="${i}" aria-pressed="${state.fav === i}" ${v.url ? '' : 'disabled'}>${t(state.fav === i ? 'result.liked' : 'result.like')}</button></footer>
+      <footer>${lookName(i)}<button class="like" data-like="${i}" aria-pressed="${state.fav === i}" ${v.url ? '' : 'disabled'}>${t(state.fav === i ? 'result.liked' : 'result.like')}</button></footer></div>
+      ${v.look.why ? `<p class="why">${v.look.why[getLang()]}</p>` : ''}${movedNote(v)}
     </article>`).join('');
 }
 
@@ -994,13 +1041,13 @@ function addPhoto(v) {
   const job = queue.then(async () => {
     try {
       if (signal.aborted) return;
-      if (!state.ai) await loadAssets(state.plan, v.style);
+      if (!state.ai) await loadAssets(state.plan, v.style, [v.look]);
       const photo = state.ai
         ? await makePhoto(source, {
           room: t('room.' + state.room, {}, 'en'), style: t('style.' + v.style, {}, 'en'),
-          look: t(`look.${v.style}.${i}`, {}, 'en'), evening: !!v.look.evening, wishes: state.wishes,
+          look: lookName(i, 'en'), evening: !!v.look.evening, wishes: state.wishes,
         })
-        : await traceRoom(structuredClone(state.plan), STYLES[v.style], { ...v.look }, v.corner, {
+        : await traceRoom(structuredClone(planOf(v)), STYLES[v.style], { ...v.look }, v.corner, {
           signal, onProgress: (done, picture) => { v.progress = done; v.preview = picture; showProgress(v); },
         });
       if (photo && !signal.aborted) { v.photo = photo; save(); }
@@ -1103,6 +1150,7 @@ const TWEAKS = {
     ['floorColor', ['#d9c19c', '#b98f60', '#8a5d3a', '#5a4030', '#b5b2ac', '#77787a']],
   ],
   furniture: [
+    ['form.sofa', Object.keys(FORMS.sofa), ['sofa']],
     ['sofa', ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'], ['sofa', 'bed']],
     ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'desk']],
   ],
@@ -1117,12 +1165,14 @@ const TWEAKS = {
 };
 const isColor = c => c.startsWith('#');
 /** Исходные материалы варианта: цвета из каталога, отделка из стиля. */
-const looksOwn = v => ({ stone: '#d9d6d0', tile: 'medium', ...STYLES[v.style], ...lookOf(v.style, state.variants.indexOf(v), isWet(state.plan)) });
+const looksOwn = v => ({ stone: '#d9d6d0', tile: 'medium', ...STYLES[v.style], ...(v.base || lookOf(v.style, state.variants.indexOf(v), isWet(state.plan))) });
+const valueOf = (look, key) => (key.startsWith('form.') ? look.set?.[key.slice(5)] : look[key]);
 /** Какие категории видны в этой комнате. */
-function tweaksFor() {
+function tweaksFor(v) {
   const { items, openings } = state.plan, has = [...items, ...openings].map(o => o.type), wet = ['toilet', 'bath', 'shower'].some(k => has.includes(k));
-  const fits = on => !on || (Array.isArray(on) ? on.some(k => has.includes(k)) : on === (wet ? 'wet' : 'dry'));
-  return Object.entries(TWEAKS).map(([group, rows]) => [group, rows.filter(r => fits(r[2]))]).filter(g => g[1].length);
+  const fixed = fixedItems(v.style, v.look); // у готовых моделей обивка своего цвета
+  const fits = (on, key) => !on || (Array.isArray(on) ? on.some(k => has.includes(k) && !(key === 'sofa' && fixed.includes(k))) : on === (wet ? 'wet' : 'dry'));
+  return Object.entries(TWEAKS).map(([group, rows]) => [group, rows.filter(r => fits(r[2], r[0]))]).filter(g => g[1].length);
 }
 const openTweaks = new Set(['walls', 'floors', 'furniture']);
 $('tweaks').addEventListener('toggle', e => { const g = e.target.dataset.group; if (g) openTweaks[e.target.open ? 'add' : 'delete'](g); }, true);
@@ -1134,11 +1184,11 @@ function drawDetail() {
   $('detailFrame').classList.toggle('busy', v.busy);
   $('detailFrame').dataset.busy = busyText(v);
   $('detailInfo').innerHTML = infoMarkup(v);
-  const own = looksOwn(v), chosen = key => v.look[key] || own[key];
+  const own = looksOwn(v), chosen = key => valueOf(v.look, key) || valueOf(own, key);
   const swatch = (key, c, i) => `<button data-key="${key}" data-color="${c}" style="--c:${c}" aria-pressed="${chosen(key) === c}" aria-label="${t('detail.' + key)}: ${i ? t('detail.color', { n: i + 1 }) : t('detail.original')}"></button>`;
   const kind = (key, c) => `<button data-key="${key}" data-color="${c}" aria-pressed="${chosen(key) === c}">${matName(key, c)}</button>`;
-  $('tweaks').innerHTML = tweaksFor().map(([group, rows]) => `<details data-group="${group}" ${openTweaks.has(group) ? 'open' : ''}><summary>${t('mat.' + group)}</summary>${rows.map(([key, list]) => {
-    const all = [own[key], ...list.filter(c => c !== own[key])], colors = isColor(list[0]);
+  $('tweaks').innerHTML = tweaksFor(v).map(([group, rows]) => `<details data-group="${group}" ${openTweaks.has(group) ? 'open' : ''}><summary>${t('mat.' + group)}</summary>${rows.map(([key, list]) => {
+    const first = valueOf(own, key), all = [...(first ? [first] : []), ...list.filter(c => c !== first)], colors = isColor(list[0]);
     return `<h2>${t('detail.' + key)}</h2><div class="${colors ? 'swatches' : 'segments'}">${all.map((c, i) => (colors ? swatch(key, c, i) : kind(key, c))).join('')}</div>`;
   }).join('')}</details>`).join('') +
     `<h2>${t('detail.light')}</h2><div class="segments"><button data-light="0" aria-pressed="${!v.look.evening}">${t('detail.day')}</button><button data-light="1" aria-pressed="${!!v.look.evening}">${t('detail.evening')}</button></div>
@@ -1164,8 +1214,9 @@ $('tweaks').onclick = async e => {
   if (d.do === 'print') return printSheet(v);
   if (!d.key && !d.light && !d.corner) return;
   if (d.key) {
-    const same = d.color === looksOwn(v)[d.key]; // вернули исходное
-    v.look[d.key] = d.color;
+    const same = d.color === valueOf(looksOwn(v), d.key); // вернули исходное
+    if (d.key.startsWith('form.')) v.look.set = { ...v.look.set, [d.key.slice(5)]: d.color };
+    else v.look[d.key] = d.color;
     v.look.own = { ...v.look.own, [d.key]: !same };
   }
   if (d.light) v.look.evening = d.light === '1';
@@ -1176,7 +1227,7 @@ $('tweaks').onclick = async e => {
   autoPhotos();
 };
 async function redraw(v) {
-  await loadAssets(state.plan, v.style);
+  await loadAssets(state.plan, v.style, [v.look]);
   await tick();
   v.url = draw(v);
   v.photo = v.preview = null; v.busy = false;
@@ -1192,7 +1243,7 @@ async function printSheet(v) {
     ['sheet.date', new Date().toLocaleDateString(locale())],
   ].filter(r => r[1]);
   $('sheet').innerHTML = `<h1>${roomName()}</h1><img src="${shown(v)}" alt="">
-    <div class="cols"><svg viewBox="${planBox()}">${planMarkup(false)}</svg>
+    <div class="cols"><svg viewBox="${planBox()}">${planMarkup(false, planOf(v))}</svg>
     <dl>${rows.map(([k, text]) => `<dt>${t(k)}</dt><dd>${esc(text)}</dd>`).join('')}</dl></div>
     <p>${t('sheet.note')}</p>`;
   await $('sheet').querySelector('img').decode();
@@ -1215,9 +1266,9 @@ function wishMarkup(v) {
 }
 const MADE = ['wall', 'accent', 'sofa', 'wood', 'stone', 'rug', 'pop']; // для них назван и сам материал
 function matsMarkup(v) {
-  const own = looksOwn(v), rows = tweaksFor().flatMap(([, r]) => r), tiled = rows.some(r => r[0] === 'tile');
-  return `<dl class="mats">${rows.map(([key, list]) => {
-    const c = v.look[key] || own[key], made = MADE.includes(key) ? `${t('made.' + (tiled && ['wall', 'accent'].includes(key) ? 'tile' : key))}, ` : '';
+  const own = looksOwn(v), rows = tweaksFor(v).flatMap(([, r]) => r), tiled = rows.some(r => r[0] === 'tile');
+  return `<dl class="mats">${rows.filter(([key]) => valueOf(v.look, key) || valueOf(own, key)).map(([key, list]) => {
+    const c = valueOf(v.look, key) || valueOf(own, key), made = MADE.includes(key) ? `${t('made.' + (tiled && ['wall', 'accent'].includes(key) ? 'tile' : key))}, ` : '';
     return `<div><dt>${t('detail.' + key)}</dt><dd>${isColor(list[0]) ? `<i style="--c:${c}"></i>${made}${c.toUpperCase()}` : matName(key, c)}</dd></div>`;
   }).join('')}</dl>`;
 }
@@ -1238,10 +1289,10 @@ function itemSizes() {
   const cm = v => Math.round(v * 100);
   return sizeList([...same.values()].map(({ it, n }) => [t('item.' + it.type) + (n > 1 ? ` × ${n}` : ''), `${cm(it.w)} × ${cm(it.d)} ${t('cm')}`]));
 }
-function normLists() {
-  const { openings } = state.plan, { issues } = checkPlan(state.plan, state.room);
+function normLists(v) {
+  const { openings } = state.plan, { issues } = checkPlan(planOf(v), state.room);
   const amountOf = (key, n) => (key === 'glazing' ? `${num(n * 100)} %` : amount(n, key.startsWith('area') ? 'm2' : ''));
-  const passed = passedRules(state.plan, state.room).map(({ key, rule, have }) => li('yes', `${t('rule.' + key)}.`,
+  const passed = passedRules(planOf(v), state.room).map(({ key, rule, have }) => li('yes', `${t('rule.' + key)}.`,
     have === undefined ? t('sum.need', { need: amountOf(key, rule.v) }) : t('sum.haveNeed', { have: amountOf(key, have), need: amountOf(key, rule.v) }), `${t('level.' + rule.level)}. ${sourceLink(rule.at)}`));
   const bad = keys => issues.some(it => keys.includes(it.key));
   if (openings.some(o => o.type === 'door') && !bad(['doorway', 'swing', 'doors'])) passed.push(li('yes', t('sum.doors')));
@@ -1253,21 +1304,21 @@ function normLists() {
 }
 /** Под картинкой варианта: из чего он сделан, какие размеры и по каким правилам. */
 function infoMarkup(v) {
-  const fixed = [...new Set(state.plan.items.map(it => it.type).filter(k => fixedItems(v.style).includes(k)))];
-  return `<h3>${t('sum.materials')}</h3>${matsMarkup(v)}${fixed.length ? `<p class="fine">${t('mat.fixed', { names: itemNames(fixed) })}</p>` : ''}
+  const fixed = [...new Set(state.plan.items.map(it => it.type).filter(k => fixedItems(v.style, v.look).includes(k)))];
+  return `${v.look.why ? `<p class="why">${v.look.why[getLang()]}</p>` : ''}${movedNote(v)}<h3>${t('sum.materials')}</h3>${matsMarkup(v)}${fixed.length ? `<p class="fine">${t('mat.fixed', { names: itemNames(fixed) })}</p>` : ''}
     <h3>${t('sum.sizes')}</h3>${roomSizes()}
     <h3>${t('sum.items')}</h3>${itemSizes()}
-    ${normLists()}<p class="fine">${t('sum.note')}</p>`;
+    ${normLists(v)}<p class="fine">${t('sum.note')}</p>`;
 }
 function summaryMarkup() {
   const i = offerIndex(), v = state.variants[i], lines = askLines(), fresh = state.verdicts && talkFresh();
-  const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions()));
+  const { box, markup } = drawingSvg(drawing(planOf(v), sheetOptions()));
   return `<div class="sum-top"><img src="${shown(v)}" alt="${lookName(i)}"><div><h2>${lookName(i)}</h2><p>${t('style.' + v.style)}<span class="sum-busy">${v.busy ? `. ${busyText(v)}` : ''}</span></p><h3>${t('sum.materials')}</h3>${matsMarkup(v)}</div></div>
     <h3>${t('sum.sizes')}</h3>${roomSizes()}
     <div class="sum-draw"><svg class="sheet" viewBox="${box}" role="img" aria-label="${t('draw.alt')}">${markup}</svg></div>
     <h3>${t('sum.wishes')}</h3>${!lines.length ? `<p>${t('sum.noWishes')}</p>` : fresh ? `<ul class="tell wishes">${state.verdicts.map(wishMarkup).join('')}</ul>`
       : `<p>${t('sum.stale')}</p><ul class="tell">${lines.map(x => li('info', esc(x))).join('')}</ul>`}
-    ${normLists()}
+    ${normLists(v)}
     <p class="offer-note">${t('sum.note')} ${t('sheet.note')}</p>`;
 }
 function drawSummary() {
@@ -1316,7 +1367,7 @@ function drawOfferDoc() {
   $('offerDoc').innerHTML = offerMarkup();
 }
 function checkSummary() {
-  const { issues } = checkPlan(state.plan, state.room);
+  const { issues } = checkPlan(planOf(state.variants[offerIndex()]), state.room);
   return `${t('std.' + state.plan.std)}. ${issues.length ? t('check.count', { n: issues.length }) : t('check.ok')}`;
 }
 function offerMarkup() {
@@ -1400,7 +1451,7 @@ async function saveNow() {
       id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, read, quad, under, fav, offer: { ...offer },
       asks: structuredClone(asks), base: structuredClone(base), applied,
       plan: structuredClone(state.plan), photo: state.photo.toDataURL('image/jpeg', .85),
-      variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, corner: v.corner, url: v.url, photo: v.photo })),
+      variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, base: v.base, moved: v.moved, movedFrom: v.movedFrom, corner: v.corner, url: v.url, photo: v.photo })),
     });
     $('saveError').textContent = '';
   } catch (err) {
@@ -1414,7 +1465,7 @@ $('notes').oninput = e => { state.notes = e.target.value; save(); };
 async function startMeeting() {
   if (saving) await saveNow();
   Object.assign(state, {
-    id: null, created: 0, notes: '', client: '', wishes: '', asks: [], base: null, applied: '', verdicts: null, isSample: false,
+    id: null, created: 0, notes: '', client: '', wishes: '', ideas: null, seed: Math.floor(Math.random() * 12), asks: [], base: null, applied: '', verdicts: null, isSample: false,
     photo: null, quad: null, sel: null, fit: null, open: null, offer: { pack: 'full', area: null, next: '' },
   });
   $('client').value = $('wishes').value = $('notes').value = '';
@@ -1434,7 +1485,7 @@ async function openMeeting(id) {
   canvas.getContext('2d').drawImage(image, 0, 0);
   const { updated, variants, photo, ...rest } = m;
   stopReading();
-  Object.assign(state, { read: null, asks: [], base: null, applied: '', verdicts: null, offer: { pack: 'full', area: null, next: '' } }, rest, {
+  Object.assign(state, { read: null, ideas: null, asks: [], base: null, applied: '', verdicts: null, offer: { pack: 'full', area: null, next: '' } }, rest, {
     photo: canvas, planReady: true, imported: false, fit: null, sel: null, open: null, run: state.run + 1,
     variants: variants.every(v => v.url) ? variants.map(v => ({ ...v, busy: false })) : [],
   });
@@ -1529,7 +1580,8 @@ async function startHome() {
   roomSize();
   aiStatus().then(s => {
     state.ai = s.photo; state.canRead = s.layout;
-    $('photoAi').hidden = !state.canRead;
+    state.canDesign = s.design;
+    $('photoAi').hidden = !state.canRead; $('wishesAi').hidden = !state.canDesign;
     if (state.screen === 'plan') drawPlan();
     refresh();
   });
