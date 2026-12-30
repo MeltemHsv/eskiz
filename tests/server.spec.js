@@ -11,7 +11,7 @@ const call = async (body, answer) => {
   const r = await design({}, body, tools);
   return { status: r.status, body: await r.json(), sent };
 };
-const room = { room: 'living', w: 5, l: 4, style: 'scandi', items: ['sofa', 'rug', 'pier'], wishes: 'green' };
+const room = { room: 'living', w: 5, l: 4, style: 'scandi', items: ['sofa', 'rug', 'pier'], wishes: ['green', 'no dark'] };
 
 test('design endpoint asks with known parts only and drops what it does not know', async () => {
   const one = { name: words, why: words, wall: '#ffffff', sofaColor: 'red', sofa: 'curved', rug: 'lines', feature: 'gold', extra: 'x' };
@@ -22,8 +22,8 @@ test('design endpoint asks with known parts only and drops what it does not know
   const fields = sent.response_format.schema.properties.designs.items.properties;
   expect(Object.keys(fields)).toEqual(expect.arrayContaining(['sofa', 'sofaColor', 'rug', 'rugColor', 'feature']));
   expect(fields.pier).toBeUndefined();
-  expect(sent.input[0].text).toContain('"green"');
+  expect(sent.input[0].text).toContain('green, no dark');
   expect((await call(room, { designs: [one] })).status).toBe(502);
   expect((await call({ ...room, style: 'constructor' }, {})).status).toBe(422);
-  expect((await call({ ...room, wishes: 'x'.repeat(1001) }, {})).status).toBe(422);
+  expect((await call({ ...room, wishes: ['Leyla lives alone'] }, {})).status).toBe(422);
 });

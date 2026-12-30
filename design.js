@@ -201,10 +201,30 @@ export function cleanDesigns(list, style, plan, looks) {
   });
 }
 
-/** Что из пожеланий уходит в ИИ: без имени клиента, телефонов, почты и ссылок. */
-export function plainWishes(wishes, client = '') {
-  let s = wishes.replace(/\S+@\S+|https?:\S+/g, ' ').replace(/\+?\d[\d\s()-]{6,}\d/g, ' ');
-  for (const part of client.split(/\s+/).filter(p => p.length > 2)) s = s.replaceAll(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\p{L}*', 'giu'), ' ');
-  return s.replace(/[ \t]+/g, ' ').trim().slice(0, 1000);
+/** Темы пожеланий. Текст клиента в ИИ не уходит: только эти готовые слова, их же проверяет сервер. fact: о семье, отрицание не передаём. */
+const topic = (src, fact) => ({ find: new RegExp(`(?<![\\p{L}\\d])(?:${src})(?![\\p{L}\\d])`, 'iu'), fact });
+const TOPICS = {
+  white: topic('white|бел(?:ый|ая|ое|ые|ого|ом|ых|ую)|ağ|beyaz'), black: topic('black|ч[её]рн\\p{L}*|qara|siyah'), grey: topic('gr[ae]y|сер(?:ый|ая|ое|ые|ого|ом|ых|ую)|boz|gri'),
+  beige: topic('beige|бежев\\p{L}*|bej'), brown: topic('brown|коричнев\\p{L}*|qəhvəyi|kahverengi'), blue: topic('blue|син(?:ий|яя|ее|ие|его|ем|их|юю)|голуб\\p{L}*|mavi|göy'),
+  green: topic('green|зел[её]н\\p{L}*|yaşıl|yeşil'), red: topic('red|красн\\p{L}*|qırmızı|kırmızı'), pink: topic('pink|розов\\p{L}*|çəhrayı|pembe'), yellow: topic('yellow|ж[её]лт\\p{L}*|sarı'),
+  orange: topic('orange|оранжев\\p{L}*|narıncı|turuncu'), purple: topic('purple|violet|фиолетов\\p{L}*|bənövşəyi|mor'), gold: topic('gold(?:en)?|золот\\p{L}*|qızılı|altın'),
+  light: topic('light|bright|светл\\p{L}*|света|işıqlı|açıq rəng\\p{L}*|aydınlık'), dark: topic('dark|т[её]мн\\p{L}*|tünd|koyu'), calm: topic('calm|quiet|neutral|спокойн\\p{L}*|нейтральн\\p{L}*|sakit|sakin'),
+  colourful: topic('colou?rful|vivid|ярк\\p{L}*|разноцветн\\p{L}*|rəngarəng|parlaq|renkli'), cosy: topic('co[sz]y|warm|уютн\\p{L}*|т[её]пл\\p{L}*|rahat|isti|sıcak'),
+  wood: topic('wood(?:en)?|дерево|деревян\\p{L}*|taxta|ağac\\p{L}*|ahşap'), marble: topic('marble|мрамор\\p{L}*|mərmər|mermer'), leather: topic('leather|кож(?:а|и|у|ей|ан\\p{L}*)|dəri|deri'),
+  metal: topic('metal|металл\\p{L}*'), brick: topic('bricks?|кирпич\\p{L}*|kərpic|tuğla'),
+  pets: topic('pets?|dogs?|cats?|собак\\p{L}*|кот(?:а|ы|ов)?|кошк\\p{L}*|кошек|it var|itlər\\p{L}*|pişi[kyk]\\p{L}*|köpe[kğ]\\p{L}*|kedi\\p{L}*', true),
+  children: topic('child(?:ren)?|kids?|bab(?:y|ies)|дет(?:и|ей|ям|ск\\p{L}*)|реб[её]н\\p{L}*|uşa[qğ]\\p{L}*|körpə\\p{L}*|çocu[kğ]\\p{L}*', true),
+  storage: topic('storage|хранени\\p{L}*|saxlama\\p{L}*|depolama'), washable: topic('washable|easy to clean|easy care|моющ\\p{L}*|легко (?:мыть|чистить)|практичн\\p{L}*|yuyulan|asan təmizlən\\p{L}*'),
+};
+const NEGATED = /(?<![\p{L}\d])(?:no|not|never|without|avoid|hates?|dislikes?|\p{L}+n['’]t|не|нет|без|нельзя|olmasın|istəmir\p{L}*|sevmir\p{L}*|xoşlamır\p{L}*|deyil|olmadan|istemi\p{L}*|sevmi\p{L}*|olmasın)(?![\p{L}\d])/iu;
+export const WISH_WORDS = Object.entries(TOPICS).flatMap(([key, { fact }]) => (fact ? [key] : [key, `no ${key}`]));
+/** Какие из известных тем есть в пожеланиях. Имя клиента пропускаем: Роза не значит розовый. */
+export function wishWords(wishes, client = '') {
+  const names = client.toLowerCase().split(/\s+/).filter(Boolean), out = new Set();
+  for (const part of wishes.replace(/İ/g, 'i').split(/[\n;,.!?]+|\s(?:but|но|а|amma|ama)\s/iu)) {
+    const text = part.split(/\s+/).filter(w => !names.includes(w.toLowerCase())).join(' '), no = NEGATED.test(text);
+    for (const [key, { find, fact }] of Object.entries(TOPICS)) if (find.test(text) && !(no && fact)) out.add(no ? `no ${key}` : key);
+  }
+  return [...out].filter(k => !(k.startsWith('no ') && out.has(k.slice(3)))); // просят и то и другое: не угадываем
 }
 export const styleNames = Object.keys(STYLES);

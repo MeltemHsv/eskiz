@@ -1,6 +1,6 @@
 // Запросы к ИИ: чтение наброска, оформление комнаты и фотореалистичная картинка. Ключ хранится только на сервере (server/worker.js).
 import { ITEMS, OPENINGS } from './catalog.js';
-import { plainWishes } from './design.js';
+import { wishWords } from './design.js';
 
 /** Что умеет сервер: photo — фотореалистичные картинки, layout — чтение наброска, design — выбор оформления. */
 export async function aiStatus() {
@@ -10,12 +10,12 @@ export async function aiStatus() {
   } catch { return { photo: false, layout: false, design: false }; }
 }
 
-/** Четыре идеи оформления. Уходят размеры, стиль, список предметов и пожелания без имени и телефонов. */
+/** Четыре идеи оформления. Уходят размеры, стиль, список предметов и известные темы пожеланий, но не их текст. */
 export async function askDesigns({ room, style, plan, wishes, client, avoid }) {
   const r = await fetch('api/design', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ room, style, w: plan.w, l: plan.l, items: [...new Set(plan.items.map(it => it.type))], wishes: plainWishes(wishes, client), avoid }),
+    body: JSON.stringify({ room, style, w: plan.w, l: plan.l, items: [...new Set(plan.items.map(it => it.type))], wishes: wishWords(wishes, client), avoid }),
     signal: AbortSignal.timeout(28_000),
   });
   if (!r.ok) throw new Error(`AI ${r.status}`);

@@ -34,12 +34,15 @@ test('built-in selections: every style gives four different designs from known p
 test('AI answers are checked before use', async ({ page }) => {
   await page.goto('/');
   const out = await page.evaluate(async idea0 => {
-    const { cleanDesigns, plainWishes } = await import('/design.js'), { lookOf } = await import('/catalog.js');
+    const { cleanDesigns, wishWords } = await import('/design.js'), { lookOf } = await import('/catalog.js');
     const plan = { items: ['sofa', 'rug', 'coffee'].map(type => ({ type })) }, looks = [0, 1, 2, 3].map(i => lookOf('scandi', i, false));
     const rows = [{ ...idea0, sofaColor: '#112233' }, { ...idea0, coffee: 'spaceship', feature: 'gold' }, { ...idea0, wall: '#000000' }, { ...idea0, name: { en: '<img src=x onerror=alert(1)>', ru: 'a', az: 'b' } }];
     return {
       list: cleanDesigns(rows, 'scandi', plan, looks), short: cleanDesigns(rows.slice(1), 'scandi', plan, looks), junk: cleanDesigns('no', 'scandi', plan, looks),
-      wishes: plainWishes('Leyla wants green, call +994 50 123 45 67 or leyla@mail.az, 2 children', 'Leyla Aliyeva'),
+      wishes: [
+        wishWords('Rose wants green, call +994 50 123 45 67 or rose@mail.az, 2 children\nNo dark colours\nShe is ill', 'Rose Pink'),
+        wishWords('Светлые стены, не хочу красный\nУ них собака', ''), wishWords('Yaşıl divan, qara olmasın\nEvdə it var', ''), wishWords('Wardrobe by the window. It is small', ''),
+      ],
     };
   }, idea(1));
   expect(new Set(out.list.map(d => d.set.sofa)).size).toBe(4);
@@ -50,8 +53,7 @@ test('AI answers are checked before use', async ({ page }) => {
   expect(out.list[2].wall).not.toBe('#000000');
   expect(out.list[3].name.en).not.toMatch(/[<>]/);
   expect([out.short, out.junk]).toEqual([null, null]);
-  expect(out.wishes).not.toMatch(/leyla|994|@/i);
-  expect(out.wishes).toMatch(/green.*2 children/);
+  expect(out.wishes).toEqual([['green', 'children', 'no dark'], ['light', 'no red', 'pets'], ['green', 'no black', 'pets'], []]);
 });
 
 test('AI designs reach the options, and other ideas keep the chosen one', async ({ page }) => {
@@ -78,7 +80,7 @@ test('AI designs reach the options, and other ideas keep the chosen one', async 
   await expect(page.locator('#variants .open img')).toHaveCount(4, { timeout: 100_000 });
   await expect(cards.nth(1)).toContainText('Idea 11');
   await expect(cards.nth(1)).toContainText('Reason 11');
-  expect(asked[0].wishes).toBe('loves green');
+  expect(asked[0].wishes).toEqual(['green']);
   expect(asked[0].items).toContain('sofa');
 
   await expect(cards.nth(1)).not.toContainText('another arrangement');
