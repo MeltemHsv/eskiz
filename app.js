@@ -856,7 +856,7 @@ async function generate() {
     autoPhotos();
   } catch (err) {
     console.error(err);
-    $('resultError').textContent = t('result.error');
+    $('resultError').textContent = t(err.reason === 'graphics' ? 'error.graphics' : 'result.error');
   }
 }
 $('generate').onclick = generate;
@@ -940,7 +940,7 @@ function refresh() {
 }
 function photoFailed(err) {
   console.error(err);
-  const key = { key: 'ai.errorKey', limit: 'ai.errorLimit' }[err.reason] || 'ai.error';
+  const key = { key: 'ai.errorKey', limit: 'ai.errorLimit', graphics: 'error.graphics' }[err.reason] || 'ai.error';
   $('resultError').textContent = $('detailError').textContent = t(key);
 }
 // Без ключа ИИ фотореалистичные картинки считаются сами, по одной. С ключом каждая стоит денег, поэтому только по кнопке.
@@ -986,7 +986,7 @@ $('allLight').onclick = $('allView').onclick = async e => {
     $('result').querySelector('.looks ' + same)?.focus(); // кнопки перерисованы, возвращаем фокус
   } catch (err) {
     console.error(err);
-    $('resultError').textContent = t('result.error');
+    $('resultError').textContent = t(err.reason === 'graphics' ? 'error.graphics' : 'result.error');
   }
 };
 $('variants').onclick = e => {
@@ -1076,7 +1076,7 @@ $('tweaks').onclick = async e => {
   }
   if (d.light) v.look.evening = d.light === '1';
   if (d.corner) v.corner = +d.corner;
-  await redraw(v);
+  try { await redraw(v); } catch (err) { return photoFailed(err); }
   drawDetail();
   $('tweaks').querySelector(d.key ? `[data-key="${d.key}"][data-color="${d.color}"]` : d.light ? `[data-light="${d.light}"]` : `[data-corner="${d.corner}"]`)?.focus({ preventScroll: true });
   autoPhotos();
