@@ -2,7 +2,7 @@
 // Пожелание: {text, what, where, size, n, choice}. what: предмет, дверь, окно, точка, dark, bright или ''.
 // where: auto, remove, window, door, facingDoor, center, corner, wall0..wall3, near:X, on:X, facing:X; для двери in, out, slide, hinge.
 import { ITEMS, OPENINGS, isBuilt } from './catalog.js';
-import { causedBy, checkPlan, collide, doorWays, findPlace, seenFromDoor, toLocal, wallPoint } from './check.js';
+import { causedBy, checkPlan, collide, doorWays, findPlace, planScore, seenFromDoor, toLocal, wallPoint } from './check.js';
 import { POINTS, between } from './power.js';
 import { SIZES } from './standards.js';
 
@@ -101,6 +101,38 @@ function move(plan, it, to) {
   }
   Object.assign(it, { x: to.x, y: to.y, rot: to.rot });
 }
+/** Стулья вокруг стола: сначала длинные стороны, потом торцы; занятые места пропускаем. */
+function seatChairs(plan, table, chairs) {
+  const pair = chairs.length > 2 ? [-0.26, 0.26] : [0], { w, d } = table, a = table.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const seats = [...pair.flatMap(k => [[k * w, -d / 2, 0], [k * w, d / 2, 180]]), [-w / 2, 0, 270], [w / 2, 0, 90]].map(([u, v, rot], i) => ({ u, v, rot, i }));
+  const put = (chair, { u, v, rot }) => {
+    const out = chair.d / 2, x = u + (rot === 270 ? -out : rot === 90 ? out : 0), y = v + (rot === 0 ? -out : rot === 180 ? out : 0);
+    return Object.assign(chair, { x: table.x + x * c - y * s, y: table.y + x * s + y * c, rot: (rot + table.rot) % 360 });
+  };
+  const free = o => o.x > 0.25 && o.y > 0.25 && o.x < plan.w - 0.25 && o.y < plan.l - 0.25 && !plan.items.some(q => q.type !== 'rug' && q !== table && !chairs.includes(q) && collide(q, o));
+  const good = seats.filter(seat => free(put({ ...chairs[0] }, seat))), rest = seats.filter(seat => !good.includes(seat));
+  chairs.forEach((chair, i) => put(chair, [...good, ...rest][i % seats.length]));
+}
+/** Обеденный стол нового размера: по возможности остаётся на месте, стулья садятся вокруг. */
+function placeTable(plan, room, table) {
+  const chairs = plan.items.filter(o => o.type === 'chair' && friendsOf(plan, table).includes(o)), rug = plan.items.find(o => o.type === 'rug' && Math.hypot(o.x - table.x, o.y - table.y) < 0.5);
+  if (!chairs.length) return false;
+  let best = null;
+  const attempt = (x, y, rot) => {
+    const side = rot % 180 ? [table.d, table.w] : [table.w, table.d];
+    if (best?.cost <= 0 || side[0] > plan.w || side[1] > plan.l) return;
+    Object.assign(table, { x: clamp(x, side[0] / 2, plan.w - side[0] / 2), y: clamp(y, side[1] / 2, plan.l - side[1] / 2), rot });
+    seatChairs(plan, table, chairs);
+    const cost = planScore(plan, room) - base + Math.hypot(table.x - from.x, table.y - from.y) * 0.01;
+    if (!best || cost < best.cost - 1e-6) best = { cost, pose: [table, ...chairs].map(({ x, y, rot }) => ({ x, y, rot })) };
+  };
+  const from = { ...table }, others = plan.items.filter(o => o !== table && !chairs.includes(o)), base = planScore({ ...plan, items: others }, room);
+  attempt(table.x, table.y, table.rot);
+  for (const rot of [table.rot, (table.rot + 90) % 360]) for (let x = 0.35; x < plan.w; x += 0.3) for (let y = 0.35; y < plan.l; y += 0.3) attempt(x, y, rot);
+  [table, ...chairs].forEach((o, i) => Object.assign(o, best.pose[i]));
+  if (rug) Object.assign(rug, { x: table.x, y: table.y });
+  return true;
+}
 /** Отодвигает мебель, о которой клиент ничего не говорил, если она мешает новой. */
 function makeRoom(plan, room, it) {
   const own = friendsOf(plan, it);
@@ -194,9 +226,12 @@ function literal(plan0, room, ask) {
   }
   const it = list.find(o => o.type === what && !o.asked) || list.find(o => o.type === what);
   if (ask.size) it.w = ask.size;
+  if (what === 'dining' && where === 'auto' && !it.fresh && it.rot % 90 === 0 && placeTable(plan, room, it)) { it.asked = true; return { plan, kind, i: list.indexOf(it) }; }
   const to = where === 'auto' ? search(plan, room, it) : target(plan, it, where);
   if (!to) return where === 'auto' ? { plan, kind, i: list.indexOf(it) } : { plan: plan0, missing: where.split(':')[1] || where.replace('facingDoor', 'door') };
+  const chairs = what === 'dining' ? plan.items.filter(o => o.type === 'chair' && friendsOf(plan, it).includes(o)) : [];
   move(plan, it, to);
+  if (chairs.length) seatChairs(plan, it, chairs); // у стены и у окна стул не прячется под стол
   it.asked = true;
   makeRoom(plan, room, it);
   return { plan, kind, i: plan.items.indexOf(it) };
