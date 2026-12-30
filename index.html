@@ -129,10 +129,11 @@
         <label class="primary button"><span data-t="photo.take"></span><input id="camera" type="file" accept="image/*" capture="environment"></label>
         <label class="button"><span data-t="photo.choose"></span><input id="gallery" type="file" accept="image/*"></label>
         <button id="sample" type="button" data-t="photo.sample"></button>
-          <label class="button"><span data-t="dxf.open"></span><input data-dxf type="file" accept=".dxf"></label>
+          <label class="button"><span data-t="dxf.open"></span><input data-dxf type="file" accept=".dxf,.dwg"></label>
       </div>
-      <figure class="example"><img id="pickSketch" data-ta="alt:home.sketchAlt"><figcaption data-t="photo.tip"></figcaption></figure>
       <p id="photoError" class="error" role="alert"></p>
+      <div data-dxf-rooms class="dxf-rooms" aria-live="polite"></div>
+      <figure class="example"><img id="pickSketch" data-ta="alt:home.sketchAlt"><figcaption data-t="photo.tip"></figcaption></figure>
     </div>
     <div id="photoAlign" hidden>
       <p class="lead" data-t="align.lead"></p>
@@ -211,8 +212,9 @@
         <button id="autofill" type="button" data-t="plan.auto"></button>
         <h2>AutoCAD</h2>
         <div class="cad"><button id="dxfSave" type="button" data-t="dxf.save"></button>
-        <label class="button"><span data-t="dxf.open"></span><input data-dxf type="file" accept=".dxf"></label></div>
+        <label class="button"><span data-t="dxf.open"></span><input data-dxf type="file" accept=".dxf,.dwg"></label></div>
         <p class="fine" data-t="dxf.hint"></p>
+        <div data-dxf-rooms class="dxf-rooms" aria-live="polite"></div>
       </aside>
     </div>
     <div class="actions"><button id="generate" type="button" class="primary" data-t="plan.go"></button></div>
