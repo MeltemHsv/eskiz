@@ -39,23 +39,25 @@ const shading = plan => plan.openings.filter(o => o.type === 'window' && plan.it
 
 /** До count расстановок, заметно отличающихся от исходной и друг от друга. Каждая: список предметов в том же порядке. */
 export function rearrange(plan, room, count = 2) {
-  const known = new Set(checkPlan(plan, room).issues.map(q => q.key)), blocks = p => checkPlan(p, room).issues.some(q => ['doorway', 'swing', 'path', 'overlap', 'big'].includes(q.key) && !known.has(q.key)); // чужие замечания не должны меняться на закрытую дверь
+  // Наезд, закрытая дверь или проход: терпим только те же самые, что уже были, с теми же предметами
+  const grave = p => checkPlan(p, room).issues.filter(q => ['doorway', 'swing', 'path', 'overlap', 'big'].includes(q.key)).map(q => `${q.key}:${[...(q.names || [])].sort()}`);
+  const known = new Set(grave(plan)), price = p => planScore(p, room) + 100 * grave(p).filter(q => !known.has(q)).length;
   const limit = planScore(plan, room), shaded = shading(plan), found = [], loose = it => !isBuilt(it) && !PAIRED.includes(it.type);
   for (let kind = 1; kind < 8; kind++) {
     const next = { ...plan, items: plan.items.map(it => (isBuilt(it) ? it : turned(plan, it, kind))) };
-    let cost = planScore(next, room);
+    let cost = price(next);
     // Сначала крупные предметы: мелким место найдётся
     const queue = next.items.filter(loose).sort((a, b) => b.w * b.d - a.w * a.d);
     for (const it of queue) {
       if (cost <= limit) break;
-      if (planScore({ ...next, items: next.items.filter(o => o !== it) }, room) >= cost) continue; // не он мешает
+      if (price({ ...next, items: next.items.filter(o => o !== it) }) >= cost) continue; // не он мешает
       const old = next.items.map(({ x, y, rot }) => ({ x, y, rot })), spot = findPlace(next, room, it);
       if (!spot) continue;
       shift(next, it, spot);
-      const now = planScore(next, room);
+      const now = price(next);
       if (now < cost) cost = now; else next.items.forEach((o, i) => Object.assign(o, old[i]));
     }
-    if (cost <= limit && !blocks(next) && shading(next) <= shaded && (!watching(plan) || watching(next))) found.push(next.items);
+    if (cost <= limit && shading(next) <= shaded && (!watching(plan) || watching(next))) found.push(next.items);
   }
   const far = (a, b) => a.reduce((s, it, i) => s + (loose(it) ? Math.hypot(it.x - b[i].x, it.y - b[i].y) * it.w * it.d : 0), 0) / (a.reduce((s, it) => s + (loose(it) ? it.w * it.d : 0), 0) || 1);
   const out = [];
