@@ -4,6 +4,9 @@ import { renderRoom, traceRoom, bestCorner } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { loadAssets } from './assets.js';
 import { aiReady, makePhoto } from './ai.js';
+import { checkPlan, findPlace, ROOM_H } from './check.js';
+import { ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
+import { dxfToPlan, planToDxf } from './dxf.js';
 import { deleteMeeting, getMeeting, listMeetings, putMeeting } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -14,7 +17,8 @@ const tick = () => new Promise(r => setTimeout(r, 30));
 const state = {
   id: null, created: 0, notes: '',        // карточка встречи
   room: 'living', style: 'scandi', client: '', wishes: '',
-  plan: { w: 5, l: 4, items: [], openings: [] },
+  plan: { w: 5, l: 4, h: ROOM_H, std: 'az', own: null, items: [], openings: [] },
+  imported: false, fit: null,             // план взят из чертежа; ответ «поместится ли»
   screen: 'home', ai: false, isSample: false, planReady: false,
   photo: null, quad: null, under: null,   // исходное фото, углы, распрямлённое фото
   sel: null, variants: [], fav: null, open: null, run: 0,
@@ -78,6 +82,7 @@ function renderTexts() {
   $('styleSwitch').innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${t('style.' + k)}</option>`).join('');
   $('palette').innerHTML = [...Object.keys(ITEMS), ...Object.keys(OPENINGS)]
     .map(k => `<button type="button" data-add="${k}">${t('item.' + k)}</button>`).join('');
+  $('stdSwitch').innerHTML = Object.keys(STANDARDS).map(k => `<option value="${k}">${t('std.' + k)}</option>`).join('');
   $('heroStyles').innerHTML = Object.keys(STYLES)
     .map(k => `<button data-style="${k}" aria-pressed="${k === heroStyle}">${t('style.' + k)}</button>`).join('');
   $('storyPlan').setAttribute('viewBox', planBox(heroPlan));
@@ -114,23 +119,25 @@ function template() {
   const { w, l } = state.plan, base = ROOMS[state.room].layout(w, l);
   state.plan.items = base.items.map(([type, x, y, rot]) => fit({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d }));
   state.plan.openings = base.openings.map(([type, wall, at, ow]) => fitOpening({ type, wall, t: at, w: ow }));
-  state.sel = null;
+  state.sel = state.fit = null;
 }
 
 function saveBrief() {
   if (!$('briefForm').reportValidity()) return false;
-  const f = $('briefForm').elements, w = +$('roomW').value, l = +$('roomL').value;
-  const changed = f.room.value !== state.room || w !== state.plan.w || l !== state.plan.l;
-  if (f.style.value !== state.style || changed) { state.variants = []; state.fav = null; state.run++; }
+  const f = $('briefForm').elements, w = +$('roomW').value, l = +$('roomL').value, h = +$('roomH').value;
+  const resized = w !== state.plan.w || l !== state.plan.l, changed = f.room.value !== state.room || resized;
+  const keep = state.imported && !resized; // план из чертежа не заменяем типовым
+  if (f.style.value !== state.style || changed || h !== state.plan.h) { state.variants = []; state.fav = null; state.run++; }
   Object.assign(state, { room: f.room.value, style: f.style.value, client: $('client').value.trim(), wishes: $('wishes').value.trim() });
-  if (changed || !state.planReady) {
+  state.plan.h = h;
+  if (!keep && (changed || !state.planReady)) {
     // Новое фото или другая комната: начинаем с типовой расстановки
-    state.plan = { w, l, items: [], openings: [] };
+    Object.assign(state.plan, { w, l, items: [], openings: [] });
     template();
     if (state.isSample) ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
   }
   state.under = straighten(state.photo, state.quad, w, l);
-  state.planReady = true;
+  state.planReady = true; state.imported = false;
   save();
   return true;
 }
@@ -145,7 +152,8 @@ function showPhoto() {
   if (state.photo) drawAlign();
 }
 function newPhoto() {
-  state.planReady = false; state.under = null;
+  dxfNote('');
+  state.planReady = false; state.under = null; state.imported = false;
   state.variants = []; state.fav = null; state.run++;
   go('photo');
 }
@@ -236,9 +244,11 @@ function itemSvg(it, i, on) {
 function openingSvg(o, i, on, { w, l }) {
   const h = o.w / 2;
   const at = [[o.t, 0, 0], [w, o.t, 90], [o.t, l, 180], [0, o.t, 270]][o.wall];
-  const mark = o.type === 'window'
+  const mark = o.swing === 'slide'
+    ? `<path class="leaf" d="M${-h * .4} .06H${h * 1.4}M${-h * .4} .03V.09M${h * 1.4} .03V.09"/>`
+    : o.type === 'window'
     ? `<path class="leaf" d="M${-h} -.09H${h}"/>`
-    : `<path class="leaf" d="M${-h} 0V${o.w}A${o.w} ${o.w} 0 0 0 ${h} 0"/>`;
+    : `<path class="leaf" d="M${-h} 0V${o.w}A${o.w} ${o.w} 0 0 0 ${h} 0" transform="scale(${o.hinge ? -1 : 1} ${o.swing === 'out' ? -1 : 1})"/>`;
   return `<g class="opening ${on ? 'on' : ''}" data-opening="${i}" transform="translate(${at[0]} ${at[1]}) rotate(${at[2]})">
     <rect class="gap" x="${-h}" y="-.18" width="${o.w}" height=".18"/>${mark}<rect class="hit" x="${-h}" y="-.3" width="${o.w}" height=".5"/></g>`;
 }
@@ -251,40 +261,177 @@ function planMarkup(withPhoto, plan = state.plan) {
     ${openings.map((o, i) => openingSvg(o, i, is('opening', i), plan)).join('')}
     ${order.map(([it, i]) => itemSvg(it, i, is('item', i))).join('')}`;
 }
-const planBox = (plan = state.plan) => `-.35 -.35 ${plan.w + .7} ${plan.l + .7}`;
+const planBox = (plan = state.plan) => {
+  const m = Math.max(.35, ...plan.openings.filter(o => o.swing === 'out').map(o => o.w + .1)); // место для двери наружу
+  return `${-m} ${-m} ${plan.w + 2 * m} ${plan.l + 2 * m}`;
+};
+const size = v => `${Math.round(v * 100)} ${t('cm')}`;
+const itemNames = names => names.map(n => t('item.' + n)).join(', ');
+const zoneMarkup = issues => issues.map((it, i) => {
+  if (!it.zone) return '';
+  const [x, y] = [0, 1].map(k => it.zone.reduce((s, p) => s + p[k], 0) / it.zone.length);
+  return `<polygon class="zone" points="${it.zone.map(p => p.join()).join(' ')}"/><g class="mark" transform="translate(${x} ${y})"><circle r=".14"/><text>${i + 1}</text></g>`;
+}).join('');
 
 function drawPlan() {
   $('planSvg').setAttribute('viewBox', planBox());
-  $('planSvg').innerHTML = planMarkup(true);
+  const checked = checkPlan(state.plan, state.room);
+  $('planSvg').innerHTML = planMarkup(true) + zoneMarkup(checked.issues);
+  drawCheck(checked);
   $('planLead').textContent = t(state.isSample ? 'plan.lead' : 'plan.leadOwn');
   const s = state.sel, o = s && (s.kind === 'item' ? state.plan.items[s.i] : state.plan.openings[s.i]);
-  const act = name => `<button data-act="${name}">${t('plan.' + name)}</button>`;
-  $('selected').innerHTML = !o ? `<p>${t('plan.none')}</p>` :
-    `<strong>${t('item.' + o.type)}</strong>, ${Math.round(o.w * 100)} ${t('cm')}
-     <div>${s.kind === 'item' ? act('rotate') : ''}${act('remove')}</div>
-     <div>${act('less')}${act('more')}</div>`;
+  $('selected').innerHTML = o ? selectedMarkup(o, s) : `<p>${t('plan.none')}</p>`;
+}
+function selectedMarkup(o, s) {
+  const act = (name, on) => `<button data-act="${name}" ${on === undefined ? '' : `aria-pressed="${on}"`}>${t('plan.' + name)}</button>`;
+  const dim = (key, label, v) => `<label>${t(label)}<input type="number" data-dim="${key}" min="0" step="1" inputmode="numeric" value="${Math.round(v * 100)}"></label>`;
+  const sizes = SIZES[o.type]?.map(v => `<button data-size="${v}" aria-pressed="${Math.abs(o.w - v) < 0.005}">${Math.round(v * 100)}</button>`).join('');
+  const { fit: result } = state;
+  const verdict = result ? `<p class="fit" role="status">${t('fit.' + result.key, { name: t('item.' + o.type), size: Math.round(result.size * 100), other: Math.round(result.other * 100) })}</p>${
+    result.key === 'smaller' ? `<div><button data-act="apply">${t('fit.apply', { size: Math.round(result.other * 100) })}</button></div>` : ''}` : '';
+  if (s.kind === 'item') return `<strong>${t('item.' + o.type)}</strong>
+    ${sizes ? `<div>${sizes}</div>` : ''}<div>${dim('w', 'plan.sizeW', o.w)}${dim('d', 'plan.sizeD', o.d)}</div>
+    <div>${act('rotate')}${act('remove')}</div>${o.type === 'rug' ? '' : `<div>${act('place')}</div>`}${verdict}`;
+  const swing = o.swing || 'in';
+  return `<strong>${t('item.' + o.type)}</strong><div>${sizes}</div>
+    <div><label>${t('plan.wall')}<select data-dim="wall">${[0, 1, 2, 3].map(i => `<option value="${i}" ${i === o.wall ? 'selected' : ''}>${t('wall.' + i)}</option>`).join('')}</select></label></div>
+    <div>${dim('from', o.wall % 2 ? 'plan.fromTop' : 'plan.fromLeft', o.t - o.w / 2)}${dim('w', 'plan.sizeW', o.w)}</div>
+    ${o.type === 'door' ? `<div>${['in', 'out', 'slide'].map(k => act(k, k === swing)).join('')}${swing === 'slide' ? '' : act('hinge')}</div>` : ''}<div>${act('remove')}</div>`;
 }
 function planChanged() { $('planError').textContent = ''; drawPlan(); save(); }
 
+const LIMITS = { item: [0.3, 5], opening: [0.5, 5] };
+function setSize(o, kind, key, v) {
+  o[key] = clamp(v, ...LIMITS[kind]);
+  kind === 'item' ? fit(o) : fitOpening(o);
+}
+function changeDoor(o, act) {
+  if (act === 'hinge') o.hinge = o.hinge ? 0 : 1; else o.swing = act;
+}
 $('selected').onclick = e => {
-  const act = e.target.dataset.act, s = state.sel;
-  if (!act || !s) return;
-  const list = s.kind === 'item' ? state.plan.items : state.plan.openings, o = list[s.i];
-  const base = (ITEMS[o.type] || OPENINGS[o.type]).w;
-  if (act === 'rotate') o.rot = (o.rot + 45) % 360;
+  const { act, size: preset } = e.target.dataset, s = state.sel;
+  if (!s || (!act && !preset)) return;
+  const list = s.kind === 'item' ? state.plan.items : state.plan.openings, o = list[s.i], answer = state.fit;
+  state.fit = null;
+  if (preset) setSize(o, s.kind, 'w', +preset);
+  if (act === 'rotate') { o.rot = (o.rot + 45) % 360; fit(o); }
   if (act === 'remove') { list.splice(s.i, 1); state.sel = null; }
-  if (act === 'less') o.w = Math.max(base * 0.6, o.w - 0.1);
-  if (act === 'more') o.w = Math.min(base * 1.8, o.w + 0.1);
-  if (act !== 'remove') s.kind === 'item' ? fit(o) : fitOpening(o);
+  if (['hinge', 'in', 'out', 'slide'].includes(act)) changeDoor(o, act);
+  if (act === 'apply') { Object.assign(o, answer.spot, { w: answer.other }); state.fit = { key: 'yes', size: o.w }; }
+  if (act === 'place') tryFit(o);
+  planChanged();
+};
+$('selected').onchange = e => {
+  const key = e.target.dataset.dim, s = state.sel, v = +e.target.value;
+  if (!key || !s) return;
+  const o = (s.kind === 'item' ? state.plan.items : state.plan.openings)[s.i];
+  state.fit = null;
+  if (key === 'wall') { o.wall = v; fitOpening(o); }
+  else if (key === 'from') { o.t = v / 100 + o.w / 2; fitOpening(o); }
+  else if (v > 0) {
+    const from = o.t - o.w / 2;
+    if (key === 'w' && s.kind === 'opening') o.t = from + clamp(v / 100, ...LIMITS.opening) / 2; // край проёма остаётся на месте
+    setSize(o, s.kind, key, v / 100);
+  }
   planChanged();
 };
 
+/** Поместится ли предмет: ищем место, а если его нет, пробуем стандартные размеры меньше. */
+function tryFit(o) {
+  const spot = findPlace(state.plan, state.room, o), at = p => ({ x: p.x, y: p.y, rot: p.rot });
+  if (spot?.ok) { Object.assign(o, at(spot)); state.fit = { key: 'yes', size: o.w }; return; }
+  for (const w of (SIZES[o.type] || []).filter(v => v < o.w - 0.01).reverse()) {
+    const other = findPlace({ ...state.plan, items: state.plan.items.filter(it => it !== o) }, state.room, { ...o, w });
+    if (other?.ok) { state.fit = { key: 'smaller', size: o.w, other: w, spot: at(other) }; return; }
+  }
+  if (spot) Object.assign(o, at(spot));
+  state.fit = { key: 'no', size: o.w };
+}
+
+// ---------- проверка по нормам ----------
+const amount = (v, unit) => (unit === 'm2' ? `${num(v)} ${t('m2')}` : size(v));
+function drawCheck({ rules, issues }) {
+  const { std } = state.plan;
+  $('checkTitle').textContent = issues.length ? t('check.count', { n: issues.length }) : t('check.ok');
+  $('stdSwitch').value = std;
+  $('stdNote').innerHTML = t('stdNote.' + std) + (STANDARDS[std].url ? ` <a href="${STANDARDS[std].url}" target="_blank" rel="noopener">${t('check.source')}</a>` : '');
+  $('issues').innerHTML = issues.map((it, i) => {
+    const vars = { names: itemNames(it.names || []), have: amount(it.vars.have, it.vars.unit), need: amount(it.vars.need, it.vars.unit) };
+    return `<li class="${it.level}"><i>${i + 1}</i><div><strong>${t('issue.' + it.key, vars)}</strong><p>${t('fix.' + it.key)}</p>${
+      it.fix ? `<div class="fixes">${it.fix.filter(f => f !== (it.door.swing || 'in')).map(f => `<button data-fix="${f}" data-door="${state.plan.openings.indexOf(it.door)}">${t('plan.' + f)}</button>`).join('')}</div>` : ''}
+      <small>${t('level.' + it.level)}${it.at ? `. ${it.at}` : ''}</small></div></li>`;
+  }).join('');
+  if ($('ruleTable').contains(document.activeElement)) return; // не сбиваем ввод своих размеров
+  const show = (k, v) => (k === 'glazing' ? `${num(v * 100)} %` : amount(v, k.startsWith('area') ? 'm2' : ''));
+  $('ruleTable').innerHTML = RULES.filter(k => std === 'custom' || rules[k]).map(k => {
+    const area = k.startsWith('area'), unit = k === 'glazing' ? '%' : t(area ? 'm2' : 'cm');
+    if (std !== 'custom') return `<div>${t('rule.' + k)}<small>${t('level.' + rules[k].level)}. ${rules[k].at}</small></div><b>${show(k, rules[k].v)}</b>`;
+    const v = state.plan.own[k], id = 'own-' + k;
+    return `<label for="${id}">${t('rule.' + k)}, ${unit}</label><input id="${id}" type="number" min="0" step="any" inputmode="decimal" data-own="${k}" value="${v ? Math.round(v * (area ? 1 : 100) * 10) / 10 : ''}">`;
+  }).join('');
+}
+$('stdSwitch').onchange = e => {
+  state.plan.std = e.target.value; state.fit = null;
+  if (state.plan.std === 'custom') { state.plan.own ??= ownDefaults(); $('rulesBox').open = true; }
+  planChanged();
+};
+$('ruleTable').oninput = e => {
+  const k = e.target.dataset.own;
+  if (!k) return;
+  state.plan.own[k] = +e.target.value > 0 ? +e.target.value / (k.startsWith('area') ? 1 : 100) : null;
+  state.fit = null;
+  planChanged();
+};
+$('issues').onclick = e => {
+  const { fix, door } = e.target.dataset;
+  if (!fix) return;
+  changeDoor(state.plan.openings[+door], fix);
+  planChanged();
+};
+
+// ---------- AutoCAD ----------
+$('dxfSave').onclick = () => {
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([planToDxf(state.plan)], { type: 'application/dxf' }));
+  a.href = url; a.download = `eskiz-${state.room}.dxf`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+const dxfNote = text => document.querySelectorAll('[data-dxf-note]').forEach(el => { el.textContent = text; });
+async function openDxf(e) {
+  const file = e.target.files[0], onPlan = state.screen === 'plan', message = onPlan ? $('planError') : $('photoError');
+  e.target.value = '';
+  if (!file) return;
+  message.textContent = '';
+  try {
+    const { w, l, items, openings } = dxfToPlan(await file.text());
+    Object.assign(state.plan, { w, l, items, openings });
+    items.forEach(fit); openings.forEach(fitOpening);
+    state.sel = state.fit = null;
+    $('roomW').value = w; $('roomL').value = l;
+    state.variants = []; state.fav = null; state.run++;
+    if (onPlan) {
+      state.under = straighten(state.photo, state.quad, w, l);
+      planChanged(); markSteps();
+    } else {
+      ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
+      state.isSample = state.imported = true;
+      go('brief');
+    }
+    dxfNote(t('dxf.done', { w: num(w), l: num(l), o: openings.length, f: items.length }));
+  } catch (err) {
+    if (!err.reason) console.error(err);
+    message.textContent = t('dxf.' + (err.reason || 'format'), { w: num(err.w || 0), l: num(err.l || 0) });
+  }
+}
+document.querySelectorAll('[data-dxf]').forEach(el => { el.onchange = openDxf; });
 $('palette').onclick = e => {
   const type = e.target.dataset.add, { w, l, items, openings } = state.plan;
   if (!type) return;
   if (ITEMS[type]) {
-    items.push(fit({ type, x: w / 2, y: l / 2, rot: 0, w: ITEMS[type].w, d: ITEMS[type].d }));
-    state.sel = { kind: 'item', i: items.length - 1 };
+    const it = fit({ type, x: w / 2, y: l / 2, rot: 0, w: ITEMS[type].w, d: ITEMS[type].d });
+    items.push(it);
+    state.sel = { kind: 'item', i: items.length - 1 }; state.fit = null;
+    if (type !== 'rug') tryFit(it);
   } else {
     openings.push(fitOpening({ type, wall: 0, t: w / 2, w: OPENINGS[type].w }));
     state.sel = { kind: 'opening', i: openings.length - 1 };
@@ -298,6 +445,7 @@ $('planSvg').onpointerdown = e => {
   const svg = $('planSvg'), g = e.target.closest('[data-item],[data-opening]');
   if (!g) { state.sel = null; return drawPlan(); }
   const kind = g.dataset.item !== undefined ? 'item' : 'opening', i = +(g.dataset.item ?? g.dataset.opening);
+  if (state.sel?.kind !== kind || state.sel.i !== i) state.fit = null;
   state.sel = { kind, i };
   const p = svgPoint(svg, e), o = (kind === 'item' ? state.plan.items : state.plan.openings)[i];
   const dx = o.x - p[0], dy = o.y - p[1], { w, l } = state.plan;
@@ -305,6 +453,7 @@ $('planSvg').onpointerdown = e => {
   drawPlan();
   svg.onpointermove = ev => {
     const [x, y] = svgPoint(svg, ev);
+    state.fit = null;
     if (kind === 'item') { o.x = x + dx; o.y = y + dy; fit(o); }
     else {
       const d = [Math.abs(y), Math.abs(w - x), Math.abs(l - y), Math.abs(x)];
@@ -540,6 +689,10 @@ function drawOfferDoc() {
   $('logoRemove').hidden = !studio.logo;
   $('offerDoc').innerHTML = offerMarkup();
 }
+function checkSummary() {
+  const { issues } = checkPlan(state.plan, state.room);
+  return `${t('std.' + state.plan.std)}. ${issues.length ? t('check.count', { n: issues.length }) : t('check.ok')}`;
+}
 function offerMarkup() {
   const i = offerIndex(), v = state.variants[i], { pack, next } = state.offer, area = offerArea();
   const size = [state.plan.w, state.plan.l].map(num).join(' × '), until = new Date(Date.now() + 14 * 864e5);
@@ -549,7 +702,7 @@ function offerMarkup() {
     <h2>${state.client ? t('offer.for', { client: esc(state.client) }) : t('offer.title')}</h2>
     <div class="offer-look"><img src="${shown(v)}" alt="">
       <div><svg viewBox="${planBox()}">${planMarkup(false)}</svg></div></div>
-    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes]])}
+    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes], ['check.row', checkSummary()]])}
     <div class="offer-price"><div><h3>${t('pack.' + pack)}</h3><ul>${t(`pack.${pack}.list`).split('; ').map(s => `<li>${s}</li>`).join('')}</ul></div>
       <div><p>${num(area)} ${t('m2')} × ${num(studio.price[pack])} ${studio.currency}</p><strong>${money(area * studio.price[pack])}</strong>
       <p>${t('offer.weeks')}: ${num(studio.weeks[pack])}</p>${studio.sample ? `<p class="error">${t('offer.sample')}</p>` : ''}</div></div>
@@ -643,7 +796,7 @@ async function startMeeting() {
   if (saving) await saveNow();
   Object.assign(state, {
     id: null, created: 0, notes: '', client: '', wishes: '', isSample: false,
-    photo: null, quad: null, sel: null, open: null, offer: { pack: 'full', area: null, next: '' },
+    photo: null, quad: null, sel: null, fit: null, open: null, offer: { pack: 'full', area: null, next: '' },
   });
   $('client').value = $('wishes').value = $('notes').value = '';
   newPhoto();
@@ -653,6 +806,7 @@ async function openMeeting(id) {
   if (saving) await saveNow();
   const m = await getMeeting(id);
   if (!m) return drawClients();
+  dxfNote('');
   const image = new Image();
   image.src = m.photo;
   await image.decode();
@@ -661,12 +815,13 @@ async function openMeeting(id) {
   canvas.getContext('2d').drawImage(image, 0, 0);
   const { updated, variants, photo, ...rest } = m;
   Object.assign(state, { offer: { pack: 'full', area: null, next: '' } }, rest, {
-    photo: canvas, planReady: true, sel: null, open: null, run: state.run + 1,
+    photo: canvas, planReady: true, imported: false, fit: null, sel: null, open: null, run: state.run + 1,
     variants: variants.every(v => v.url) ? variants.map(v => ({ ...v, busy: false })) : [],
   });
+  state.plan = { h: ROOM_H, std: 'az', own: null, ...state.plan }; // встречи, сохранённые до проверки по нормам
   const f = $('briefForm').elements;
   f.room.value = state.room; f.style.value = state.style;
-  $('roomW').value = state.plan.w; $('roomL').value = state.plan.l;
+  $('roomW').value = state.plan.w; $('roomL').value = state.plan.l; $('roomH').value = state.plan.h;
   $('client').value = state.client; $('wishes').value = state.wishes; $('notes').value = state.notes;
   $('resultError').textContent = '';
   go(state.variants.length ? 'result' : 'plan');
@@ -710,7 +865,7 @@ $('clients-link').onclick = async () => { if (saving) await saveNow(); go('clien
 // Стили, для которых есть картинки, посчитанные заранее через traceRoom (hero-<стиль>.jpg и hero-<стиль>-pencil.jpg).
 // Остальные рисуются сразу на странице.
 const HERO_FILES = [];
-const HERO = { scandi: 1, loft: 0, classic: 1, minimal: 2, japandi: 0, midcentury: 1 };
+const HERO = { scandi: 1, loft: 0, classic: 1, minimal: 2, japandi: 0, midcentury: 1, artdeco: 0, mediterranean: 0, boho: 0, provence: 0, hitech: 0, oriental: 0 };
 const heroPlan = { w: 5, l: 4, items: [], openings: [] }, heroCache = {};
 let heroStyle = null;
 
