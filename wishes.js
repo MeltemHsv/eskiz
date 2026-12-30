@@ -232,6 +232,17 @@ const weight = (list, views) => list.reduce((s, i) => s + ({ fact: 5, must: 5, o
  * own: план, как просит клиент. advice: {plan, kind, i, key, vars} или null, если лучшего варианта нет.
  */
 export function judge(plan, room, ask) {
+  const first = judgeOne(plan, room, ask), other = { shower: 'bath', bath: 'shower' }[ask.what];
+  // Ванна и душ редко помещаются вместе: просят одно, значит, вместо другого
+  if (!other || ask.where === 'remove' || first.own.missing || !first.issues.length || !plan.items.some(it => it.type === other && !it.asked) || plan.items.some(it => it.type === ask.what)) return first;
+  const second = judgeOne({ ...plan, items: plan.items.filter(it => it.type !== other) }, room, ask);
+  const left = v => (v.advice ? v.advice.left : weight(v.issues, v.looks));
+  if (left(second) >= left(first)) return first;
+  second.own.swapped = other;
+  if (second.advice) second.advice.swapped = other;
+  return second;
+}
+function judgeOne(plan, room, ask) {
   const own = literal(plan, room, ask);
   if (own.missing || own.same) return { own, issues: [], looks: [], advice: null };
   const old = new Set(checkPlan(plan, room).issues.map(sign));

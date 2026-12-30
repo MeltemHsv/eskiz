@@ -8,6 +8,7 @@ import { cleanDesigns, FORMS, ownDesign } from './design.js';
 import { rearrange } from './arrange.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
+import { typical } from './layouts.js';
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power.js';
 import { judgeAll, looks, parseAsk } from './wishes.js';
@@ -144,14 +145,14 @@ function roomSize() {
 }
 $('rooms').onchange = roomSize;
 
-/** Типовая расстановка. Колонны и короба, которые уже отметили на плане, остаются; в примере ставим свой выступ. */
+/** Типовая расстановка под размер комнаты. Колонны и короба, которые уже отметили на плане, остаются; в примере ставим свой выступ. */
 function template(sample = false) {
-  const { w, l } = state.plan, base = ROOMS[state.room].layout(w, l), [type, x, y, bw, bd] = SAMPLE_BUILT[state.room](w, l);
-  const built = sample ? [{ type, x, y, rot: 0, w: bw, d: bd }] : state.plan.items.filter(isBuilt);
-  state.plan.items = base.items.map(([type, x, y, rot]) => fit({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d }));
-  state.plan.openings = base.openings.map(([type, wall, at, ow, swing]) => fitOpening({ type, wall, t: at, w: ow, ...(swing && { swing }) }));
+  const { w, l } = state.plan, [type, x, y, bw, bd] = SAMPLE_BUILT[state.room](w, l);
+  const built = (sample ? [{ type, x, y, rot: 0, w: bw, d: bd }] : state.plan.items.filter(isBuilt)).map(fit);
+  const base = typical(state.room, state.plan, built);
+  state.plan.items = [...base.items.map(fit), ...built];
+  state.plan.openings = base.openings.map(fitOpening);
   state.plan.points = [];
-  state.plan.items.push(...built.map(fit));
   stepAside();
   state.sel = state.fit = null;
 }
@@ -258,7 +259,7 @@ function verdictState({ own, ask, issues, looks: views }) {
 function verdictMarkup(v, i) {
   const kind = verdictState(v), { own, ask, advice, choice } = v;
   const text = kind === 'ask' ? (own.missing ? t('talk.missing', { name: t('item.' + own.missing) }) : t('talk.unknown'))
-    : kind === 'note' ? t('talk.' + ask.what) : t(kind === 'bad' ? 'talk.bad' : own.removed ? 'talk.removed' : 'talk.good');
+    : kind === 'note' ? t('talk.' + ask.what) : t(kind === 'bad' ? 'talk.bad' : own.removed ? 'talk.removed' : 'talk.good') + (own.swapped ? ` ${t('talk.swapped', { name: t('item.' + own.swapped) })}` : '');
   const head = `<header><i>${i + 1}</i><div><strong>${esc(ask.text)}</strong><p class="${kind}">${text}</p></div></header>`;
   if (kind === 'good' && own.kind) {
     const list = own.plan[{ item: 'items', opening: 'openings', point: 'points' }[own.kind]];
@@ -268,14 +269,14 @@ function verdictMarkup(v, i) {
   const way = (key, title, res, zones, label) => `<figure class="${choice === key ? 'on' : ''}"><figcaption>${title}</figcaption>${miniPlan(res, zones)}${
     advice ? `<button type="button" data-choice="${key}" data-ask="${i}" aria-pressed="${choice === key}">${t(label)}</button>` : ''}</figure>`;
   return `<li>${head}<ul class="tell">${whyList(v)}</ul><div class="ways">${way('own', t('talk.own'), own, v.issues, 'talk.keep')}${
-    advice ? way('advice', `${adviceText(advice)}.${advice.moved.length ? ` ${t('talk.moved', { names: itemNames(advice.moved) })}` : ''}${advice.left ? ` ${t('talk.partly')}` : ''}`, advice, [], 'talk.take') : `<p>${t('talk.noBetter')}</p>`}</div></li>`;
+    advice ? way('advice', `${adviceText(advice)}.${advice.moved.length ? ` ${t('talk.moved', { names: itemNames(advice.moved) })}` : ''}${advice.swapped ? ` ${t('talk.swapped', { name: t('item.' + advice.swapped) })}` : ''}${advice.left ? ` ${t('talk.partly')}` : ''}`, advice, [], 'talk.take') : `<p>${t('talk.noBetter')}</p>`}</div></li>`;
 }
 function drawTalk() {
   const reading = !!state.reading, list = state.verdicts && talkFresh() ? state.verdicts : [];
   $('talkLead').textContent = t(reading ? 'plan.leadReading' : 'talk.lead');
   $('talkCheck').disabled = reading || !askLines().length;
   $('talkStd').value = state.plan.std;
-  $('egs').innerHTML = ['room.' + state.room, state.room === 'bathroom' ? 'shower' : 'wardrobe', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
+  $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
   const count = kind => list.filter(v => verdictState(v) === kind).length, bad = count('bad'), unsure = count('ask');
   $('talkSum').textContent = list.length ? [t(bad ? 'talk.sum' : 'talk.sumOk', { n: bad, all: list.length }), unsure ? t('talk.sumAsk', { n: unsure }) : ''].join(' ').trim() : '';
   $('verdicts').innerHTML = list.map(verdictMarkup).join('');
@@ -1273,10 +1274,10 @@ const li = (kind, head, text, small) => `<li class="${kind}"><b>${head}</b>${tex
 function wishMarkup(v) {
   const kind = verdictState(v), head = esc(v.ask.text);
   if (kind === 'ask' || kind === 'note') return li('info', head, `<em>${t('sum.ask')}</em>`, kind === 'note' ? t('talk.' + v.ask.what) : v.own.missing ? t('talk.missing', { name: t('item.' + v.own.missing) }) : '');
-  if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good'));
+  if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good') + (own.swapped ? ` ${t('talk.swapped', { name: t('item.' + own.swapped) })}` : ''));
   const taken = v.choice === 'advice', cant = !taken && v.issues.some(it => it.level === 'fact');
   const why = `<ul class="tell">${whyList(v)}</ul>`;
-  if (taken) return `<li class="turned"><b>${head}</b> <em>${t('sum.changed')}</em> ${adviceText(v.advice)}.${v.advice.left ? ` ${t('talk.partly')}` : ''}<p>${t('sum.why')}</p>${why}</li>`;
+  if (taken) return `<li class="turned"><b>${head}</b> <em>${t('sum.changed')}</em> ${adviceText(v.advice)}.${v.advice.swapped ? ` ${t('talk.swapped', { name: t('item.' + v.advice.swapped) })}` : ''}${v.advice.left ? ` ${t('talk.partly')}` : ''}<p>${t('sum.why')}</p>${why}</li>`;
   return `<li class="no"><b>${head}</b> <em>${t(cant ? 'sum.cant' : 'sum.kept')}</em>${why}</li>`;
 }
 const MADE = ['wall', 'accent', 'sofa', 'wood', 'stone', 'rug', 'pop']; // для них назван и сам материал
