@@ -55,13 +55,20 @@ const askPassword = () => new Response('Password required', {
 
 const ROUTES = { '/api/photo': photo, '/api/layout': (env, body) => layout(env, body, { gemini, json, fail }) };
 
+/** Из-за пароля Cloudflare не ставит Cache-Control, и после выкладки браузер мог взять новую страницу со старыми стилями. */
+function fresh(res) {
+  const r = new Response(res.body, res);
+  r.headers.set('Cache-Control', 'private, no-cache'); // хранить можно, но каждый раз сверяться по ETag
+  return r;
+}
+
 export default {
   async fetch(request, env) {
     const password = env.SITE_PASSWORD?.trim();
     if (password && !(await allowed(request, password))) return askPassword();
 
     const url = new URL(request.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith('/api/')) return fresh(await env.ASSETS.fetch(request));
 
     // Без пароля или с коротким, который легко подобрать, ИИ выключен: иначе ключ мог бы тратить любой
     const ready = password?.length >= MIN_PASSWORD && !!env.GEMINI_API_KEY?.trim(), ai = ready && env.PHOTO_MODEL !== 'off';
