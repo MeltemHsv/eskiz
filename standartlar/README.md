@@ -199,19 +199,35 @@ Standart pulludur, mətni kopyalanmayıb. İcmal: nullbarriere.de. Mənzildə qa
 | Bir nəfər üçün masa kənarı | 61 sm |
 | Soba | açılan pəncərənin altında olmamalıdır |
 
-**Mebel ətrafı məsafələr.** İstehlakçı bələdçiləri: [makeyourflat.com](https://makeyourflat.com/guides/furniture-clearances/), [layoutr.app](https://layoutr.app/blog/furniture-clearance-guide), [interiorindex.org](https://interiorindex.org/guides/furniture-clearance-guide/)
+**Mebel ətrafı məsafələr. Rəsmi Britaniya sənədləri.** Azərbaycan normalarında bu məsafələri tapmadıq, ona görə saytda onlar "rahatlıq məsləhəti" kimi göstərilir. Hər məsləhətin yanında sənədin lazımi səhifəsinə keçid və səbəb var.
 
-| Nə | Ən azı | Rahat |
+- [Welsh Development Quality Requirements, 2005](https://www.valeofglamorgan.gov.uk/Documents/Living/Planning/Policy/LDP/Examination-Documents-2015/Welsh-Government-DQR-Design-Standards-Guidance-July-2005.pdf): Uels hökumətinin sosial mənzillər üçün tələbləri. Köhnə nəşrdir, sonrakı redaksiyanı yoxlamamışıq
+- [London Housing Design Guide, 2010](https://www.london.gov.uk/media/8395/download): Londonun mənzil bələdçisi, aralıq nəşr
+
+| Nə | Ən azı | Bənd |
 |---|---|---|
-| Əsas keçid | 90 sm | 100–120 sm |
-| İkinci dərəcəli keçid | 70–76 sm | 90 sm |
-| Divandan jurnal masasına | 35 sm | 40–46 sm |
-| Çarpayının yanı | 60 sm | 75–90 sm |
-| Çarpayının ayaq tərəfi | 61–70 sm | 90 sm |
-| Açılan qapılı dolabın qarşısı | 60 sm | 90 sm |
-| Yemək masasının arxası | 75–90 sm | 91–112 sm |
+| Dəhliz və mənzildaxili keçid | 90 sm, dar yerdə 75 sm | London, 4.3.1 |
+| Çarpayının yanı və ayaq tərəfi, divara və ya dolaba | 70 sm, başqa mebelə 55 sm | Uels, C əlavəsi, b |
+| Divara söykənən bir nəfərlik çarpayının ayaq tərəfi | 25 sm | Uels, C əlavəsi, b |
+| Dolabın qarşısı | 70 sm | Uels, C əlavəsi, b |
+| Yemək masasından divara və ya mebelə | 90 sm, tək stul üçün divara 70 sm | Uels, C əlavəsi, a |
+| Plitənin / başqa mətbəx mebelinin qarşısı | 120 / 100 sm | Uels, 1.2.2 |
+
+Divandan jurnal masasına qədər məsafə üçün rəsmi mənbə tapmadıq. İstehlakçı bələdçilərinə (makeyourflat.com, interiorindex.org) əsaslanan rəqəmləri çıxardıq və bu məsafəni yoxlamırıq. Səbəblərin izahı ("niyə lazımdır") bizim sözlərimizdir, sənəddən sitat deyil.
 
 **Adi mebel ölçüləri** (Approved Document M, D əlavəsi, sm): kreslo 85 × 85, ikiyerlik divan 85 × 130, üçyerlik divan 85 × 185, jurnal masası 50 × 105, iki nəfərlik çarpayı 200 × 150, bir nəfərlik 190 × 90, dolabça 40 × 40, iki nəfərlik paltar dolabı 60 × 120, 4 / 6 nəfərlik yemək masası 80 × 120 / 80 × 150, iş masası stulla 50 × 105.
+
+## Hamam qapısı hansı tərəfə açılmalıdır
+
+| Ölkə | Nə deyilir | Bənd |
+|---|---|---|
+| Azərbaycan | əlçatan tualet kabinələrinin qapısı xaricə açılmalıdır | [AzDTN 2.6-5](https://www.arxkom.gov.az/en/qanunvericilik/normativler/sehersalma-ve-abadlasdirmaya-elilliyi-olan-sexslere-aid-senedler/azdtn-26-5-bina-ve-qurgularin-layihelendirilmesinde-elilliyi-olan-sexsler-ucun-zeruri-olan-heyat-ve-fealiyyet-seraitinin-yaradilmasi-qaydalari-609), 6.3.3 |
+| Azərbaycan | əlçatan kabinənin kilidi fövqəladə halda çöldən açıla bilməlidir | AzDTN 2.6-5, 6.3.9 |
+| İngiltərə | yeni evdə giriş mərtəbəsində unitaz olan otağın qapısı bayıra açılır | Approved Document M, 1.17 |
+| İspaniya | əlil arabası üçün əlçatan evdə hamam qapısı bayıra açılır və ya sürüşür | DB-SUA, Anejo A |
+| İrlandiya | səbəb: içəridə adam qapıya tərəf yıxılsa, bayıra açılan qapını açmaq olur, içəridə də daha çox yer qalır | [Universal Design Ireland](https://universaldesign.ie/built-environment/universal-design-guidelines-for-changing-places-toilets/universal-design-guidelines-for-changing-places-toilets-browsable/design-and-installation-2/doors-to-changing-places-toilets), ictimai tualetlər üçün |
+
+Adi mənzilin hamamı üçün AzDTN 2.7-2-də, adi otaq qapısı üçün isə oxuduğumuz sənədlərin heç birində açılma tərəfi barədə qayda tapmadıq.
 
 ## İşıqlandırma
 
@@ -292,7 +308,7 @@ Adi rozetka 0, 1 və 2-ci zonada olmaz.
 
 ## Elektrik
 
-Əvvəl Azərbaycan, sonra başqa ölkələr müqayisə üçün. Saytda rozetka, işıq açarı, qaz borusu və əlüzyuyan plana qoyulur, yoxlama `power.js` və `check.js` fayllarındadır.
+Əvvəl Azərbaycan, sonra başqa ölkələr müqayisə üçün. Saytda rozetka, işıq açarı, qaz borusu və mətbəx çanağı plana qoyulur, yoxlama `power.js` və `check.js` fayllarındadır.
 
 ### Azərbaycan: Elektrik qurğularının quraşdırılması Qaydaları. Rəsmi
 
@@ -334,6 +350,45 @@ Legrand səhifələri 28 m²-dən böyük qonaq otağı (7 və ya 9) və yataq o
 
 [Electrical Safety First](https://www.electricalsafetyfirst.org.uk/guidance/safety-around-the-home/overloading-sockets/) təşkilatına görə, MAQ nasaz cihazda insanı cərəyan vurmasından qoruyur, rozetkanı həddən artıq yükləmək və uzadıcını uzadıcıya taxmaq yanğın təhlükəsi yaradır. Uşaqlı evdə pərdəli rozetkalar seçin (SP 256, 15.35, tövsiyə).
 
+## Santexnika
+
+Saytda "Hamam" otağı, unitaz, əlüzyuyan, vanna, duş, paltaryuyan və kanalizasiya dayaq borusu var. Yoxlama `check.js`, mətnlər `i18n.js` faylındadır.
+
+### Azərbaycan və istinad etdiyi sənəd
+
+| Nə | Tələb | Bənd |
+|---|---|---|
+| Daxili su kəməri və kanalizasiya | TNvəQ 2.04.01-ə uyğun olmalıdır | AzDTN 2.7-2, 4.6 |
+| Sanitar qovşağın yeri | yaşayış otağının və mətbəxin üstündə ola bilməz; iki səviyyəli mənzildə mətbəxin üstündə olar | AzDTN 2.7-2, 9.20 |
+| Hamam və tualetdən çıxarılan hava | 25 m³/saat | AzDTN 2.7-2, cədvəl 6 |
+| Kanalizasiya boruları | yaşayış otağının tavanı altında, divarında və döşəməsində olmaz | [СНиП 2.04.01-85*](https://meganorm.ru/Data2/1/4294854/4294854704.htm), 17.10 |
+| Meyl, hesablanmayan borular | 40–50 mm: 0,03; 85 və 100 mm: 0,02 | СНиП 2.04.01-85*, 18.2 |
+| Krandakı isti su | açıq sistemdə ən azı 60 °C, qapalı sistemdə ən azı 50 °C, ən çox 75 °C | СНиП 2.04.01-85*, 2.2 |
+| Vanna və duşdan 0,6 m-ə qədər (0–2-ci zona) | birləşdirici qutu və idarəetmə qurğusu olmaz | Elektrik Qaydaları, 237.2.5 |
+
+СНиП 2.04.01-85* mətnini ikinci mənbədən oxumuşuq. Onun Azərbaycandakı sonrakı dəyişikliklərini yoxlamamışıq.
+
+### Cihazların ətrafında yer
+
+AzDTN 2.7-2 və 2.7-3-də unitaz və əlüzyuyanın qarşısındakı yer üçün rəqəm tapmadıq. Ona görə Azərbaycan seçiləndə sayt bu ölçüləri "rahatlıq məsləhəti" kimi göstərir, tələb kimi yox.
+
+| Nə | ABŞ, [IRC 2021](https://up.codes/viewer/texas/irc-2021/chapter/27/plumbing-fixtures) (Texas nəşri) | İngiltərə, Approved Document M, Diagram 2.5 |
+|---|---|---|
+| Unitazın qarşısı | 53 sm, P2705.1 | 110 sm |
+| Unitazın ortasından yan divara | 38 sm, P2705.1 | 40–50 sm |
+| Əlüzyuyanın qarşısı | 53 sm, P2705.1 | – |
+| Vannanın yanında | – | 70 × 110 sm |
+| Duş | kiçik tərəfi 76 sm, sahəsi 0,58 m², P2708.1 | 100 × 100 sm |
+
+İngiltərə rəqəmləri bütün evlər üçün yox, M4(2) kateqoriyası üçündür.
+
+### Suyun istiliyi və vanna. Uels, [DQR 2005](https://www.valeofglamorgan.gov.uk/Documents/Living/Planning/Policy/LDP/Examination-Documents-2015/Welsh-Government-DQR-Design-Standards-Guidance-July-2005.pdf)
+
+| Nə | Tələb | Bənd |
+|---|---|---|
+| Termostat | vanna ən çox 46 °C, duş və əlüzyuyan ən çox 41 °C | 1.2.6 |
+| Vanna | 1700 mm, pəncərənin altında olmamalıdır | 1.2.3 |
+
 ## Müştərinin istəkləri necə yoxlanır
 
 `wishes.js` hər istəyi açar sözlərə görə oxuyur, onu planda yerinə yetirir və nəticəni bu sənəddəki rəqəmlərlə yoxlayır. "Necə görünəcək" haqqında qeydlər (pəncərəni örtən hündür mebel, ekranda parıltı, mebelin döşəmənin 45 %-dən çoxunu tutması) bizim məsləhətimizdir, standart deyil.
@@ -349,9 +404,10 @@ Bu mənbələrin mətnini aça bilmədik, ona görə rəqəm yazmamışıq və s
 - Rusiya, SP 54.13330 otaq və qapı ölçüləri
 - DTN 2.04-05-95 (Azərbaycanda istinad edilən işıqlandırma sənədi), EN 17037 və EN 12464-1
 - NF C 15-100, NEC və IRC-nin elektrik hissəsi, BS 7671: rəsmi mətnlər pulludur və ya açılmadı
+- СНиП 3.05.01-85 (santexnika işləri) açılmadı; daxili su və kanalizasiya üçün ayrıca AzDTN tapmadıq
 - Televizora baxış məsafəsi (THX, SMPTE)
 - Noyfert və Panero, Zelnik kitabları: pulludur, tam mətn yoxdur
 
 ## Saytda nə yoxlanılmır
 
-İşıq üçün sayt yalnız təxmini rəqəm və məsləhət verir, ölçmür. Rozetka və açarların yalnız plandakı yeri yoxlanılır. Hündürlük, naqillər, yük, avtomatlar, qaz, su, havalandırma, yanğın təhlükəsizliyi və yükdaşıyan divarlar yoxlanılmır. Bunlar üçün lisenziyalı layihəçi lazımdır.
+İşıq üçün sayt yalnız təxmini rəqəm və məsləhət verir, ölçmür. Rozetka və açarların yalnız plandakı yeri yoxlanılır. Hamamda cihazların ətrafındakı yer, otağın sahəsi və vannadan rozetkaya qədər məsafə yoxlanılır, borunun enməsi təxmini hesablanır. Hündürlük, naqillər, yük, avtomatlar, qaz, suyun təzyiqi, boruların diametri, hidroizolyasiya, havalandırma, yanğın təhlükəsizliyi və yükdaşıyan divarlar yoxlanılmır. Bunlar üçün lisenziyalı layihəçi lazımdır.
