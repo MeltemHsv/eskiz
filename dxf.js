@@ -298,7 +298,7 @@ export function dxfToPlans(text) {
       const box = rooms.length && outline(walls);
       if (box && Math.max(box.x1 - box.x0, box.y1 - box.y0) <= MAX && total(rooms) < 0.7 * total([box])) rooms = [box];
     }
-    return { k, segs, inserts, doors, windows, walls, rooms, fits: rooms.length > 0 && (doors.length > 0 || !arcs.length) };
+    return { k, named: walls.length > 0 && walls.every(s => isWall(s.layer)), leaves: segs.filter(s => isDoor(s.layer)), segs, inserts, doors, windows, walls, rooms, fits: rooms.length > 0 && (doors.length > 0 || !arcs.length) };
   };
   const tries = [guess, ...[0.001, 0.01, 1, 0.0254, 0.3048].filter(k => Math.abs(k - guess) > 1e-9)].filter((k, i) => !i || (big * k > MIN && big * k < 500));
   let pick = null, first = null;
@@ -321,7 +321,7 @@ export function dxfToPlans(text) {
 const round = v => Math.round(v * 100) / 100;
 
 /** Одна комната чертежа в виде плана: x вправо, y вниз от верхнего левого угла. */
-function roomPlan(r, { inserts, doors, windows, walls }, texts) {
+function roomPlan(r, { inserts, doors, windows, walls, leaves, named }, texts) {
   const w = round(r.x1 - r.x0), l = round(r.y1 - r.y0), at = ([x, y]) => [x - r.x0, r.y1 - y];
   const items = [], openings = [], points = [], unknown = [];
   const inside = ([x, y], gap = 0) => x > -gap && y > -gap && x < w + gap && y < l + gap;
@@ -369,11 +369,26 @@ function roomPlan(r, { inserts, doors, windows, walls }, texts) {
     const along = p => (wall % 2 ? p[1] : p[0]), forward = wall < 2 ? 1 : -1, inward = depth(wide)[wall] > depth(c)[wall];
     addOpening('door', [(c[0] + shut[0]) / 2, (c[1] + shut[1]) / 2], size, { hinge: (along(shut) - along(c)) * forward > 0 ? 0 : 1, swing: inward ? 'in' : 'out' }, only);
   }
+  // Две створки рядом: одна двустворчатая дверь
+  for (let i = 0; i < openings.length; i++) for (let j = openings.length - 1; j > i; j--) {
+    const [a, b] = [openings[i], openings[j]].sort((p, q) => p.t - q.t), start = o => (o.wall < 2) === !o.hinge; // петли со стороны меньшего t
+    if (a.type !== 'door' || b.type !== 'door' || a.wall !== b.wall || a.swing !== b.swing || Math.abs(b.t - a.t - (a.w + b.w) / 2) > 0.06 || !start(a) || start(b)) continue;
+    openings[i] = { ...openings[i], t: round((a.t - a.w / 2 + b.t + b.w / 2) / 2), w: round(a.w + b.w) };
+    openings.splice(j, 1);
+  }
   const wide = e => Math.max(e.w, e.d), level = e => { const v = e.w >= e.d ? [e.m[0], e.m[1]] : [e.m[2], e.m[3]]; return Math.abs(v[0]) > Math.abs(v[1]) ? 0 : 1; };
   for (const e of inserts) if (e.c && e.kind === 'door' && wide(e) >= 0.55) addOpening('door', at(e.c), Math.min(wide(e), 2.4), {}, level(e));
   for (const e of inserts) if (e.c && e.kind === 'window' && wide(e) >= 0.4) addOpening('window', at(e.c), wide(e), {}, level(e));
   const panes = windows.map(s => ({ a: at(s.a), b: at(s.b) })).map(s => ({ ...s, only: Math.abs(s.a[1] - s.b[1]) < 0.05 ? 0 : Math.abs(s.a[0] - s.b[0]) < 0.05 ? 1 : null, size: Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]) }));
   for (const s of panes.filter(q => q.only !== null && q.size >= 0.4).sort((p, q) => q.size - p.size)) addOpening('window', [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], s.size, {}, s.only);
+  // Раздвижная дверь: дуги нет, створки лежат в проёме вдоль стены
+  for (const only of [0, 1]) for (const wall of [only, only + 2]) {
+    const flat = leaves.map(s => [at(s.a), at(s.b)]).filter(([a, b]) => Math.abs(a[1 - only] - b[1 - only]) < 0.02 && depth(a)[wall] < 0.02 && depth(a)[wall] > -0.5);
+    for (const [a, b] of union(flat.map(([p, q]) => [p[only], q[only]].sort((u, v) => u - v)))) {
+      const face = [0, w, l, 0][wall], on = v => (only ? [face, v] : [v, face]);
+      if (b - a >= 0.6 && closed(only, on(a), on(b)) < 0.2) addOpening('door', on((a + b) / 2), b - a, { hinge: 0, swing: 'slide' }, only);
+    }
+  }
 
   let room = null, label = '';
   // Подпись «Спальня 12 м²»; в нашем чертеже подписаны предметы, а не комнаты
@@ -381,7 +396,27 @@ function roomPlan(r, { inserts, doors, windows, walls }, texts) {
     const kind = LABELS.find(([, re]) => re.test(plain(row)))?.[0];
     if (kind && !label) { room = kind; label = row.replace(/[\d(].*$/, '').trim().slice(0, 40); }
   }
+  if (named) items.push(...built(walls.map(s => [at(s.a), at(s.b)]), [w, l], room));
   return { w, l, items, openings, points, room, label, rough: !!r.rough, unknown: unknown.length };
+}
+/** Колонны, выступы и шахты: небольшие фигуры из линий стен внутри комнаты. */
+function built(segs, [w, l], room) {
+  const inside = p => p[0] > -0.02 && p[1] > -0.02 && p[0] < w + 0.02 && p[1] < l + 0.02, edge = p => Math.min(p[0], p[1], w - p[0], l - p[1]);
+  const groups = [], near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
+  for (const s of segs) {
+    if (!s.every(inside) || edge([(s[0][0] + s[1][0]) / 2, (s[0][1] + s[1][1]) / 2]) < 0.03) continue;
+    const joined = groups.filter(g => g.some(p => s.some(q => near(p, q))));
+    for (const g of joined) groups.splice(groups.indexOf(g), 1);
+    groups.push([...joined.flat(), ...s]);
+  }
+  return groups.map(g => [least(g.map(p => p[0])), most(g.map(p => p[0])), least(g.map(p => p[1])), most(g.map(p => p[1]))])
+    .filter(([x0, x1, y0, y1]) => Math.min(x1 - x0, y1 - y0) >= 0.1 && Math.max(x1 - x0, y1 - y0) <= 2)
+    .map(([x0, x1, y0, y1]) => {
+      // Выступ стоит спинкой к ближайшей стене, глубина считается от неё
+      const x = (x0 + x1) / 2, y = (y0 + y1) / 2, far = [y, w - x, l - y, x], wall = far.indexOf(Math.min(...far)), size = [round(x1 - x0), round(y1 - y0)];
+      if (Math.min(x0, y0, w - x1, l - y1) > 0.03) return { type: 'column', x, y, rot: 0, w: size[0], d: size[1] };
+      return { type: room === 'bathroom' || room === 'kitchen' ? 'duct' : 'pier', x, y, rot: wall * 90, w: size[wall % 2], d: size[1 - wall % 2] };
+    });
 }
 /** Какая доля отрезка от c до p закрыта стеной. */
 const wallShare = (walls, at) => {
@@ -402,6 +437,7 @@ function furniture(e, [x, y], rot, [w, l]) {
     return Math.min(...far);
   };
   const best = (even ? [0, 90, 180, 270] : [0, 180]).map(add => base + add).reduce((m, deg) => (back(deg) < back(m) - 0.01 ? deg : m));
+  const type = e.type === 'armchair' && Math.max(...size) > 1.3 ? 'sofa' : e.type; // «угловой koltuk» это диван
   const swap = even && Math.round((best - base) / 90) % 2;
-  return { type: e.type, x, y, rot: ((Math.round(best) % 360) + 360) % 360, w: round(size[swap ? 1 : 0]), d: round(size[swap ? 0 : 1]), free: true };
+  return { type, x, y, rot: ((Math.round(best) % 360) + 360) % 360, w: round(size[swap ? 1 : 0]), d: round(size[swap ? 0 : 1]), free: true };
 }

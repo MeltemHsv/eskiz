@@ -31,6 +31,32 @@ test('a room of a measured AutoCAD flat opens with its real sizes', async ({ pag
   await expect(page.locator('#planSvg .item')).toHaveCount(2);
 });
 
+test('a bathroom drawn in centimetres keeps its shaft and fixtures', async ({ page }) => {
+  await page.locator('#photo [data-dxf]').setInputFiles(path.join(__dirname, 'fixtures', 'bath.dxf'));
+  await expect(page.locator('#roomW')).toHaveValue('2.4');
+  await expect(page.locator('#roomL')).toHaveValue('2.2');
+  await expect(page.locator('#brief [data-dxf-note]')).toContainText('openings: 2, furniture: 4');
+  await page.locator('#briefForm button.primary').click();
+  await page.locator('#talkNext').click();
+  await expect(page.locator('#planSvg .item')).toHaveCount(5); // four fixtures and the shaft
+});
+
+test('a turned L-shaped room keeps its double and sliding doors', async ({ page }) => {
+  await page.locator('#photo [data-dxf]').setInputFiles(path.join(__dirname, 'fixtures', 'l-shape.dxf'));
+  await expect(page.locator('#roomW')).toHaveValue('6.2');
+  await expect(page.locator('#roomL')).toHaveValue('3.4');
+  const note = page.locator('#brief [data-dxf-note]');
+  await expect(note).toContainText('openings: 3, furniture: 3'); // window, double door, sliding door
+  await expect(note).toContainText('largest rectangle');
+});
+
+test('a wall projection and a column come from the wall lines', async ({ page }) => {
+  await page.locator('#photo [data-dxf]').setInputFiles(path.join(__dirname, 'fixtures', 'pier.dxf'));
+  await page.locator('#briefForm button.primary').click();
+  await page.locator('#talkNext').click();
+  await expect(page.locator('#planSvg .item')).toHaveCount(2);
+});
+
 test('a DWG file explains how to save it as DXF', async ({ page }) => {
   await page.locator('#photo [data-dxf]').setInputFiles({ name: 'plan.dwg', mimeType: 'application/acad', buffer: Buffer.from('AC1032\0\0\0\0') });
   await expect(page.locator('#photoError')).toContainText('DWG');
