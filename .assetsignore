@@ -3,4 +3,5 @@
 !/index.html
 !/style.css
 !/*.js
+!/hero-*.jpg
 /playwright.config.js
