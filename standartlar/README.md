@@ -389,6 +389,18 @@ AzDTN 2.7-2 və 2.7-3-də unitaz və əlüzyuyanın qarşısındakı yer üçün
 | Termostat | vanna ən çox 46 °C, duş və əlüzyuyan ən çox 41 °C | 1.2.6 |
 | Vanna | 1700 mm, pəncərənin altında olmamalıdır | 1.2.3 |
 
+## Sütunlar, divar çıxıntıları və qutular (şaxtalar)
+
+| Mövzu | Sənəddə nə yazılıb | Mənbə |
+|---|---|---|
+| Beton sütunun ölçüsü (Türkiyə) | düzbucaqlı sütunun ən kiçik tərəfi 300 mm-dən, dairəvi sütunun diametri 350 mm-dən az olmamalıdır | [TBDY 2018, 7.3.1.1](https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-2-1.pdf#page=135) |
+| Mənzildə sütunun dəyişdirilməsi | daşıyıcı divar və dirəklərin dəyişdirilməsi yenidən qurulma sayılır, layihə və icazə tələb olunur | [Mənzil Məcəlləsi, 23.1, 24.1](https://www.family.gov.az/store/media/M%C9%99nzil%20M.doc) |
+| Şaxtanın sahibi | bir neçə mənzilə xidmət edən şaxtalar ümumi əmlakdır, onun bir hissəsini birləşdirmək üçün bütün mülkiyyətçilərin razılığı lazımdır | Mənzil Məcəlləsi, 35.1, 39.2 |
+| Ventilyasiya kanalları | binanın təlimatında kanalların yeri və sakinlərin müdaxilə edə bilməyəcəyi hissələr göstərilməlidir | AzDTN 2.7-2, 4.4 |
+| Otağın sahəsi | havalandırma üçün şaquli boşluqların sahəsi otağın sahəsinə daxil edilmir | [Sahə və həcmin hesablanması Qaydaları (2012), 3.2](https://arxkom.gov.az/qanunvericilik/normativler/binalarin-muhendis-sistemleri/tikinti-obyektlerinin-sahesinin-ve-hecminin-hesablanmasi-qaydalari#page=2) |
+
+Mənzil Məcəlləsinin 2009-cu il mətni oxunub, sonrakı dəyişikliklər yoxlanmayıb. Saytdakı adi ölçülər (sütun 30–60 sm, çıxıntı 40–80 × 10–40 sm, qutu 30–100 × 20–60 sm) təcrübədəndir, standart deyil.
+
 ## Müştərinin istəkləri necə yoxlanır
 
 `wishes.js` hər istəyi açar sözlərə görə oxuyur, onu planda yerinə yetirir və nəticəni bu sənəddəki rəqəmlərlə yoxlayır. "Necə görünəcək" haqqında qeydlər (pəncərəni örtən hündür mebel, ekranda parıltı, mebelin döşəmənin 45 %-dən çoxunu tutması) bizim məsləhətimizdir, standart deyil.
@@ -405,6 +417,7 @@ Bu mənbələrin mətnini aça bilmədik, ona görə rəqəm yazmamışıq və s
 - DTN 2.04-05-95 (Azərbaycanda istinad edilən işıqlandırma sənədi), EN 17037 və EN 12464-1
 - NF C 15-100, NEC və IRC-nin elektrik hissəsi, BS 7671: rəsmi mətnlər pulludur və ya açılmadı
 - СНиП 3.05.01-85 (santexnika işləri) açılmadı; daxili su və kanalizasiya üçün ayrıca AzDTN tapmadıq
+- AzDTN 2.3-1 (seysmik rayonlarda tikinti): sütunun ən kiçik ölçüsü tapılmadı, mətn açılmadı
 - Televizora baxış məsafəsi (THX, SMPTE)
 - Noyfert və Panero, Zelnik kitabları: pulludur, tam mətn yoxdur
 
