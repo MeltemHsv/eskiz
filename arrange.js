@@ -2,6 +2,8 @@
 // Двери, окна, колонны и короба не двигаются. Годится только расстановка, у которой замечаний не больше, чем у исходной.
 import { isBuilt } from './catalog.js';
 import { checkPlan, findPlace, planScore, toLocal } from './check.js';
+import { SIZES } from './standards.js';
+import { placeTable } from './wishes.js';
 
 // Предмет у стены остаётся на том же расстоянии от неё, остальное сдвигается по длине комнаты
 const carry = (v, from, to) => (v < from * 0.35 ? v : v > from * 0.65 ? to - (from - v) : v / from * to);
@@ -67,4 +69,87 @@ export function rearrange(plan, room, count = 2) {
     out.push(rest.items);
   }
   return out;
+}
+
+/** Ставит спутников на их обычные места: тумбы по бокам кровати, столик перед диваном, стул у стола. */
+function regroup(plan, it) {
+  const a = it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), near = type => plan.items.filter(o => o.type === type && Math.hypot(o.x - it.x, o.y - it.y) < 2.2);
+  const put = (o, x, y, turn = 0) => Object.assign(o, inside(plan, { ...o, x: it.x + x * c - y * s, y: it.y + x * s + y * c, rot: (it.rot + turn) % 360 }));
+  if (it.type === 'bed') near('night').slice(0, 2).sort((p, q) => toLocal(it, p.x, p.y)[0] - toLocal(it, q.x, q.y)[0]).forEach((o, i, all) => {
+    const side = all.length > 1 ? i * 2 - 1 : Math.sign(toLocal(it, o.x, o.y)[0]) || 1;
+    put(o, side * (it.w + o.w) / 2, (o.d - it.d) / 2);
+  });
+  if (it.type === 'sofa') near('coffee').slice(0, 1).forEach(o => put(o, 0, (it.d + o.d) / 2 + 0.4));
+  if (it.type === 'desk') near('chair').slice(0, 1).forEach(o => put(o, 0, (it.d + o.d) / 2 - 0.05, 180));
+}
+const poses = plan => plan.items.map(({ x, y, rot, w }) => ({ x, y, rot, w }));
+/** Та же мебель по нормам: предметы, из-за которых есть замечания, ищут другое место, а если его нет, берётся размер меньше.
+ *  locked: что клиент просил поставить именно так; двери, окна и строительные части не двигаются.
+ *  Возвращает предметы в том же порядке или null, если замечаний нет или лучше сделать нельзя. */
+export function conform(plan, room, locked = []) {
+  const empty = planScore({ ...plan, items: plan.items.filter(isBuilt) }, room), start = planScore(plan, room); // площадь и окна мебелью не исправить
+  if (start <= empty) return null;
+  const next = { ...plan, items: plan.items.map(it => ({ ...it })) };
+  let cost = start;
+  const back = old => next.items.forEach((o, i) => Object.assign(o, old[i]));
+  const attempt = change => {
+    const old = poses(next);
+    if (change() === false) return back(old), false;
+    const now = planScore(next, room);
+    if (now < cost) { cost = now; return true; }
+    back(old);
+    return false;
+  };
+  const free = it => !isBuilt(it) && !locked.includes(it.type), blame = it => planScore({ ...next, items: next.items.filter(o => o !== it) }, room) < cost;
+  const relocate = it => { const spot = findPlace(next, room, it); if (!spot) return false; shift(next, it, spot); };
+  const crewOf = it => next.items.filter(o => WITH[it.type]?.includes(o.type) && o.type !== 'rug' && Math.hypot(o.x - it.x, o.y - it.y) < 2.2);
+  // Ищет место вместе с тумбами и стульями, а не только для самого предмета
+  const together = it => {
+    const old = poses(next), side = [];
+    for (const rot of [0, 90, 180, 270]) for (let k = 0.05; k < 1; k += 0.1) side.push({ rot, k });
+    let best = null;
+    for (const { rot, k } of side) {
+      back(old);
+      const len = rot % 180 ? plan.l : plan.w, t = Math.min(len - it.w / 2, Math.max(it.w / 2, len * k)), d = it.d / 2 + 0.03;
+      shift(next, it, { x: rot % 180 ? (rot === 90 ? plan.w - d : d) : t, y: rot % 180 ? t : rot ? plan.l - d : d, rot });
+      regroup(next, it);
+      const now = planScore(next, room);
+      if (!best || now < best.now) best = { now, at: poses(next) };
+      if (now <= empty) break;
+    }
+    back(best.at);
+  };
+  // Всё не прибитое убираем и ставим заново по одному, от большого к малому
+  const rebuild = (first = 0) => {
+    const main = next.items.filter(it => free(it) && it.type !== 'rug' && !(PAIRED.includes(it.type) && next.items.some(o => crewOf(o).includes(it)))).sort((a, b) => b.w * b.d - a.w * a.d);
+    if (!main.length) return false;
+    const crews = main.map(it => crewOf(it)), rest = next.items.filter(it => !main.includes(it) && !crews.flat().includes(it));
+    main.splice(0, 0, ...main.splice(first % main.length, 1));
+    for (const it of main) {
+      const spot = findPlace({ ...plan, items: [...rest, it] }, room, it);
+      if (!spot) return false;
+      shift(next, it, spot); regroup(next, it);
+      rest.push(it, ...crewOf(it));
+    }
+  };
+  for (let round = 0; round < 3 && cost > empty; round++) {
+    const before = cost;
+    for (const it of next.items.filter(free).sort((a, b) => b.w * b.d - a.w * a.d)) {
+      if (cost <= empty) break;
+      if (it.type === 'rug' || !blame(it) && !crewOf(it).some(blame)) continue;
+      const paired = PAIRED.includes(it.type) && next.items.some(o => WITH[o.type]?.includes(it.type) && Math.hypot(o.x - it.x, o.y - it.y) < 2.2);
+      if (paired) continue; // переедет со своей кроватью или столом
+      if (it.type === 'dining' && it.rot % 90 === 0 && attempt(() => placeTable(next, room, it))) continue;
+      if (crewOf(it).length && attempt(() => regroup(next, it)) && !blame(it)) continue;
+      if (attempt(() => relocate(it))) { if (!blame(it)) continue; }
+      if (crewOf(it).length && attempt(() => together(it))) { if (!blame(it)) continue; }
+      for (const w of (SIZES[it.type] || []).filter(v => v < it.w - 0.01).sort((a, b) => b - a)) {
+        const try1 = attempt(() => { it.w = w; if (it.type === 'dining') placeTable(next, room, it); });
+        if (try1 || attempt(() => { it.w = w; return relocate(it); }) || crewOf(it).length && attempt(() => { it.w = w; together(it); })) { if (!blame(it)) break; }
+      }
+    }
+    if (cost > empty) for (let k = 0; k < 4 && cost > empty; k++) attempt(() => rebuild(k));
+    if (cost === before) break;
+  }
+  return cost < start ? next.items : null;
 }
