@@ -1,0 +1,6 @@
+# Only the files listed here are published
+/*
+!/index.html
+!/style.css
+!/*.js
+/playwright.config.js
