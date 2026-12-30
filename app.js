@@ -86,7 +86,7 @@ function renderTexts() {
   document.querySelectorAll('#langs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === getLang()));
   const f = $('briefForm').elements, room = f.room?.value || state.room, style = f.style?.value || state.style;
   $('rooms').innerHTML = Object.keys(ROOMS).map(k =>
-    `<label><input type="radio" name="room" value="${k}" ${k === room ? 'checked' : ''}><span>${t('room.' + k)}</span></label>`).join('');
+    `<label><input type="radio" name="room" value="${k}" ${k === room ? 'checked' : ''}><span>${roomThumb(k)}${t('room.' + k)}</span></label>`).join('');
   $('styles').innerHTML = Object.entries(STYLES).map(([k, s]) => {
     const v = s.variants[1];
     return `<label><input type="radio" name="style" value="${k}" ${k === style ? 'checked' : ''}><span><i>${
@@ -111,6 +111,16 @@ function renderTexts() {
   if (state.screen === 'summary') drawSummary();
   if (state.screen === 'clients') drawClients();
 }
+/** Маленький план типовой комнаты для выбора. */
+function roomThumb(k) {
+  const { w, l, layout } = ROOMS[k], base = layout(w, l), plan = {
+    w, l, points: [], items: base.items.map(([type, x, y, rot]) => ({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d })),
+    openings: base.openings.map(([type, wall, at, ow, swing]) => ({ type, wall, t: at, w: ow, swing })),
+  };
+  return `<svg viewBox="${planBox(plan)}" aria-hidden="true">${planMarkup(false, plan)}</svg>`;
+}
+// Высота шапки нужна закреплённым частям страницы
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--top', `${Math.round(e.target.offsetHeight)}px`)).observe(document.querySelector('.top'));
 function themeLabel() {
   const text = t(document.documentElement.dataset.theme === 'dark' ? 'theme.light' : 'theme.dark');
   $('theme').title = text;
