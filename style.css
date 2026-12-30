@@ -547,6 +547,7 @@ input[type=range] { accent-color: var(--accent); }
   #steps button:not([aria-current]) { padding: 4px; }
   .paper { overflow-x: auto; }
   #sheetSvg { width: 860px; max-height: none; touch-action: auto; }
+  #sheetStage { --l: 0px; --r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); } /* бледный край: чертёж листается вбок */
   #steps button[aria-current] { flex: 0 1 auto; gap: 6px; padding: 4px 10px 4px 4px; font-size: .9rem; }
   .pitch h1 { font-size: 2.3rem; }
   .first .pitch { padding-block: clamp(8px, 2vh, 28px) 18px; }
@@ -636,11 +637,15 @@ input[type=number], input[type=text], textarea, select { border-color: transpare
 .styles i { height: 96px; }
 
 /* варианты: подпись и выбор прямо на картинке */
-.variants { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.variants { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } /* четыре варианта сравнивают два на два */
 .variant footer { position: absolute; inset: auto 12px 12px; margin: 0; padding: 6px 6px 6px 18px; border-radius: 99px; background: color-mix(in srgb, var(--paper), transparent 14%); backdrop-filter: blur(18px) saturate(1.4); }
 .variant .open { border-radius: var(--r); }
 .variant .like { min-height: 40px; background: var(--ink); color: var(--on-ink); }
 .variant .like[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 720px) { /* на узком экране подпись закрывала бы треть картинки */
+  .variants { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .variant footer { position: static; margin-top: 8px; padding: 0 0 0 6px; background: none; backdrop-filter: none; }
+}
 .busy::after { inset: 14px auto auto 14px; padding: 6px 14px; background: color-mix(in srgb, var(--paper), transparent 14%); backdrop-filter: blur(18px); color: var(--ink); font-size: .9rem; }
 .looks { gap: 12px; margin-bottom: 16px; }
 .looks fieldset { display: flex; align-items: center; gap: 4px; margin: 0; padding: 5px 5px 5px 18px; border-radius: 99px; background: var(--paper); box-shadow: var(--shadow); }

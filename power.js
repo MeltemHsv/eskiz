@@ -123,9 +123,11 @@ export function placePower(plan, room) {
       const far = have.length ? Math.min(...have.map(o => apart(o, s))) : 1;
       if (far < 0.3) continue;
       const gain = miss >= 0.15 ? miss - uncovered({ ...next, points: [...next.points, at(s)] }) : 0;
-      if (!best || gain + far / 100 > best.v) best = { s, v: gain + far / 100 };
+      if (!best || gain + far / 100 > best.v) best = { s, gain, v: gain + far / 100 };
     }
     if (!best) break;
+    // Кусок стены за шкафом розеткой не закрыть: если счёт уже сошёлся, а новая ничего не даёт, хватит
+    if (best.gain < 0.05 && socketNeeds(next, room).rows.every(r => r.key === 'us' || r.ok !== false)) break;
     next.points.push(at(best.s));
   }
   return next.points;

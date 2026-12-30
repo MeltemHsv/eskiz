@@ -56,3 +56,23 @@ test('the sink follows the pipe marked on the plan', async () => {
   const k = kitchenParts(it, plan);
   expect(Math.abs(2 + k.x + k.at(k.sink) - 3.2)).toBeLessThan(0.31);
 });
+
+test('chairs stay around a dining table of another size', async () => {
+  const { typical } = await import('../layouts.js'), { judgeAll, parseAsk } = await import('../wishes.js'), { checkPlan } = await import('../check.js');
+  for (const [w, l] of [[3, 3], [5, 3.8], [2.5, 4], [4, 3], [6, 4]]) {
+    const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical('kitchen', { w, l }) }, chairs = p => p.items.filter(i => i.type === 'chair').length;
+    const result = judgeAll(plan, 'kitchen', [parseAsk('Dining table 120 cm', 'kitchen')]).plan;
+    expect(result.items.find(i => i.type === 'dining').w).toBe(1.2);
+    expect(chairs(result)).toBe(chairs(plan));
+    expect(checkPlan(result, 'kitchen').issues.map(i => i.key), `${w} x ${l} m`).toEqual([]);
+  }
+});
+
+test('sockets do not pile up along a wall that stays behind furniture', async () => {
+  const { typical } = await import('../layouts.js'), { placePower } = await import('../power.js');
+  for (const room of ['living', 'bedroom', 'kitchen', 'office']) for (const [w, l] of SIZES[room]) {
+    const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical(room, { w, l }) };
+    const count = placePower(plan, room).filter(p => p.type === 'socket').length;
+    expect(count, `${room} ${w} x ${l} m`).toBeLessThanOrEqual(Math.ceil((w + l) * 2 / 3) + (room === 'kitchen' ? 6 : 3));
+  }
+});
