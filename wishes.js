@@ -114,7 +114,7 @@ function seatChairs(plan, table, chairs) {
   chairs.forEach((chair, i) => put(chair, [...good, ...rest][i % seats.length]));
 }
 /** Обеденный стол нового размера: по возможности остаётся на месте, стулья садятся вокруг. */
-function placeTable(plan, room, table) {
+export function placeTable(plan, room, table) {
   const chairs = plan.items.filter(o => o.type === 'chair' && friendsOf(plan, table).includes(o)), rug = plan.items.find(o => o.type === 'rug' && Math.hypot(o.x - table.x, o.y - table.y) < 0.5);
   if (!chairs.length) return false;
   let best = null;
