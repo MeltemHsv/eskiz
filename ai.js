@@ -38,7 +38,7 @@ export async function readSketch(image, { room, w, l, margin }, signal) {
 
 const TURN = { down: 0, left: 90, up: 180, right: 270 }; // куда смотрит предмет -> поворот на плане
 const near = (v, base) => Math.min(base * 1.8, Math.max(base * 0.6, v)); // рамка неточная, далеко от обычного размера не уходим
-const BACKED = ['toilet', 'basin', 'washer', 'wardrobe', 'kitchen', 'tv']; // спинкой к стене
+const BACKED = ['night', 'toilet', 'basin', 'washer', 'wardrobe', 'kitchen', 'tv']; // спинкой к стене
 const BED_MAX = 2.2; // длиннее и шире кроватей не бывает: в рамку попал край ковра
 
 /** Рамки [ymin, xmin, ymax, xmax] в долях 0–1000 -> предметы и проёмы плана в метрах. */
