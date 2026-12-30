@@ -3,7 +3,7 @@ import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
 import { renderRoom, traceRoom, bestCorner } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { loadAssets } from './assets.js';
-import { aiReady, makePhoto } from './ai.js';
+import { aiStatus, makePhoto, readSketch } from './ai.js';
 import { checkPlan, findPlace, ROOM_H } from './check.js';
 import { ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { dxfToPlan, planToDxf } from './dxf.js';
@@ -19,8 +19,9 @@ const state = {
   room: 'living', style: 'scandi', client: '', wishes: '',
   plan: { w: 5, l: 4, h: ROOM_H, std: 'az', own: null, items: [], openings: [] },
   imported: false, fit: null,             // план взят из чертежа; ответ «поместится ли»
-  screen: 'home', ai: false, isSample: false, planReady: false,
+  screen: 'home', ai: false, canRead: false, isSample: false, planReady: false,
   photo: null, quad: null, under: null,   // исходное фото, углы, распрямлённое фото
+  read: null, reading: null,              // итог чтения наброска ('ok' | 'failed') и текущий запрос
   sel: null, variants: [], fav: null, open: null, run: 0,
   offer: { pack: 'full', area: null, next: '' }, // area: null значит площадь этой комнаты
 };
@@ -130,7 +131,8 @@ function saveBrief() {
   if (f.style.value !== state.style || changed || h !== state.plan.h) { state.variants = []; state.fav = null; state.run++; }
   Object.assign(state, { room: f.room.value, style: f.style.value, client: $('client').value.trim(), wishes: $('wishes').value.trim() });
   state.plan.h = h;
-  if (!keep && (changed || !state.planReady)) {
+  const fresh = !keep && (changed || !state.planReady);
+  if (fresh) {
     // Новое фото или другая комната: начинаем с типовой расстановки
     Object.assign(state.plan, { w, l, items: [], openings: [] });
     template();
@@ -139,7 +141,39 @@ function saveBrief() {
   state.under = straighten(state.photo, state.quad, w, l);
   state.planReady = true; state.imported = false;
   save();
+  if (fresh) readPlan();
   return true;
+}
+
+// Поле вокруг комнаты на картинке для ИИ: окна и двери часто рисуют снаружи стен
+const MARGIN = 0.3;
+/** Расставляет мебель по наброску. Если не вышло, остаётся то, что уже стоит на плане. */
+async function readPlan() {
+  stopReading();
+  state.read = null;
+  if (!state.canRead) return;
+  const job = state.reading = new AbortController(), { room, plan: { w, l } } = state;
+  state.sel = state.fit = null;
+  if (state.screen === 'plan') drawPlan();
+  let found = null;
+  try {
+    await tick();
+    if (state.reading !== job) return;
+    found = await readSketch(straighten(state.photo, state.quad, w, l, MARGIN), { room, w, l, margin: MARGIN }, job.signal);
+  } catch (err) { if (state.reading === job) console.error(err); }
+  if (state.reading !== job) return; // не дождались или открыли другую встречу
+  state.reading = null;
+  if (found) {
+    state.plan.items = found.items.map(fit);
+    state.plan.openings = found.openings.map(fitOpening);
+  }
+  state.read = found ? 'ok' : 'failed';
+  if (state.screen === 'plan') drawPlan();
+  save();
+}
+function stopReading() {
+  state.reading?.abort();
+  state.reading = null;
 }
 $('briefForm').onsubmit = e => { e.preventDefault(); if (saveBrief()) go('plan'); };
 
@@ -149,9 +183,12 @@ function showPhoto() {
   $('photoAlign').hidden = !state.photo;
   $('photoTitle').textContent = t(state.photo ? 'align.h1' : 'photo.h1');
   $('photoError').textContent = '';
+  $('photoAi').hidden = !state.canRead;
   if (state.photo) drawAlign();
 }
 function newPhoto() {
+  stopReading();
+  state.read = null;
   dxfNote('');
   state.planReady = false; state.under = null; state.imported = false;
   state.variants = []; state.fav = null; state.run++;
@@ -278,7 +315,14 @@ function drawPlan() {
   const checked = checkPlan(state.plan, state.room);
   $('planSvg').innerHTML = planMarkup(true) + zoneMarkup(checked.issues);
   drawCheck(checked);
-  $('planLead').textContent = t(state.isSample ? 'plan.lead' : 'plan.leadOwn');
+  const reading = !!state.reading;
+  $('planLead').textContent = t(reading ? 'plan.leadReading' : state.read === 'ok' ? 'plan.leadRead'
+    : state.read === 'failed' ? 'plan.leadFailed' : state.isSample ? 'plan.lead' : 'plan.leadOwn');
+  $('planStage').classList.toggle('busy', reading);
+  $('planStage').dataset.busy = t('plan.reading');
+  $('readSketch').hidden = !state.canRead;
+  $('readSketch').textContent = t(reading ? 'plan.skip' : 'plan.read');
+  document.querySelectorAll('#palette button, #autofill, #generate, #issues button').forEach(b => { b.disabled = reading; });
   const s = state.sel, o = s && (s.kind === 'item' ? state.plan.items[s.i] : state.plan.openings[s.i]);
   $('selected').innerHTML = o ? selectedMarkup(o, s) : `<p>${t('plan.none')}</p>`;
 }
@@ -404,6 +448,7 @@ async function openDxf(e) {
   message.textContent = '';
   try {
     const { w, l, items, openings } = dxfToPlan(await file.text());
+    stopReading(); state.read = null; // план из чертежа важнее чтения наброска
     Object.assign(state.plan, { w, l, items, openings });
     items.forEach(fit); openings.forEach(fitOpening);
     state.sel = state.fit = null;
@@ -438,10 +483,16 @@ $('palette').onclick = e => {
   }
   planChanged();
 };
-$('autofill').onclick = () => { template(); planChanged(); };
+$('autofill').onclick = () => { template(); state.read = null; planChanged(); };
+$('readSketch').onclick = () => {
+  if (!state.reading) return readPlan();
+  stopReading();
+  drawPlan();
+};
 $('photoOpacity').oninput = drawPlan;
 
 $('planSvg').onpointerdown = e => {
+  if (state.reading) return;
   const svg = $('planSvg'), g = e.target.closest('[data-item],[data-opening]');
   if (!g) { state.sel = null; return drawPlan(); }
   const kind = g.dataset.item !== undefined ? 'item' : 'opening', i = +(g.dataset.item ?? g.dataset.opening);
@@ -790,10 +841,10 @@ async function saveNow() {
   if (!state.planReady) return;
   state.id ??= crypto.randomUUID();
   state.created ||= Date.now();
-  const { id, created, notes, room, style, client, wishes, isSample, quad, under, fav, offer } = state;
+  const { id, created, notes, room, style, client, wishes, isSample, read, quad, under, fav, offer } = state;
   try {
     await putMeeting({
-      id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, quad, under, fav, offer: { ...offer },
+      id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, read, quad, under, fav, offer: { ...offer },
       plan: structuredClone(state.plan), photo: state.photo.toDataURL('image/jpeg', .85),
       variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, corner: v.corner, url: v.url, photo: v.photo })),
     });
@@ -828,7 +879,8 @@ async function openMeeting(id) {
   canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
   canvas.getContext('2d').drawImage(image, 0, 0);
   const { updated, variants, photo, ...rest } = m;
-  Object.assign(state, { offer: { pack: 'full', area: null, next: '' } }, rest, {
+  stopReading();
+  Object.assign(state, { read: null, offer: { pack: 'full', area: null, next: '' } }, rest, {
     photo: canvas, planReady: true, imported: false, fit: null, sel: null, open: null, run: state.run + 1,
     variants: variants.every(v => v.url) ? variants.map(v => ({ ...v, busy: false })) : [],
   });
@@ -868,6 +920,7 @@ $('clientList').onclick = async e => {
   if (!del || !confirm(t('clients.confirm', { name: del.dataset.name }))) return;
   if (del.dataset.delete === state.id) { // открытая встреча: не дать автосохранению вернуть её
     clearTimeout(saving); saving = 0;
+    stopReading();
     Object.assign(state, { id: null, planReady: false, photo: null, variants: [], run: state.run + 1 });
   }
   await deleteMeeting(del.dataset.delete);
@@ -912,7 +965,12 @@ async function startHome() {
   state.plan.items = []; state.plan.openings = [];
   renderTexts();
   roomSize();
-  aiReady().then(ok => { state.ai = ok; refresh(); });
+  aiStatus().then(s => {
+    state.ai = s.photo; state.canRead = s.layout;
+    $('photoAi').hidden = !state.canRead;
+    if (state.screen === 'plan') drawPlan();
+    refresh();
+  });
   try {
     await heroShow('classic');
     $('storyResult').src = heroCache.classic[1];

@@ -36,15 +36,16 @@ export function isConvex(q) {
   });
 }
 
-/** Вырезает комнату из фото и распрямляет её до пропорций w×l. */
-export function straighten(photo, quad, w, l) {
-  const map = quadMap(quad), W = Math.round(900 * Math.min(1, w / l)), H = Math.round(W * l / w);
+/** Вырезает комнату из фото и распрямляет её до пропорций w×l. margin: поле вокруг комнаты в метрах. */
+export function straighten(photo, quad, w, l, margin = 0) {
+  const fw = w + 2 * margin, fl = l + 2 * margin;
+  const map = quadMap(quad), W = Math.round(900 * Math.min(1, fw / fl)), H = Math.round(W * fl / fw);
   const src = photo.getContext('2d').getImageData(0, 0, photo.width, photo.height);
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d'), out = g.createImageData(W, H);
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
-    const [px, py] = map((x + 0.5) / W, (y + 0.5) / H);
+    const [px, py] = map(((x + 0.5) / W * fw - margin) / w, ((y + 0.5) / H * fl - margin) / l);
     const sx = Math.round(px), sy = Math.round(py);
     if (sx < 0 || sy < 0 || sx >= src.width || sy >= src.height) { out.data[i + 3] = 0; continue; }
     const j = (sy * src.width + sx) * 4;
