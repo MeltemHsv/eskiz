@@ -5,10 +5,11 @@ Turns a hand-drawn room sketch into interior options during a client meeting.
 ## What it does
 
 1. **Sketch.** Take or choose a photo of a room drawn from above, or use the built-in example, and mark the four corners of the room.
-2. **Wishes.** Pick the room type, size and style, and note the client's name and wishes.
-3. **Plan.** Check the furniture plan over the straightened photo. Drag, rotate, resize, add or remove items. The app remarks on door, passage and room sizes against a chosen country's rules (sources in [standartlar](standartlar/README.md), in Azerbaijani), as a help and not a replacement for a licensed designer. The plan can be saved for AutoCAD as DXF, and a DXF with one rectangular room can be opened.
-4. **Options.** Get four 3D pictures in the chosen style. Change the light and view for all of them, or open one to change its colours, download it, or print a client sheet (PDF).
-5. **Proposal.** Choose a package and area, and save a priced proposal as a PDF. The built-in prices are only examples: enter your studio's own under "Studio details and prices".
+2. **Room.** Pick the room type, size and style, and note the client's name.
+3. **Wishes.** Write what the client asks for, one wish per line. The app checks each one it understands against the room and the chosen rules, and shows what to change.
+4. **Plan.** Check the furniture plan over the straightened photo. Drag, rotate, resize, add or remove items. The app remarks on door, passage and room sizes against a chosen country's rules (sources in [standartlar](standartlar/README.md), in Azerbaijani), as a help and not a replacement for a licensed designer. The plan can be saved for AutoCAD as DXF, and a DXF with one rectangular room can be opened.
+5. **Options.** Get four 3D pictures in the chosen style. Change the light and view for all of them, or open one to change its colours, download it, or print a client sheet (PDF).
+6. **Proposal.** Choose a package and area, and save a priced proposal as a PDF. The built-in prices are only examples: enter your studio's own under "Studio details and prices".
 
 Each meeting is saved in the browser (IndexedDB) and appears under "Clients". Meetings stay on that device and in that browser. The interface is in English, Russian and Azerbaijani.
 
@@ -40,7 +41,7 @@ One test covers the main flow: example drawing, four options, saved meeting. It 
 
 ## What does not work yet
 
-- **AI without a server.** AI features need a server that answers the `api/` addresses and holds the AI key. A local copy started as above has none (`api/status` says `{"ai":false}`), so:
+- **AI without a server.** AI features need a server that answers the `api/` addresses and holds the AI key. A local copy started as above has none (`api/status` says `{"ai":false}`; setup is in [server/README.md](server/README.md)), so:
   - Furniture is not read from your photo. The app places a typical layout for the chosen room, and you move it to match.
   - "Make photorealistic" calculates the light on your device. The app estimates 1 to 3 minutes per picture; without a graphics card it is much slower.
 - **Saving over plain HTTP from another device.** At an address like `http://192.168.1.5:8080` meetings are not saved, because browsers allow `crypto.randomUUID` only on HTTPS and `localhost`. To use a phone, serve the app over HTTPS.

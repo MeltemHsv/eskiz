@@ -21,6 +21,10 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
 
   await page.locator('#client').fill('Test client');
   await page.locator('#briefForm button.primary').click();
+  await page.locator('#wishes').fill('Lots of light');
+  await page.locator('#talkCheck').click();
+  await expect(page.locator('#verdicts > li')).toHaveCount(1);
+  await page.locator('#talkNext').click();
   await expect(page.locator('#planSvg .item')).toHaveCount(8);
 
   await page.locator('#generate').click();
@@ -40,6 +44,7 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
   await page.locator('#clients-link').click();
   const card = page.locator('#clientList .client');
   await expect(card.locator('h2')).toHaveText('Test client');
+  await expect(card).toContainText('Lots of light');
   await expect(card).toContainText('Likes the second option');
   await card.locator('.open').click();
   await expect(pictures).toHaveCount(4);
