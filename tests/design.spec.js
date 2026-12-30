@@ -98,6 +98,21 @@ test('palettes stay calm: muted colours, one colour family, one busy tile', asyn
   expect(bad).toEqual([]);
 });
 
+test('AI rooms are not washed out: real floors, not four white sofas', async ({ page }) => {
+  await page.goto('/');
+  const [floors, sofas] = await page.evaluate(async () => {
+    const { cleanDesigns } = await import('/design.js'), { lookOf } = await import('/catalog.js');
+    const plan = { w: 4, l: 5, openings: [], items: [{ type: 'sofa', x: 2, y: 1, rot: 0, w: 2, d: 0.9 }] };
+    const rows = ['planks', 'concrete', 'herringbone', 'planks'].map((floor, i) => ({ floor, wall: '#f2f4f1', accent: '#c5d1c2', floorColor: ['#e3e7e0', '#e5e2dc', '#dfded9', '#8a5a3a'][i], sofaColor: '#e5e8e3', wood: '#c4a482', rugColor: '#d9ded6', pop: '#6e8267' }));
+    const out = cleanDesigns(rows, 'scandi', plan, [0, 1, 2, 3].map(i => lookOf('scandi', i, false)));
+    return ['floorColor', 'sofa'].map(key => out.map(d => [1, 3, 5].map(k => parseInt(d[key].slice(k, k + 2), 16))));
+  });
+  for (const [r, g, b] of floors) expect((r + g + b) / 3).toBeLessThan(200);
+  for (const i of [0, 2]) expect(floors[i][0] - floors[i][2]).toBeGreaterThan(30);
+  expect(floors[3][0]).toBeLessThan(150);
+  expect(sofas.filter(([r]) => r < 180)).toHaveLength(2); // четыре белых дивана: два становятся заметными
+});
+
 test('AI designs reach the options, and other ideas keep the chosen one', async ({ page }) => {
   const asked = [];
   await page.route('**/api/status', route => route.fulfill({ json: { ai: false, layout: false, design: true } }));
