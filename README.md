@@ -40,8 +40,9 @@ One test covers the main flow: example drawing, four options, saved meeting. It 
 
 ## What does not work yet
 
-- **Reading the sketch.** The app does not recognise furniture in your photo. It places a typical layout for the chosen room, and you move it to match.
-- **AI pictures.** They need a server that answers `api/photo`, and that server (`serve.ps1`, mentioned in `ai.js`) is not in this repository. `api/status` therefore says `{"ai":false}`, and "Make photorealistic" calculates the light on your device instead. The app estimates 1 to 3 minutes per picture; without a graphics card it is much slower.
+- **AI without a server.** AI features need a server that answers the `api/` addresses and holds the AI key. A local copy started as above has none (`api/status` says `{"ai":false}`), so:
+  - Furniture is not read from your photo. The app places a typical layout for the chosen room, and you move it to match.
+  - "Make photorealistic" calculates the light on your device. The app estimates 1 to 3 minutes per picture; without a graphics card it is much slower.
 - **Saving over plain HTTP from another device.** At an address like `http://192.168.1.5:8080` meetings are not saved, because browsers allow `crypto.randomUUID` only on HTTPS and `localhost`. To use a phone, serve the app over HTTPS.
 
 ## Authors
