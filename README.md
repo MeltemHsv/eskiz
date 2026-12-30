@@ -6,8 +6,8 @@ Turns a hand-drawn room sketch into interior options during a client meeting.
 
 1. **Sketch.** Take or choose a photo of a room drawn from above, or use the built-in example, and mark the four corners of the room.
 2. **Wishes.** Pick the room type, size and style, and note the client's name and wishes.
-3. **Plan.** Check the furniture plan over the straightened photo. Drag, rotate, resize, add or remove items. The app remarks on door, passage and room sizes against a chosen country's rules, as a help and not a replacement for a licensed designer. The plan can be saved for AutoCAD as DXF, and a DXF with one rectangular room can be opened.
-4. **Options.** Get four 3D pictures in the chosen style. Open one to change its colours, light and view, download it, or print a client sheet (PDF).
+3. **Plan.** Check the furniture plan over the straightened photo. Drag, rotate, resize, add or remove items. The app remarks on door, passage and room sizes against a chosen country's rules (sources in [standartlar](standartlar/README.md), in Azerbaijani), as a help and not a replacement for a licensed designer. The plan can be saved for AutoCAD as DXF, and a DXF with one rectangular room can be opened.
+4. **Options.** Get four 3D pictures in the chosen style. Change the light and view for all of them, or open one to change its colours, download it, or print a client sheet (PDF).
 5. **Proposal.** Choose a package and area, and save a priced proposal as a PDF. The built-in prices are only examples: enter your studio's own under "Studio details and prices".
 
 Each meeting is saved in the browser (IndexedDB) and appears under "Clients". Meetings stay on that device and in that browser. The interface is in English, Russian and Azerbaijani.
