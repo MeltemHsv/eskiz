@@ -244,6 +244,7 @@ export function suit(look, words, style, i, wet) {
     if (out.feature === 'brick') out.feature = 'panels'; // цветной кирпич выглядит ненастоящим
     changed = named(tone.map((w, k) => `${w} ${HUES[c][3][k]}`));
   }
+  if (has('green') && !has('red') && ['red', 'orange'].some(c => isHue(out.pop, c))) out.pop = '#d9b678'; // красное с зелёным выглядит по-новогоднему
   for (const c of Object.keys(HUES)) if (has(`no ${c}`)) for (const k of [...big, 'pop', 'second', 'clad', 'tubOut', 'vessel', 'stone', 'led']) if (out[k] && isHue(out[k], c)) {
     out[k] = hex(36, 0.14, Math.max(hsl(out[k])[2], k === 'accent' || k === 'clad' ? 0.5 : 0));
     if (k === 'accent' || k === 'wall') { changed = named(PLAIN[i % 4]); delete out.name; }

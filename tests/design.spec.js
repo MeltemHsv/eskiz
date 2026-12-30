@@ -137,3 +137,19 @@ test('other arrangements stay inside the room, keep the openings and add no rema
   });
   for (const r of rooms) { expect(r, r.room).toMatchObject({ ok: true }); expect(r.n, r.room).toBeGreaterThan(0); }
 });
+
+test('a plan that already has two items overlapping does not get new overlaps when rearranged', async ({ page }) => {
+  await page.goto('/');
+  const out = await page.evaluate(async () => {
+    const { rearrange } = await import('/arrange.js'), { checkPlan } = await import('/check.js');
+    const it = (type, x, y, rot, w, d) => ({ type, x, y, rot, w, d });
+    const bath = { items: [it('bath', 0.87, 0.46, 0, 1.74, 0.93), it('washer', 2.06, 0.31, 90, 0.61, 0.62), it('basin', 2.12, 1.32, 90, 0.54, 0.55), it('toilet', 0.37, 1.71, 270, 0.48, 0.74), it('duct', 0.17, 1.07, 270, 0.45, 0.33)] };
+    const found = q => checkPlan(q, 'bathroom').issues.filter(i => ['overlap', 'doorway', 'swing', 'path'].includes(i.key)).map(i => `${i.key} ${[...(i.names || [])].sort()}`);
+    return [0.5, 0.9, 1.35, 1.6].map(t => {
+      const plan = { w: 2.4, l: 2.2, std: 'az', points: [], ...bath, openings: [{ type: 'door', wall: 2, t, w: 0.75, hinge: 1, swing: 'out' }] }, old = found(plan), lists = rearrange(plan, 'bathroom');
+      return { n: lists.length, old, fresh: lists.flatMap(items => found({ ...plan, items })).filter(s => !old.includes(s)) };
+    });
+  });
+  for (const r of out) { expect(r.old).toContain('overlap bath,duct'); expect(r.fresh).toEqual([]); }
+  expect(Math.max(...out.map(r => r.n))).toBeGreaterThan(0);
+});
