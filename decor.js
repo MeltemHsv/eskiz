@@ -66,7 +66,7 @@ export function ledUnder(g, w, d, y, m, sides = 'flr') {
 export function ledShelf(g, w, y, z, m) {
   if (!m.low) return false;
   line(g, w, 0.012, 0.02, 0, y, z, m.low);
-  halo(g, w, 0.54, 0.54, (px, py) => 0.27 - py, m.low, 0, y - 0.27, z - 0.178);
+  halo(g, w + 0.5, 0.54, 0.54, (px, py) => Math.hypot(0.27 - py, Math.max(0, Math.abs(px) - w / 2)), m.low, 0, y - 0.27, z - 0.178); // к краям свет гаснет мягко
   wash(g, [0, y - 0.005, z], [0, y - 0.4, z - 0.12], [1, 0, 0], w, m.low);
   return true;
 }
@@ -579,8 +579,8 @@ export function wallDecor(g, len, H, key, m, o, { busy, anchor, panel, margin, s
     let best = null;
     const n = panel ? Math.round(len / panel) : 0, tries = panel ? Array.from({ length: n }, (_, i) => -len / 2 + (i + 0.5) * len / n) : Array.from({ length: 81 }, (_, i) => (i / 80 - 0.5) * (len - w - 0.2));
     for (const x of tries) {
-      if (Math.abs(x) + w / 2 > len / 2 - 0.08) continue;
-      const base = Math.max(0, ...busy.filter(q => q.b > x - w / 2 - 0.06 && q.a < x + w / 2 + 0.06).map(q => q.top)), y = Math.max(base + 0.2, 1.55 - h / 2);
+      if (Math.abs(x) + w / 2 > len / 2 - 0.08) continue; // рядом с высокими шкафами держим 30 см: сбоку они закрыли бы край картины
+      const base = Math.max(0, ...busy.filter(q => { const gap = q.top > 1.9 && q.top < 9 ? 0.3 : 0.06; return q.b > x - w / 2 - gap && q.a < x + w / 2 + gap; }).map(q => q.top)), y = Math.max(base + 0.2, 1.55 - h / 2);
       if (y + h > H - 0.16) continue;
       const near = Math.min(1, len / 2 - Math.abs(x) - w / 2, ...busy.filter(q => q.top > 1.5).map(q => Math.max(q.a - x - w / 2, x - w / 2 - q.b)));
       const score = near + (anchor === undefined ? 0 : 2 * Math.exp(-Math.abs(x - anchor) * 5)) - y * 0.3;
