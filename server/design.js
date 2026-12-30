@@ -28,7 +28,7 @@ Rules:
 - For the other fields use exactly one of these words, never the explanation in brackets:
 ${Object.entries(fields).map(([k, v]) => `  ${k}: ${list(v)}`).join('\n')}
 - Models marked "fixed colour" keep their own colour, so build the palette around them.
-- name: two or three words. why: one short plain sentence for the client on why this suits the room${wishes.length ? ' and the wishes' : ''}, without mentioning measurements. Both in English (en), Russian (ru) and Azerbaijani (az).`;
+- name: two or three words about the idea of this design. The four names share no word and do not name the style or its region. why: one short plain sentence for the client on why this suits the room${wishes.length ? ' and the wishes' : ''}, without mentioning measurements. Both in English (en), Russian (ru) and Azerbaijani (az).`;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export async function design(env, body, { gemini, json, fail }) {
