@@ -1,68 +1,10 @@
-// Обмен с AutoCAD через DXF. Пишем самый простой вариант формата (R12), в миллиметрах.
-// Мебель, двери и окна записаны блоками с размерами в имени: после правки в AutoCAD их можно прочитать обратно.
+// Обмен с AutoCAD через DXF. Сам чертёж собирает drawing.js.
+// Мебель, двери, окна и розетки записаны блоками с размерами в имени: после правки в AutoCAD их можно прочитать обратно.
 import { ITEMS, OPENINGS } from './catalog.js';
-import { wallPoint } from './check.js';
+import { drawing, modelToDxf } from './drawing.js';
+import { POINTS } from './power.js';
 
-const MM = 1000, WALL = 180;
-const ANGLE = [0, 270, 180, 90]; // поворот блока проёма на каждой стене; в DXF ось Y смотрит вверх
-const cm = v => Math.round(v * 100);
-
-export function planToDxf(plan) {
-  const { w, l } = plan, W = w * MM, L = l * MM, out = [], blocks = new Map();
-  const put = (...pairs) => { for (let i = 0; i < pairs.length; i += 2) out.push(pairs[i], pairs[i + 1]); };
-  const n = v => (Math.round(v * 1000) / 1000).toString();
-  const line = (layer, x1, y1, x2, y2) => ['0', 'LINE', '8', layer, '10', n(x1), '20', n(y1), '30', '0', '11', n(x2), '21', n(y2), '31', '0'];
-  const box = (layer, x0, y0, x1, y1) => [...line(layer, x0, y0, x1, y0), ...line(layer, x1, y0, x1, y1), ...line(layer, x1, y1, x0, y1), ...line(layer, x0, y1, x0, y0)];
-  const label = (layer, x, y, size, value) => ['0', 'TEXT', '8', layer, '10', n(x), '20', n(y), '30', '0', '40', n(size), '1', value];
-  const inserts = [];
-  const insert = (name, layer, x, y, rot, shape) => {
-    blocks.set(name, { layer, shape });
-    inserts.push('0', 'INSERT', '8', layer, '2', name, '10', n(x), '20', n(y), '30', '0', '50', n(((rot % 360) + 360) % 360));
-  };
-
-  for (const it of plan.items) {
-    const a = it.w * MM / 2, b = it.d * MM / 2, type = it.type.toUpperCase();
-    const shape = box('FURNITURE', -a, -b, a, b);
-    if (['sofa', 'armchair', 'chair'].includes(it.type)) shape.push(...line('FURNITURE', -a, b - it.d * 220, a, b - it.d * 220)); // спинка
-    shape.push(...label('FURNITURE', -a + 40, -60, Math.min(120, a / 4), type));
-    insert(`${type}_${cm(it.w)}X${cm(it.d)}`, 'FURNITURE', it.x * MM, L - it.y * MM, -it.rot, shape);
-  }
-  for (const o of plan.openings) {
-    const h = o.w * MM / 2, [x, y] = wallPoint(plan, o, 0, 0), door = o.type === 'door';
-    const layer = door ? 'DOORS' : 'WINDOWS', shape = box(layer, -h, 0, h, WALL);
-    let name = `WINDOW_${cm(o.w)}`;
-    if (door) {
-      const swing = o.swing || 'in', s = o.hinge ? 1 : -1, d = swing === 'out' ? 1 : -1, r = o.w * MM;
-      name = `DOOR_${cm(o.w)}_${o.hinge ? 'R' : 'L'}_${swing.toUpperCase()}`;
-      if (swing === 'slide') shape.push(...line(layer, -h, -40, h, -40));
-      else {
-        // От закрытого полотна к открытому, против часовой стрелки
-        const shut = s < 0 ? 0 : 180, open = d > 0 ? 90 : 270, ccw = (open - shut + 360) % 360 === 90;
-        shape.push(...line(layer, s * h, 0, s * h, d * r));
-        shape.push('0', 'ARC', '8', layer, '10', n(s * h), '20', '0', '30', '0', '40', n(r), '50', n(ccw ? shut : open), '51', n(ccw ? open : shut));
-      }
-    } else shape.push(...line(layer, -h, WALL / 2, h, WALL / 2));
-    insert(name, layer, x * MM, L - y * MM, ANGLE[o.wall], shape);
-  }
-
-  put('0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$EXTMIN', '10', n(-WALL), '20', n(-WALL), '30', '0', '9', '$EXTMAX', '10', n(W + WALL), '20', n(L + WALL), '30', '0', '0', 'ENDSEC');
-  const layers = [['WALLS', 7], ['DOORS', 1], ['WINDOWS', 5], ['FURNITURE', 8], ['DIMENSIONS', 3]];
-  put('0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LTYPE', '70', '1', '0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0', '0', 'ENDTAB');
-  put('0', 'TABLE', '2', 'LAYER', '70', String(layers.length));
-  for (const [name, color] of layers) put('0', 'LAYER', '2', name, '70', '0', '62', String(color), '6', 'CONTINUOUS');
-  put('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'BLOCKS');
-  for (const [name, { layer, shape }] of blocks) {
-    put('0', 'BLOCK', '8', layer, '2', name, '70', '0', '10', '0', '20', '0', '30', '0', '3', name);
-    out.push(...shape);
-    put('0', 'ENDBLK', '8', layer);
-  }
-  put('0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
-  out.push(...box('WALLS', 0, 0, W, L), ...box('WALLS', -WALL, -WALL, W + WALL, L + WALL), ...inserts);
-  out.push(...label('DIMENSIONS', W / 2 - 200, L + WALL + 120, 160, String(Math.round(W))), ...label('DIMENSIONS', W + WALL + 120, L / 2, 160, String(Math.round(L))));
-  put('0', 'ENDSEC', '0', 'EOF');
-  return out.join('\r\n') + '\r\n';
-}
-
+export const planToDxf = (plan, options) => modelToDxf(drawing(plan, options));
 // ---------- чтение ----------
 const UNITS = { 1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1 };
 const isWall = s => /wall|стен|divar|duvar/i.test(s), isWindow = s => /window|glaz|окн|okn|p[əe]nc[əe]r[əe]/i.test(s);
@@ -117,8 +59,12 @@ export function dxfToPlan(text) {
   // Внутренняя грань стены: самая дальняя от края длинная линия не глубже 60 см
   const face = (axis, edge, dir) => {
     const len = axis ? x1 - x0 : y1 - y0;
-    const spots = walls.filter(s => Math.abs(s.a[axis] - s.b[axis]) * k < 0.01 && Math.abs(s.a[1 - axis] - s.b[1 - axis]) > len * 0.25)
-      .map(s => s.a[axis]).filter(v => (v - edge) * dir * k >= -0.001 && (v - edge) * dir * k <= 0.6);
+    const sums = new Map(); // окна и двери рвут линию стены, поэтому складываем куски на одной прямой
+    for (const s of walls) if (Math.abs(s.a[axis] - s.b[axis]) * k < 0.01) {
+      const at = Math.round(s.a[axis] * k * 200) / 200 / k;
+      sums.set(at, (sums.get(at) || 0) + Math.abs(s.a[1 - axis] - s.b[1 - axis]));
+    }
+    const spots = [...sums].filter(([, sum]) => sum > len * 0.25).map(([v]) => v).filter(v => (v - edge) * dir * k >= -0.006 && (v - edge) * dir * k <= 0.6);
     return spots.length ? spots.reduce((m, v) => ((v - m) * dir > 0 ? v : m)) : null;
   };
   const left = face(0, x0, 1), right = face(0, x1, -1), low = face(1, y0, 1), high = face(1, y1, -1);
@@ -127,7 +73,7 @@ export function dxfToPlan(text) {
   if (!(w >= 2 && w <= 9 && l >= 2 && l <= 9)) fail('size', { w, l });
   const at = ([x, y]) => [(x - left) * k, (high - y) * k];
 
-  const items = [], openings = [];
+  const items = [], openings = [], points = [];
   const wallOf = ([x, y]) => { const d = [Math.abs(y), Math.abs(w - x), Math.abs(l - y), Math.abs(x)], wall = d.indexOf(Math.min(...d)); return { wall, far: d[wall], t: wall % 2 ? y : x }; };
   const addOpening = (type, p, size, more = {}) => {
     const { wall, far, t } = wallOf(p);
@@ -142,6 +88,8 @@ export function dxfToPlan(text) {
           items.push({ type, x: p[0], y: p[1], rot: ((Math.round(-(e.a || 0)) % 360) + 360) % 360, w: item[2] / 100 * Math.abs(e.sx || 1), d: item[3] / 100 });
         continue;
       }
+      const spot = /^(SOCKET|SWITCH|GAS|SINK)_/.exec(name)?.[1].toLowerCase();
+      if (spot) { const { wall, far, t } = wallOf(p); if (far < 0.3) points.push({ type: spot, wall, t: round(t), w: POINTS[spot].w }); continue; }
       const own = /^(DOOR|WINDOW)_(\d+)(?:_([LR])_(IN|OUT|SLIDE))?/.exec(name);
       if (own) addOpening(own[1].toLowerCase(), p, own[2] / 100, own[3] ? { hinge: own[3] === 'R' ? 1 : 0, swing: own[4].toLowerCase() } : {});
     }
@@ -161,5 +109,5 @@ export function dxfToPlan(text) {
       if (Math.abs(wall % 2 ? a[0] - b[0] : a[1] - b[1]) < 0.05) addOpening('window', p, size);
     }
   }
-  return { w, l, items, openings };
+  return { w, l, items, openings, points };
 }

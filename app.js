@@ -10,6 +10,7 @@ import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power.js';
 import { judgeAll, looks, parseAsk } from './wishes.js';
 import { dxfToPlan, planToDxf } from './dxf.js';
+import { drawing, drawingSvg } from './drawing.js';
 import { deleteMeeting, getMeeting, listMeetings, putMeeting } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -87,8 +88,8 @@ function renderTexts() {
       [v.wall, v.accent, v.sofa, v.wood, v.pop].map(c => `<b style="background:${c}"></b>`).join('')}</i><em>${t('style.' + k)}</em></span></label>`;
   }).join('');
   $('styleSwitch').innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${t('style.' + k)}</option>`).join('');
-  $('palette').innerHTML = [...Object.keys(ITEMS), ...Object.keys(OPENINGS), ...Object.keys(POINTS)]
-    .map(k => `<button type="button" data-add="${k}">${t('item.' + k)}</button>`).join('');
+  $('palette').innerHTML = [['items', ITEMS], ['openings', OPENINGS], ['points', POINTS]].map(([key, list]) => `<h3>${t('add.' + key)}</h3><div>${
+    Object.keys(list).map(k => `<button type="button" data-add="${k}">${glyph(k)}<span>${t('item.' + k)}</span></button>`).join('')}</div>`).join('');
   $('stdSwitch').innerHTML = $('talkStd').innerHTML = Object.keys(STANDARDS).map(k => `<option value="${k}">${t('std.' + k)}</option>`).join('');
   $('heroStyles').innerHTML = Object.keys(STYLES)
     .map(k => `<button data-style="${k}" aria-pressed="${k === heroStyle}">${t('style.' + k)}</button>`).join('');
@@ -338,8 +339,8 @@ function drawAlign() {
   const { width: w, height: h } = state.photo, r = Math.max(w, h) / 45;
   $('align').setAttribute('viewBox', `0 0 ${w} ${h}`);
   $('align').innerHTML = `<image href="${state.photo.toDataURL('image/jpeg', .85)}" width="${w}" height="${h}"/>
-    <polygon fill="#c2321f22" stroke="#c2321f" stroke-width="${r / 5}"/>` +
-    state.quad.map((_, i) => `<circle class="handle" data-i="${i}" r="${r}" fill="#fff" fill-opacity=".55" stroke="#c2321f" stroke-width="${r / 4}"/>`).join('');
+    <polygon fill="#2f55e822" stroke="#2f55e8" stroke-width="${r / 5}"/>` +
+    state.quad.map((_, i) => `<circle class="handle" data-i="${i}" r="${r}" fill="#fff" fill-opacity=".55" stroke="#2f55e8" stroke-width="${r / 4}"/>`).join('');
   placeHandles();
 }
 function placeHandles() {
@@ -398,6 +399,16 @@ function itemSvg(it, i, on) {
   const label = it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : 0}">${name}</text>` : '';
   return `<g class="item ${it.type} ${on ? 'on' : ''}" data-item="${i}" transform="translate(${it.x} ${it.y}) rotate(${it.rot})">${s}${label}</g>`;
 }
+/** Значок для кнопки «Добавить»: тот же знак, что и на плане. */
+function glyph(type) {
+  let svg, box;
+  if (ITEMS[type]) {
+    const { w, d } = ITEMS[type], m = Math.max(w, d) * 1.12;
+    svg = itemSvg({ type, x: 0, y: 0, rot: 0, w, d }, 0, false).replace(/<text.*?<\/text>/, ''); box = [-m / 2, -m / 2, m, m];
+  } else if (OPENINGS[type]) { svg = openingSvg({ type, wall: 0, t: 0, w: 0.9 }, 0, false, { w: 0, l: 0 }); box = [-.6, -.25, 1.2, 1.2]; }
+  else { svg = pointSvg({ type, wall: 0, t: 0, w: POINTS[type].w }, 0, false, { w: 0, l: 0 }).replace(/<title>.*?<\/title>/, ''); box = type === 'sink' ? [-.35, -.08, .7, .7] : [-.17, -.07, .34, .34]; }
+  return `<svg viewBox="${box.join(' ')}" aria-hidden="true">${svg.replace(/data-(item|opening|point)="0"/, '')}</svg>`;
+}
 function openingSvg(o, i, on, { w, l }) {
   const h = o.w / 2;
   const at = [[o.t, 0, 0], [w, o.t, 90], [o.t, l, 180], [0, o.t, 270]][o.wall];
@@ -445,6 +456,9 @@ function drawPlan(moving = false) {
   $('planSvg').setAttribute('viewBox', planBox());
   const checked = checkPlan(state.plan, state.room);
   $('planSvg').innerHTML = planMarkup(true) + zoneMarkup(checked.issues);
+  $('planStage').hidden = !!state.sheet; $('sheetStage').hidden = !state.sheet;
+  document.querySelectorAll('#planView button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.view === 'sheet') === !!state.sheet));
+  if (state.sheet) drawSheet();
   drawCheck(checked);
   drawLight();
   if (moving !== true) { drawPower(); drawCountries(); drawKept(); }
@@ -567,6 +581,8 @@ const amount = (v, unit) => (unit === 'm2' ? `${num(v)} ${t('m2')}` : size(v));
 const issueText = it => t('issue.' + it.key, { names: itemNames(it.names || []), have: amount(it.vars.have, it.vars.unit), need: amount(it.vars.need, it.vars.unit) });
 function drawCheck({ rules, issues }) {
   const { std } = state.plan;
+  $('checkBadge').textContent = issues.length || '✓';
+  $('checkBadge').className = issues.length ? 'warn' : 'fine-ok';
   $('checkTitle').textContent = issues.length ? t('check.count', { n: issues.length }) : t('check.ok');
   $('stdSwitch').value = std;
   $('stdNote').innerHTML = t('stdNote.' + std) + (STANDARDS[std].url ? ` <a href="${STANDARDS[std].url}" target="_blank" rel="noopener">${t('check.source')}</a>` : '');
@@ -639,9 +655,41 @@ $('issues').onclick = e => {
   planChanged();
 };
 
-// ---------- AutoCAD ----------
+// ---------- чертёж и AutoCAD ----------
+/** Подписи чертежа на языке приложения. */
+function sheetOptions() {
+  const { w, l, h } = state.plan, mm = v => Math.round(v * 1000), made = new Date().toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const info = [[t('draw.project'), [roomName(), state.client].filter(Boolean).join(', ')], [t('draw.room'), `${mm(w)} x ${mm(l)} x ${mm(h || ROOM_H)}`], [t('draw.area'), `${num(roomArea())} ${t('m2').replace('²', '2')}`]];
+  const { name, contact } = studio;
+  if (name) info.push([t('draw.studio'), [name, contact].filter(Boolean).join(', ')]);
+  info.push([t('draw.date'), made], [t('draw.scale'), '1:50'], [t('draw.note'), t('draw.noteText')]);
+  return { names: k => t('item.' + k), info, words: ['no', 'item', 'n', 'w', 'd'].map(k => t('draw.' + k)) };
+}
+function drawSheet() {
+  const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions()));
+  $('sheetSvg').setAttribute('viewBox', box);
+  $('sheetSvg').innerHTML = markup;
+}
+/** Печать в масштабе 1:50: лист A4, если чертёж на него помещается, иначе A3. */
+$('sheetPrint').onclick = () => {
+  const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions())), [, , w, h] = box.split(' ').map(v => v / 50), wide = w > h;
+  const small = Math.max(w, h) <= 281 && Math.min(w, h) <= 194;
+  $('sheet').innerHTML = `<style>@page { size: ${small ? 'A4' : 'A3'} ${wide ? 'landscape' : 'portrait'}; margin: 7mm; } #sheet svg.sheet { width: ${w}mm; height: ${h}mm; max-height: none; }</style><svg class="sheet" viewBox="${box}">${markup}</svg>`;
+  print();
+};
+/** Под планом один раздел за раз: нормы, электрика или свет. */
+function showTab(name) {
+  document.querySelectorAll('#planTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));
+  document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== name; });
+}
+showTab('check');
+$('planTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); };
+$('planView').onclick = e => {
+  const { view } = e.target.dataset;
+  if (view) { state.sheet = view === 'sheet'; drawPlan(); }
+};
 $('dxfSave').onclick = () => {
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([planToDxf(state.plan)], { type: 'application/dxf' }));
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([planToDxf(state.plan, sheetOptions())], { type: 'application/dxf' }));
   a.href = url; a.download = `eskiz-${state.room}.dxf`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -653,10 +701,10 @@ async function openDxf(e) {
   if (!file) return;
   message.textContent = '';
   try {
-    const { w, l, items, openings } = dxfToPlan(await file.text());
+    const { w, l, items, openings, points } = dxfToPlan(await file.text());
     stopReading(); state.read = null; // план из чертежа важнее чтения наброска
-    Object.assign(state.plan, { w, l, items, openings, points: [] });
-    items.forEach(fit); openings.forEach(fitOpening);
+    Object.assign(state.plan, { w, l, items, openings, points });
+    items.forEach(fit); openings.forEach(fitOpening); points.forEach(fitPoint);
     state.sel = state.fit = null;
     $('roomW').value = w; $('roomL').value = l;
     state.variants = []; state.fav = null; state.run++;
@@ -676,7 +724,7 @@ async function openDxf(e) {
 }
 document.querySelectorAll('[data-dxf]').forEach(el => { el.onchange = openDxf; });
 $('palette').onclick = e => {
-  const type = e.target.dataset.add, { w, l, items, openings } = state.plan;
+  const type = e.target.closest('[data-add]')?.dataset.add, { w, l, items, openings } = state.plan;
   if (!type) return;
   if (ITEMS[type]) {
     const it = fit({ type, x: w / 2, y: l / 2, rot: 0, w: ITEMS[type].w, d: ITEMS[type].d });
