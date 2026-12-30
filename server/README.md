@@ -19,7 +19,7 @@ Never put the key or the password in chat, in code or on GitHub.
 
 Create an API key in [Google AI Studio](https://aistudio.google.com/). Then choose:
 
-- **Without billing:** only sketch reading and design choice work, within a daily limit. Set `PHOTO_MODEL` to `off`, so the app keeps making pictures on the device instead of failing. On the free tier Google may use the sketches to improve its products and people may review them, so do not send client drawings. The client's wishes are sent too when designs are made; the app first removes the client's name, phone numbers, email addresses and links.
+- **Without billing:** only sketch reading and design choice work, within a daily limit. Set `PHOTO_MODEL` to `off`, so the app keeps making pictures on the device instead of failing. On the free tier Google may use the sketches to improve its products and people may review them, so do not send client drawings. When designs are made, the text of the client's wishes is not sent, only key words from a fixed list in `design.js` (colours, materials, mood, pets, children, storage).
 - **With billing:** pictures work too, and Google does not use the content to improve its products. Set a monthly spending limit.
 
 ## On your computer
