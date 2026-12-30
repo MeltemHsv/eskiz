@@ -302,4 +302,5 @@ textarea { width: 100%; resize: vertical; }
   .planner .stage { order: 0; }
   .planner aside .selected { order: 1; min-height: 0; }
   .planner .check { order: 2; margin-top: 8px; }
-}
+}.looks { gap: 8px 32px; }
+.looks fieldset { margin-bottom: 20px; }
