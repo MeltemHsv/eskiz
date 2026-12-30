@@ -5,7 +5,7 @@ import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
 import { cleanDesigns, FORMS, ownDesign, suit, wishWords } from './design.js';
-import { rearrange } from './arrange.js';
+import { conform, rearrange } from './arrange.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { typical } from './layouts.js';
@@ -702,8 +702,16 @@ const amount = (v, unit) => (unit === 'm2' ? `${num(v)} ${t('m2')}` : size(v));
 const BY_BUILT = ['overlap', 'doorway', 'swing', 'window', 'pointHidden']; // причина не мебель, а сама конструкция: слова другие
 const wording = it => it.key + (it.built && BY_BUILT.includes(it.key) ? 'B' : ''), fixText = it => t('fix.' + wording(it));
 const issueText = it => t('issue.' + wording(it), { names: itemNames(it.names || []), have: amount(it.vars.have, it.vars.unit), need: amount(it.vars.need, it.vars.unit) });
+/** Переставляет мебель на плане так, чтобы замечаний не осталось. Отпечаток плана: чтобы не обещать это второй раз. */
+$('conform').onclick = () => {
+  const items = conform(state.plan, state.room, keptTypes());
+  if (items) { state.plan.items = items; state.sel = null; } else state.noFix = planPrint(state.plan);
+  drawPlan(); save();
+};
 function drawCheck({ rules, issues }) {
-  const { std } = state.plan;
+  const { std } = state.plan, movable = issues.some(i => i.zone || i.names), tried = state.noFix === planPrint(state.plan);
+  $('conform').hidden = !movable || tried || state.plan.items.every(isBuilt);
+  $('conformNote').textContent = movable && tried ? t('conform.no') : '';
   $('checkBadge').textContent = issues.length || '✓';
   $('checkBadge').className = issues.length ? 'warn' : 'fine-ok';
   $('checkTitle').textContent = issues.length ? t('check.count', { n: issues.length }) : t('check.ok');
@@ -797,16 +805,16 @@ function drawSheet() {
   const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions()));
   $('sheetSvg').setAttribute('viewBox', box);
   $('sheetSvg').innerHTML = markup;
-  const stage = $('sheetStage');
+  const stage = $('sheetScroll');
   if (!stage.scrollLeft) stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2; // на телефоне сразу видна середина комнаты
   sheetEdges();
 }
 function sheetEdges() { // бледный край там, где чертёж продолжается
-  const { scrollLeft: at, scrollWidth, clientWidth, style } = $('sheetStage'), px = v => `${Math.min(36, Math.max(0, v))}px`;
+  const { scrollLeft: at, scrollWidth, clientWidth, style } = $('sheetScroll'), px = v => `${Math.min(36, Math.max(0, v))}px`;
   style.setProperty('--l', px(at));
   style.setProperty('--r', px(scrollWidth - clientWidth - at));
 }
-$('sheetStage').onscroll = sheetEdges;
+$('sheetScroll').onscroll = sheetEdges;
 /** Печать в масштабе 1:50: лист A4, если чертёж на него помещается, иначе A3. */
 $('sheetPrint').onclick = () => {
   const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions())), [, , w, h] = box.split(' ').map(v => v / 50), wide = w > h;
@@ -965,24 +973,28 @@ async function designs(run, more) {
   return list || own();
 }
 
+/** Что клиент решил оставить по-своему, хотя есть замечания. */
+const keptTypes = () => (state.verdicts || []).filter(v => v.choice === 'own' && v.ask.what && !v.own.missing).map(v => v.ask.what);
 async function generate(more) {
   more = more === true;
   if (state.plan.items.every(isBuilt)) {
     $('planError').textContent = t('plan.empty');
     return;
   }
-  const run = ++state.run, corner = bestCorner(state.plan), style = STYLES[state.style];
+  // Каждый вариант рисуем по нормам. Точный план из AutoCAD и то, что клиент просил оставить по-своему, не двигаем
+  const fixed = state.imported ? null : conform(state.plan, state.room, keptTypes()), plan = fixed ? { ...state.plan, items: fixed } : state.plan;
+  const run = ++state.run, corner = bestCorner(plan), style = STYLES[state.style];
   // Третий и четвёртый варианты предлагают другую расстановку. Точный план из AutoCAD и план, исправленный по пожеланиям, не трогаем
   const placed = state.verdicts?.some(v => !v.own.missing && !v.own.same) || (state.base && planPrint(state.base) !== planPrint(state.plan)); // пожелание о расстановке
-  const moves = state.imported || placed ? [] : rearrange(state.plan, state.room), from = planPrint(state.plan);
+  const moves = state.imported || placed ? [] : rearrange(plan, state.room), from = planPrint(state.plan);
   if (more && state.seed % 2) moves.reverse();
   // В ванной смена цвета с той же точки выглядит как одна и та же картинка, поэтому виды там чередуются
-  const views = isWet(state.plan) ? viewCorners(state.plan) : [corner], used = [];
+  const views = isWet(plan) ? viewCorners(plan) : [corner], used = [];
   const place = i => {
     const items = moves[i - 2], wide = items ? viewCorners({ ...state.plan, items }) : views;
     const at = !items ? wide[i % wide.length] : (isWet(state.plan) ? wide.find(c => !used.includes(c)) : null) ?? wide[0];
     if (items) used.push(at);
-    return items ? { moved: items, movedFrom: from, corner: at } : { corner: at };
+    return items || fixed ? { moved: items || fixed, movedFrom: from, fixed: !!fixed, corner: at } : { corner: at };
   };
   // «Другие идеи»: понравившийся вариант остаётся на месте
   const keep = more && state.fav !== null ? { i: state.fav, v: state.variants[state.fav] } : null;
@@ -1025,7 +1037,7 @@ $('styleSwitch').onchange = e => {
 const shown = v => v.photo || v.preview || v.url;
 const busyText = v => (state.ai ? t('ai.busy') : t('trace.busy', { n: Math.round((v.progress || 0) * 100) }));
 
-const movedNote = v => (planOf(v) !== state.plan ? `<p class="why">${t('design.moved')}</p>` : '');
+const movedNote = v => (planOf(v) !== state.plan ? `<p class="why">${t(v.fixed ? 'design.fixed' : 'design.moved')}</p>` : '');
 function drawVariants() {
   const { variants } = state;
   markSteps();
@@ -1483,7 +1495,7 @@ async function saveNow() {
       id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, read, quad, under, fav, offer: { ...offer },
       asks: structuredClone(asks), base: structuredClone(base), applied,
       plan: structuredClone(state.plan), photo: state.photo.toDataURL('image/jpeg', .85),
-      variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, base: v.base, moved: v.moved, movedFrom: v.movedFrom, corner: v.corner, url: v.url, photo: v.photo })),
+      variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, base: v.base, moved: v.moved, movedFrom: v.movedFrom, fixed: v.fixed, corner: v.corner, url: v.url, photo: v.photo })),
     });
     $('saveError').textContent = '';
   } catch (err) {
