@@ -181,8 +181,9 @@ export function checkPlan(plan, room, only) {
   for (const it of items) if (it.w > Math.max(w, l) + 0.005 || Math.min(it.w, it.d) > Math.min(w, l) + 0.005) add('big', null, {}, { names: [it.type] });
   const pair = (a, b, x, y) => (a.type === x && b.type === y) || (a.type === y && b.type === x);
   solid.forEach((a, i) => solid.slice(i + 1).forEach(b => {
-    if (pair(a, b, 'chair', 'dining') || pair(a, b, 'chair', 'desk') || (isBuilt(a) && isBuilt(b))) return; // колонна и короб часто стоят вплотную
-    if (overlap(body(a), body(b), 0.03)) add('overlap', null, {}, { names: [a.type, b.type], zone: body(b) });
+    if (isBuilt(a) && isBuilt(b)) return; // колонна и короб часто стоят вплотную
+    const tucked = pair(a, b, 'chair', 'dining') || pair(a, b, 'chair', 'desk'); // стул задвигают под стол, но не весь
+    if (overlap(body(a), body(b), tucked ? 0.32 : 0.03)) add('overlap', null, {}, { names: [a.type, b.type], zone: body(b) });
   }));
   for (const o of windows) {
     const front = wallRect(plan, o, -o.w / 2 + 0.05, o.w / 2 - 0.05, 0.3), tall = solid.filter(it => ITEMS[it.type].tall && overlap(front, body(it)));

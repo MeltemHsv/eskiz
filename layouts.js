@@ -1,0 +1,156 @@
+// Типовая расстановка для комнаты любого размера. Привычная схема из catalog.js остаётся, пока она подходит.
+// Если мебель мешает двери, стоит друг на друге или до неё не пройти, перебираем схемы: другая сторона, меньше размер, меньше предметов.
+import { ITEMS, ROOMS } from './catalog.js';
+import { checkPlan, ROOM_H, seenFromDoor, windowHeight } from './check.js';
+
+// Эти замечания о самой комнате: мебелью их не исправить
+const ROOM_ONLY = ['area', 'width', 'height', 'glazing', 'door'];
+const COST = { fact: 9, must: 5, own: 5, soft: 6, comfort: 6 };
+const thing = ([type, x, y, rot, w = ITEMS[type].w, d = ITEMS[type].d]) => ({ type, x, y, rot, w, d });
+const hole = ([type, wall, t, w, swing, hinge]) => ({ type, wall, t, w, ...(swing && { swing }), ...(hinge && { hinge }) });
+
+function inside({ w, l }, it) {
+  const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), hw = (it.w * c + it.d * s) / 2, hd = (it.w * s + it.d * c) / 2;
+  const keep = (v, half, len) => (half * 2 > len ? len / 2 : Math.min(len - half, Math.max(half, v)));
+  return { ...it, x: keep(it.x, hw, w), y: keep(it.y, hd, l) };
+}
+function insideWall({ w, l }, o) {
+  const len = o.wall % 2 ? l : w, ow = Math.min(o.w, len - 0.2);
+  return { ...o, w: ow, t: Math.min(len - ow / 2 - 0.05, Math.max(ow / 2 + 0.05, o.t)) };
+}
+/** Та же схема, отражённая по диагонали: верхняя стена становится левой. */
+const flip = ({ items, openings }) => ({
+  items: items.map(it => ({ ...it, x: it.y, y: it.x, rot: (270 - it.rot + 360) % 360 })),
+  openings: openings.map(o => ({ ...o, wall: 3 - o.wall, ...(o.type === 'door' && { hinge: o.hinge ? 0 : 1 }) })),
+});
+
+/** Ширина окна, при которой света хватает по норме 1:8, с шагом 10 см. */
+const daylight = (w, l, h) => Math.ceil(w * l / 8 / windowHeight(h) * 10 - 0.01) / 10;
+
+// ---------- схемы ----------
+// Каждая: список {items, openings, less}. less: насколько схема беднее полной, чтобы при равных замечаниях побеждала полная
+function* living(w, l, glass) {
+  // Диван напротив телевизора, между ними 2–4 м. В глубокой комнате диван отходит от стены
+  const deep = Math.min(l, 4.6), win = Math.max(Math.min(1.8, l - 1.6), glass);
+  for (const sofa of [2.2, 1.85, 1.6]) for (const side of [0, 1, 2]) for (const extra of w >= 6 ? [4, 3, 2, 1, 0] : [3, 2, 1, 0]) for (const door of [l - 0.8, l - 0.6]) {
+    const table = extra > 3, cx = table ? w / 2 + 0.95 : [w / 2, sofa / 2 + 0.75, sofa / 2 + 0.1][side], rug = Math.min(2.6, w - 0.4, sofa + 0.6), tv = Math.min(1.8, sofa), sy = deep - 0.6, mid = deep / 2 + 0.1;
+    const items = [['rug', cx, mid - 0.05, 0, rug, Math.min(1.8, deep - 2)], ['sofa', cx, sy, 180, sofa], ['coffee', cx, mid, 0, sofa > 2 ? 1.1 : 0.8, sofa > 2 ? 0.6 : 0.5], ['tv', cx, 0.3, 0, tv]];
+    if (extra > 1) items.push(['armchair', cx - sofa / 2 - 0.55, mid, 270]);
+    if (extra) items.push(side ? ['lamp', cx + sofa / 2 + 0.3, sy + 0.15, 0] : ['lamp', cx + sofa / 2 + 0.4, sy + 0.15, 0]);
+    if (table) { // в просторной комнате у окна встаёт обеденный стол
+      const x = 1.35, y = l / 2 + 0.25;
+      items.push(['dining', x, y, 90]);
+      for (const k of [-1, 1]) items.push(['chair', x - 0.7, y + k * 0.42, 270], ['chair', x + 0.7, y + k * 0.42, 90]);
+    }
+    if (extra > 2) items.push(['shelf', 0.22, 0.65, 270]);
+    if (extra) items.push(cx - sofa / 2 > 0.7 ? ['plant', 0.4, l - 0.4, 0] : ['plant', 0.35, 0.35, 0]);
+    yield { items, openings: [['window', 3, Math.max(l / 2 + 0.25, 1.3 + win / 2), win], ['door', 1, door, 0.9]], less: (2.2 - sofa) * 2 + (4 - extra) * 0.8 + side * 0.1 };
+  }
+}
+function* bedroom(w, l, glass) {
+  const win = Math.max(Math.min(1.5, l - 1), glass);
+  for (const bed of [1.8, 1.6, 1.4, 0.9]) for (const at of [0, 1]) for (const closet of [1.8, 1.5, 1.2, 0.9, 0]) for (const where of closet ? ['left', 'foot', 'footRight'] : ['no']) for (const door of [l - 1.25, l - 0.6]) {
+    const small = bed < 1.3, long = small ? 2 : 2.1;
+    if (at === 0 && small) continue; // односпальную ставим к стене
+    const cx = at ? (small ? bed / 2 + 0.03 : bed / 2 + 0.72) : w / 2, items = [];
+    if (!small && w - 0.3 > bed) items.push(['rug', cx, 1.7, 0, Math.min(2.6, w - 0.3), 1.8]);
+    items.push(['bed', cx, long / 2 + 0.07, 0, bed, long]);
+    for (const s of small ? [1] : [-1, 1]) if (cx + s * (bed / 2 + 0.3) - 0.225 > 0.02 && cx + s * (bed / 2 + 0.3) + 0.225 < w - 0.02) items.push(['night', cx + s * (bed / 2 + 0.3), 0.25, 0]);
+    if (where === 'left') items.push(['wardrobe', 0.33, l - closet / 2 - 0.05, 270, closet]);
+    if (where === 'foot') items.push(['wardrobe', closet / 2 + 0.05, l - 0.33, 180, closet]);
+    if (where === 'footRight') items.push(['wardrobe', w - closet / 2 - 0.05, l - 0.33, 180, closet]);
+    for (const gate of where === 'foot' ? [['door', 1, door, 0.9], ['door', 2, w - 0.6, 0.9]] : [['door', 1, door, 0.9]])
+      yield { items, openings: [['window', 3, Math.max(1.1, win / 2 + 0.15), win], gate], less: (1.8 - bed) * 4 + (closet ? (1.8 - closet) * 2 : 5) + at * 0.2 + (gate[1] === 2 ? 0.3 : 0) };
+  }
+}
+function* kitchen(w, l, glass) {
+  const win = Math.max(Math.min(1.6, l - 1.4), glass);
+  for (const run of [2.8, 2.4, 2, 1.8]) for (const [long, deep, seats] of [[1.6, 0.9, 4], [1.4, 0.8, 4], [1.2, 0.8, 4], [1.2, 0.7, 2], [0.8, 0.7, 2], [0.7, 0.6, 1], [0, 0, 0]]) for (const place of long ? ['middle', 'left', 'low'] : ['no']) for (const door of [l - 0.8, l - 0.6]) for (const plant of [1, 0]) {
+    if (run > w - 0.02 || run > w * 0.86 && run > 1.8) continue;
+    const items = [['kitchen', run + 0.6 > w ? run / 2 + 0.02 : Math.min(w / 2 + 0.6, w - run / 2 - 0.02), 0.33, 0, run]], seat = (x, y, rot) => items.push(['chair', x, y, rot]);
+    if (place === 'middle' && seats === 4) { // проход вокруг стола
+      const cx = w / 2, cy = l - 0.9 - deep / 2, k = long * 0.26;
+      items.push(['dining', cx, cy, 0, long, deep]);
+      for (const s of [-1, 1]) { seat(cx + s * k, cy - deep / 2 - 0.25, 0); seat(cx + s * k, cy + deep / 2 + 0.25, 180); }
+    } else if (place === 'middle') continue;
+    else if (place === 'left') { // длинной стороной к левой стене, под окном
+      const cy = l - Math.max(long / 2 + 0.1, seats === 4 ? long / 2 + 0.6 : 0), cx = deep / 2 + 0.02;
+      items.push(['dining', cx, cy, 90, long, deep]);
+      if (seats === 1) seat(cx + deep / 2 + 0.25, cy, 90);
+      else for (const s of [-1, 1]) seat(cx + deep / 2 + 0.25, cy + s * long * 0.26, 90);
+      if (seats === 4) for (const s of [-1, 1]) seat(cx, cy + s * (long / 2 + 0.25), s < 0 ? 0 : 180);
+    } else { // узкой стороной к нижней стене
+      if (seats === 1) continue;
+      const cx = deep / 2 + 0.95, cy = l - long / 2 - 0.02;
+      items.push(['dining', cx, cy, 90, long, deep]);
+      for (const k of seats === 4 ? [-1, 1] : [0]) for (const s of [-1, 1]) seat(cx + s * (deep / 2 + 0.25), cy + k * long * 0.26, s < 0 ? 270 : 90);
+    }
+    if (plant) items.push(place === 'middle' ? ['plant', 0.45, l - 0.45, 0] : ['plant', w - 0.4, l - 0.35, 0]);
+    yield { items, openings: [['window', 3, Math.max(l / 2, win / 2 + 0.75), win], ['door', 1, door, 0.9]], less: (2.8 - run) * 2 + (4 - seats) + (1.6 - long) + (place === 'middle' ? 0 : 0.3) + (plant ? 0 : 0.4) };
+  }
+}
+function* office(w, l, glass) {
+  const win = Math.max(Math.min(1.6, l - 0.8), glass);
+  for (const desk of [1.4, 1.2, 1]) for (const extra of [3, 2, 1, 0]) for (const door of [l - 0.8, l - 0.6]) for (const at of [w / 2, desk / 2 + 0.05]) {
+    const items = [['rug', w / 2, l / 2, 0, Math.min(2.6, w - 0.5), Math.min(1.8, l - 1.2)], ['desk', at, 0.42, 0, desk], ['chair', at, 1, 180]];
+    if (extra) items.push(['shelf', w - 0.25, 0.6, 90, w > 2.8 ? 1 : 0.8]);
+    if (extra > 1) items.push(['armchair', 0.7, l - 0.7, 225]);
+    if (extra > 2) items.push(['lamp', 1.45, l - 0.3, 0], ['plant', 0.4, 0.4, 0]);
+    yield { items, openings: [['window', 3, l / 2, win], ['door', 1, door, 0.9]], less: (1.4 - desk) * 3 + (3 - extra) * 0.8 };
+  }
+}
+function* bathroom(w, l) {
+  // Мокрая зона у дальней стены, унитаз сбоку, раковина напротив двери или рядом с ней
+  const wet = [['bath', 1.7, 0.75], ['bath', 1.6, 0.7], ['bath', 1.5, 0.7], ['shower', 1.2, 0.8], ['shower', 0.9, 0.9], ['shower', 0.8, 0.8]];
+  for (const [n, [type, long, deep]] of wet.entries()) for (const upright of long > deep ? [0, 1] : [0]) for (const washer of [1, 0]) for (const [basin, bowl, seat] of [[0.6, 0.48, 0.68], [0.5, 0.42, 0.68], [0.45, 0.35, 0.54]]) for (const near of [0, 1]) for (const door of [0.8, 0.9]) {
+    const [bw, bd] = upright ? [deep, long] : [long, deep];
+    if (bw > w - 0.02 || bd > l - 0.02) continue;
+    const items = [[type, bw / 2 + 0.02, bd / 2 + 0.02, upright ? 270 : 0, long, deep]];
+    if (washer) items.push(['washer', w - 0.32, 0.32, 0]);
+    const right = w - bowl / 2 - 0.02, back = seat / 2 + 0.02, top = Math.max(washer ? 0.64 : 0, !upright && bw > w - 0.5 ? bd : 0), b = basin / 2 + 0.05, low = l - 0.45;
+    // Унитаз у левой стены под ванной или на правой, раковина напротив
+    const wc = (x, y, rot) => ['toilet', x, y, rot, 0.38, seat], sink = (x, y, rot) => ['basin', x, y, rot, basin, bowl];
+    const pairs = [[wc(back, low, 270), sink(right, near ? l - b : top + b, 90)], [wc(w - back, near ? low : top + 0.42, 90), sink(w - right, l - b, 270)]];
+    if (upright) pairs.push([wc(w - back, low, 90), sink(bw + b, w - right, 0)], [wc((bw + w) / 2 + 0.25, back, 0), sink(right, low, 90)]);
+    for (const pair of pairs) for (const t of [w - door / 2 - 0.1, w / 2, door / 2 + 0.1])
+      yield { items: [...items, ...pair], openings: [['door', 2, t, door, 'out']], less: n * 0.8 + (washer ? 0 : 1.2) + (0.6 - basin) * 2 + (door < 0.9 ? 0.1 : 0) };
+  }
+}
+const SCHEMES = { living, bedroom, kitchen, office, bathroom };
+
+function cost(plan, room, less) {
+  const { issues } = checkPlan(plan, room);
+  let sum = less + issues.reduce((s, i) => s + (ROOM_ONLY.includes(i.key) ? 0 : COST[i.level] * (i.names?.length || 1)), 0);
+  // Тесно: мебель занимает больше трети пола
+  const share = plan.items.reduce((s, it) => s + (it.type === 'rug' || room === 'bathroom' ? 0 : it.w * it.d), 0) / (plan.w * plan.l);
+  sum += Math.max(0, share - 0.33) * 30;
+  // Унитаз прямо напротив двери: первое, что видно из коридора
+  const toilet = room === 'bathroom' && plan.items.find(it => it.type === 'toilet');
+  if (toilet && seenFromDoor(plan, toilet)) sum += 0.6;
+  return sum;
+}
+const real = issues => issues.filter(i => !ROOM_ONLY.includes(i.key));
+
+/** Расстановка для комнаты. built: колонны, выступы и короба, которые уже стоят. Возвращает {items, openings}. */
+export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, built = []) {
+  const plan = p => ({ w, l, h, std, own, points: [], openings: p.openings.map(o => insideWall({ w, l }, o)), items: [...p.items.map(it => inside({ w, l }, it)), ...built] });
+  const out = p => ({ items: p.items.filter(it => !built.includes(it)), openings: p.openings });
+  const glass = room === 'bathroom' ? 0 : daylight(w, l, h), base = ROOMS[room].layout(w, l), first = plan({ items: base.items.map(thing), openings: base.openings.map(hole) });
+  const lit = first.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w, 0) >= glass - 0.005;
+  if (lit && Math.max(w, l) <= 1.35 * Math.max(ROOMS[room].w, ROOMS[room].l) && !(room === 'living' && (l > 4.7 || w >= 6)) && !real(checkPlan(first, room).issues).length) return out(first);
+  let best = null;
+  const attempt = (p, less) => {
+    if (best && less >= best.cost) return;
+    const next = plan(p), sum = cost(next, room, less);
+    if (!best || sum < best.cost - 1e-6) best = { next, cost: sum };
+  };
+  const turn = room !== 'bathroom' && l > w; // в длинной комнате главная стена длинная
+  const all = [];
+  for (const [a, b, turned] of [[w, l, false], [l, w, true]]) for (const s of SCHEMES[room](a, b, Math.min(glass, b - 0.9))) {
+    const p = { items: s.items.map(thing), openings: s.openings.map(hole) };
+    all.push([turned ? flip(p) : p, s.less + (turned === turn ? 0 : 0.5)]);
+  }
+  all.sort((a, b) => a[1] - b[1]);
+  for (const [p, less] of all) attempt(p, less);
+  return out(best.next);
+}
