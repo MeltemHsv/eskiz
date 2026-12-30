@@ -87,6 +87,29 @@ export function samplePhoto(plan) {
   g.lineWidth = 7;
   line(0, 0, w, 0); line(w, 0, w, l); line(w, l, 0, l); line(0, l, 0, 0);
   g.lineWidth = 3;
+  // Подпись по ширине предмета; длинная делится на строки, слишком мелкая не читается
+  const write = (type, x, y, wide) => {
+    const label = t('item.' + type).toLocaleLowerCase(getLang()), [tx, ty] = P(x, y);
+    const room = 0.9 * (P(x + wide / 2, y)[0] - P(x - wide / 2, y)[0]);
+    const font = px => { g.font = `italic ${px}px "Segoe Print", "Comic Sans MS", cursive`; };
+    const fits = lines => { font(19); return Math.min(19, 19 * room / Math.max(...lines.map(s => g.measureText(s).width))); };
+    const lines = fits([label]) < 15 ? label.split(' ') : [label], px = Math.max(11, fits(lines));
+    font(px);
+    g.fillStyle = '#2b3a67'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((s, i) => g.fillText(s, tx, ty + (i - (lines.length - 1) / 2) * px * 1.1));
+  };
+  // Дверь: разрыв в стене, полотно и дуга, раздвижная — полотно вдоль стены. Так её не спутать с окном
+  const door = o => {
+    const h = o.w / 2, sx = o.hinge ? -1 : 1, sy = o.swing === 'out' ? -1 : 1;
+    const at = (u, v) => [[o.t + u, v], [w - v, o.t + u], [o.t - u, l - v], [v, o.t - u]][o.wall];
+    g.save(); g.strokeStyle = '#f2f1ea'; g.lineWidth = 16; g.lineCap = 'butt';
+    path([P(...at(-h, 0)), P(...at(h, 0))]); g.stroke();
+    g.restore();
+    if (o.swing === 'slide') return line(...at(-h * 0.4, 0.06), ...at(h * 1.4, 0.06));
+    line(...at(-h * sx, 0), ...at(-h * sx, o.w * sy));
+    path(Array.from({ length: 13 }, (_, i) => i / 12 * Math.PI / 2).map(r => P(...at((-h + o.w * Math.sin(r)) * sx, o.w * Math.cos(r) * sy))));
+    g.stroke();
+  };
   for (const it of plan.items) {
     const a = it.rot * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
     const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
@@ -94,14 +117,12 @@ export function samplePhoto(plan) {
       return [it.x + x * cos - y * sin, it.y + x * sin + y * cos];
     });
     q.forEach((p, i) => line(...p, ...q[(i + 1) % 4]));
-    if (it.type === 'rug' || it.w < 0.8) continue;
-    const [tx, ty] = P(it.x, it.y);
-    g.fillStyle = '#2b3a67'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const label = t('item.' + it.type).toLocaleLowerCase(getLang());
-    g.font = `italic ${Math.min(19, it.w * 210 / label.length)}px "Segoe Print", "Comic Sans MS", cursive`;
-    g.fillText(label, tx, ty);
+    const xs = q.map(p => p[0]), ys = q.map(p => p[1]), left = Math.min(...xs), wide = Math.max(...xs) - left;
+    // На ковре обычно стоит мебель, поэтому его подпись в углу
+    if (it.type === 'rug') write(it.type, left + 0.3, Math.min(...ys) + 0.13, 0.6); else write(it.type, it.x, it.y, wide);
   }
   for (const o of plan.openings) {
+    if (o.type === 'door') { door(o); continue; }
     const a = o.t - o.w / 2, b = o.t + o.w / 2, s = 0.13;
     const [x1, y1, x2, y2, nx, ny] = [[a, 0, b, 0, 0, -s], [w, a, w, b, s, 0], [a, l, b, l, 0, s], [0, a, 0, b, -s, 0]][o.wall];
     line(x1 + nx, y1 + ny, x2 + nx, y2 + ny);
