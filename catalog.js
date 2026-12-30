@@ -239,7 +239,7 @@ export const BATHS = {
     b('#e6e9ec', 'marble', '#22385a', 'marble', '#e9ebee', 'checker', '#2a4163', '#eef0f2', { second: '#263850', tubOut: '#22385a' }),
     b('#f0e3dc', 'marble', '#b98a7e', 'marble', '#efe4dd', 'checker', '#77543c', '#f2e8e2', { second: '#a06f63', tubOut: '#c79c90' }),
   ] },
-  minimal: { vanity: 'block', mirror: 'led', tub: 'oval', shower: 'clear', variants: [
+  minimal: { vanity: 'block', mirror: 'rect', tub: 'oval', shower: 'clear', variants: [
     b('#e3e3e0', 'large', '#a9a8a4', 'cement', '#b5b4b0', 'cement', '#33353a', '#2a2b2d', {}),
     b('#b5aea4', 'cement', '#857c72', 'marble', '#8b847a', 'cement', '#8a6f54', '#6d655b', { tubOut: '#857c72' }),
     b('#e6e6e5', 'large', '#17181a', 'marble', '#2b2d30', 'large', '#1d1e20', '#17181a', { tubOut: '#17181a' }),
@@ -281,7 +281,7 @@ export const BATHS = {
     b('#e8edf0', 'subway', '#90a8b8', 'subway', '#ebe7dc', 'checker', '#9db2c0', '#eeebe2', { second: '#90a8b8', tubOut: '#90a8b8' }),
     b('#f3e4db', 'subway', '#d6a797', 'subway', '#efe0d3', 'pattern', '#d3b3a2', '#f1e7dd', { second: '#c58585', tubOut: '#d6a797' }),
   ] },
-  hitech: { vanity: 'block', mirror: 'led', tub: 'oval', shower: 'clear', variants: [
+  hitech: { vanity: 'block', mirror: 'rect', tub: 'oval', shower: 'clear', variants: [
     b('#d9dfe4', 'large', '#7f93a6', 'large', '#8d949b', 'large', '#c3c9cf', '#3a4149', { tubOut: '#c3c9cf' }),
     b('#4a4f55', 'large', '#1d2126', 'marble', '#2a2f36', 'large', '#2f343a', '#1d2126', { ceramic: '#25292e', tubOut: '#1d2126' }),
     b('#cbd0d4', 'large', '#25282c', 'large', '#6d7277', 'large', '#25282c', '#25282c', { tubOut: '#25282c' }),
@@ -296,4 +296,13 @@ export const BATHS = {
 };
 export const isWet = plan => plan.items.some(it => ['toilet', 'bath', 'shower'].includes(it.type));
 /** Цвета и отделка варианта: в ванной свои. */
-export const lookOf = (style, i, wet) => ({ ...STYLES[style].variants[i], ...(wet && BATHS[style].variants[i]) });
+export const lookOf = (style, i, wet) => ({
+  ledMode: LED[style] ? 'on' : 'off', ledFurn: LED_FURN[style] || 'off', led: (LED[style] || LED_PLAIN)[i], mirror: MIRRORS[style]?.[i] || BATHS[style].mirror,
+  ...STYLES[style].variants[i], ...(wet && BATHS[style].variants[i]),
+});
+// Цвет LED-подсветки; в остальных стилях она выключена, но её можно включить
+const LED = { hitech: ['#2f7dff', '#19d3e6', '#ff4a3a', '#8be02f'], minimal: ['#7cc4ff', '#ffb36b', '#ff5a4a', '#ffc98a'], loft: ['#ff8a2b', '#ff4f38', '#ffb02e', '#2fd0c0'], artdeco: ['#ffbf5a', '#8a6bff', '#ff5f95', '#ffbf5a'] };
+const LED_FURN = { hitech: 'white', minimal: 'white', loft: 'warm', artdeco: 'warm', japandi: 'warm', scandi: 'white', midcentury: 'warm', classic: 'warm', oriental: 'warm' }; // под мебелью
+const LED_PLAIN = ['#ffc98a', '#7cc4ff', '#8be0a0', '#ff8fb0'];
+// Форма зеркала по вариантам, где она разная
+const MIRRORS = { hitech: ['round', 'round', 'rect', 'oval'], minimal: ['rect', 'round', 'round', 'oval'], loft: ['grid', 'round', 'round', 'grid'], artdeco: ['deco', 'round', 'round', 'deco'], classic: ['arch', 'oval', 'round', 'arch'], oriental: ['pointed', 'pointed', 'round', 'pointed'], mediterranean: ['arch', 'round', 'arch', 'round'] };

@@ -1110,6 +1110,12 @@ const TWEAKS = {
     ['stone', ['#d9d6d0', '#f3f2ef', '#b9a88f', '#8c9390', '#3b3c3e', '#5d6f62'], ['kitchen', 'basin']],
     ['metal', ['#c8ccd0', '#1d1e20', '#b8935a', '#8a5a3c', '#e8e6e1', '#6d7073']],
   ],
+  lighting: [
+    ['ledMode', ['on', 'off']],
+    ['led', ['#ffb36b', '#ffffff', '#2f7dff', '#19d3e6', '#8a5cff', '#ff4fa0', '#ff4a3a', '#8be02f']],
+    ['ledFurn', ['white', 'warm', 'same', 'off'], ['bed', 'basin', 'bath', 'kitchen', 'tv', 'wardrobe', 'shelf']],
+    ['mirror', ['round', 'oval', 'rect', 'arch', 'pointed', 'deco', 'grid', 'rattan'], ['basin']],
+  ],
   textiles: [
     ['rug', ['#e9e6de', '#cfc4b0', '#9aa39b', '#7d8894', '#a56a50', '#3f4347'], ['rug', 'window']],
     ['pop', ['#d9a441', '#26465a', '#55684b', '#8f2f3a', '#c8b8a4', '#2b2c2e'], ['sofa', 'bed']],
@@ -1124,7 +1130,7 @@ function tweaksFor() {
   const fits = on => !on || (Array.isArray(on) ? on.some(k => has.includes(k)) : on === (wet ? 'wet' : 'dry'));
   return Object.entries(TWEAKS).map(([group, rows]) => [group, rows.filter(r => fits(r[2]))]).filter(g => g[1].length);
 }
-const openTweaks = new Set(['walls', 'floors', 'furniture']);
+const openTweaks = new Set(['walls', 'floors', 'furniture', 'lighting']);
 $('tweaks').addEventListener('toggle', e => { const g = e.target.dataset.group; if (g) openTweaks[e.target.open ? 'add' : 'delete'](g); }, true);
 function drawDetail() {
   const v = state.variants[state.open], fav = state.fav === state.open;
@@ -1167,6 +1173,7 @@ $('tweaks').onclick = async e => {
     const same = d.color === looksOwn(v)[d.key]; // вернули исходное
     v.look[d.key] = d.color;
     v.look.own = { ...v.look.own, [d.key]: !same };
+    if (d.key === 'led') v.look.ledMode = 'on'; // выбрали цвет подсветки: значит, она нужна
   }
   if (d.light) v.look.evening = d.light === '1';
   if (d.corner) v.corner = +d.corner;
@@ -1216,7 +1223,8 @@ function wishMarkup(v) {
 const MADE = ['wall', 'accent', 'sofa', 'wood', 'stone', 'rug', 'pop']; // для них назван и сам материал
 function matsMarkup(v) {
   const own = looksOwn(v), rows = tweaksFor().flatMap(([, r]) => r), tiled = rows.some(r => r[0] === 'tile');
-  return `<dl class="mats">${rows.map(([key, list]) => {
+  const dark = (v.look.ledMode || own.ledMode) === 'off'; // подсветка выключена: её цвет не пишем
+  return `<dl class="mats">${rows.filter(([key]) => !(dark && key === 'led')).map(([key, list]) => {
     const c = v.look[key] || own[key], made = MADE.includes(key) ? `${t('made.' + (tiled && ['wall', 'accent'].includes(key) ? 'tile' : key))}, ` : '';
     return `<div><dt>${t('detail.' + key)}</dt><dd>${isColor(list[0]) ? `<i style="--c:${c}"></i>${made}${c.toUpperCase()}` : matName(key, c)}</dd></div>`;
   }).join('')}</dl>`;

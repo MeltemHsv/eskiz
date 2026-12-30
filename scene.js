@@ -11,7 +11,7 @@ import { BATHS, ITEMS, isBuilt, isWet } from './catalog.js';
 import { ROOM_H, windowHeight } from './check.js';
 import { itemModel, surface } from './assets.js';
 import { createDenoiser } from './denoise.js';
-import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
+import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
 
 let H = ROOM_H;               // высота потолка, своя у каждого плана
 let renderer, env;
@@ -301,7 +301,7 @@ const build = {
     part(0.96, d - 0.19, 0.022, 0.392, 0.008);
     part(0.97, d - 0.185, 0.024, 0.418, 0.01);
   },
-  basin: (g, w, d, m, k, fromBehind) => vanity(g, w, d, m, m.key, m.bath.vanity, m.bath.mirror, fromBehind, H),
+  basin: (g, w, d, m, k, fromBehind) => vanity(g, w, d, m, m.key, m.bath.vanity, m.look.mirror || m.bath.mirror, fromBehind, H),
   bath: (g, w, d, m, k, fromBehind) => bathtub(g, w, d, m, m.key, m.bath.tub, fromBehind, H),
   shower: (g, w, d, m, k, fromBehind) => showerBox(g, w, d, m, m.key, m.bath.shower, fromBehind, H),
   washer(g, w, d, m) {
@@ -311,6 +311,7 @@ const build = {
     for (const [r, z, mat] of [[0.2, 0.012, m.metal], [0.165, 0.022, m.screen]]) cyl(g, r, r, 0.02, 0, 0.4, d / 2 + z - 0.01, mat, 40).rotation.x = Math.PI / 2;
   },
   sofa(g, w, d, m, k) {
+    if (k === 'plinth' || m.key === 'hitech') ledUnder(g, w - 0.06, d - 0.06, 0.12, m);
     legs(g, w, d, 0.13, m, k);
     box(g, w, 0.17, d, 0, 0.13, 0, m.fabric, 0.05);
     box(g, w, 0.52, 0.2, 0, 0.28, -d / 2 + 0.1, m.fabric, 0.08);
@@ -351,7 +352,7 @@ const build = {
     for (let i = 0; i < 3; i++) box(g, w / 3 - 0.02, 0.32, 0.015, (i - 1) * w / 3, 0.16, d / 2, m.front, 0.004);
     const sw = Math.min(1.45, w * 0.8);
     // Экран висит на стене; если стена срезана со стороны камеры, срезан и он
-    if (!fromBehind) box(g, sw, sw * 0.57, 0.03, 0, 0.72, -d / 2 + 0.05, m.screen, 0.008);
+    if (!fromBehind) { box(g, sw, sw * 0.57, 0.03, 0, 0.72, -d / 2 + 0.05, m.screen, 0.008); ledScreen(g, sw, sw * 0.57, 0.72, -d / 2 + 0.03, m); }
     cyl(g, 0.05, 0.07, 0.22, w / 2 - 0.18, 0.5, 0, m.pop);
   },
   bed(g, w, d, m, k) {
@@ -359,6 +360,7 @@ const build = {
     box(g, w, 0.2, d, 0, 0.12, 0, m.wood, 0.02);
     box(g, w + 0.06, 1.05, 0.12, 0, 0.1, -d / 2 + 0.04, k === 'wood' ? m.fabric : m.accentWood, 0.04);
     puff(g, w - 0.04, 0.27, d - 0.1, 0, 0.29, 0.05, m.linen, { n: 9, dome: 0.03 });
+    ledUnder(g, w, d, 0.12, m);
     puff(g, w + 0.07, 0.27, d * 0.68, 0, 0.34, d * 0.165, m.linen, { n: 8, dome: 0.08 });
     puff(g, w + 0.1, 0.27, d * 0.27, 0, 0.36, d * 0.33, m.pop, { n: 9, dome: 0.08 });
     for (const s of [-1, 1]) {
@@ -376,6 +378,7 @@ const build = {
     return [0, 0.8, 0.05, 0.6];
   },
   wardrobe(g, w, d, m) {
+    ledUnder(g, w, d + 0.06, 0.06, m, 'f');
     const h = Math.min(2.3, H - 0.05);
     box(g, w, h, d, 0, 0, 0, m.wood);
     const n = Math.max(2, Math.round(w / 0.5));
@@ -393,6 +396,7 @@ const build = {
     for (let i = 0; i < 5; i++) {
       const y = 0.1 + i * 0.455;
       box(g, w, 0.028, d, 0, y, 0, m.wood, 0.004);
+      if (i) ledBoard(g, w - 0.08, d, y, 0.427, m);
       if (i === 4) break;
       let x = -w / 2 + 0.07;
       const end = x + (w - 0.14) * (0.35 + rnd() * 0.4);
@@ -448,7 +452,8 @@ const build = {
     box(g, 0.5, 0.006, 0.38, w / 2 - 1.2 * c, 0.894, 0, m.metal, 0.002);
     cyl(g, 0.012, 0.012, 0.28, w / 2 - 1.2 * c, 0.9, -0.22, m.metal, 10);
     box(g, 0.022, 0.022, 0.2, w / 2 - 1.2 * c, 1.17, -0.13, m.metal, 0.008);
-    box(g, w - 0.1, 0.012, 0.03, 0, 1.447, -d / 2 + 0.2, m.glow, 0).castShadow = false;
+    ledUnder(g, w - 0.04, d - 0.06, 0.075, m, 'f');
+    if (!ledShelf(g, w - 0.1, 1.44, -d / 2 + 0.2, m)) box(g, w - 0.1, 0.012, 0.03, 0, 1.447, -d / 2 + 0.2, m.glow, 0).castShadow = false;
   },
   rug(g, w, d, m) {
     const geo = new THREE.BoxGeometry(w, 0.022, d);
@@ -494,6 +499,11 @@ function fillShelf(g, o, m) {
     const boards = ray.intersectObject(o, true)
       .filter(h => n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.8).map(h => h.point.y)
       .filter((y, i, a) => i === 0 || a[i - 1] - y > 0.15);
+    if (!col) boards.slice(1).forEach(y => { // лента под доской, которая над этой полкой
+      ray.set(new THREE.Vector3(f * w, y + 0.03, 0.02), new THREE.Vector3(0, 1, 0));
+      const above = ray.intersectObject(o, true)[0];
+      if (above) ledBoard(g, w - 0.06, d, above.point.y, above.point.y - y, m);
+    });
     boards.slice(1).forEach((y, i) => {
       if ((i + col) % 4 === 3) return vase(g, m.key, 0.055, 0.2, f * w, y, 0, i % 2 ? m.pot : m.pop);
       let x = f * w - 0.12;
@@ -517,7 +527,8 @@ function placeReal(g, it, m, styleKey, fromBehind) {
   const size = o.userData.size, top = size.y;
   if (type === 'tv') {
     const sw = Math.min(1.45, w * 0.8);
-    if (!fromBehind) box(g, sw, sw * 0.57, 0.03, 0, top + 0.18, -d / 2 + 0.05, m.screen, 0.008);
+    if (!fromBehind) { box(g, sw, sw * 0.57, 0.03, 0, top + 0.18, -d / 2 + 0.05, m.screen, 0.008); ledScreen(g, sw, sw * 0.57, top + 0.18, -d / 2 + 0.03, m); }
+    ledUnder(g, w - 0.1, Math.min(d, size.z), 0.1, m);
     vase(g, m.key, 0.07, 0.26, w / 2 - 0.22, top, 0, m.pop); vase(g, m.key, 0.05, 0.16, w / 2 - 0.4, top, 0.03, m.pot);
   }
   if (type === 'coffee') tableDecor(g, m.key, size.x, top, m, m.look);
@@ -594,6 +605,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
     g.add(up);
     box(g, len, 0.035, 0.03, 0, low - 0.02, 0.015, m.trim, 0.008);
   }
+  if (isAccent) ledCove(g, len - 0.06, H - 0.13, m); // лента под потолком подсвечивает акцентную стену
   if (wet) { if (!m.railed) m.railed = towelRail(g, len, style.key, m, busy); } else {
     const anchor = busy.find(q => ['sofa', 'bed', 'desk'].includes(q.type))?.at;
     const arch = isAccent && style.feature === 'arches', panel = (arch || style.feature === 'panels') && len / pitch(len);
@@ -657,9 +669,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
     const n = o.w > 1.3 ? 3 : 2;
     for (let k = 1; k < n; k++) box(g, 0.04, h, 0.05, o.x - o.w / 2 + k * o.w / n, y, 0.03, m.trim, 0.004);
     box(g, o.w + 0.16, 0.03, 0.2, o.x, y - 0.03, 0.1, m.trim, 0.006);
-    // У душа и ванны штору не вешаем: она попала бы внутрь
-    const sides = [-1, 1].filter(s => { const at = o.x + s * (o.w / 2 + 0.2); return !busy.some(q => ['shower', 'bath'].includes(q.type) && q.b > at - 0.21 && q.a < at + 0.21); });
-    for (const s of sides) {
+    for (const s of [-1, 1]) {
       const cw = 0.42, geo = new THREE.PlaneGeometry(cw, drop, 60, 1), p = geo.attributes.position;
       for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) / cw * Math.PI * 11) * 0.035);
       geo.computeVertexNormals();
@@ -668,7 +678,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
       c.castShadow = c.receiveShadow = true;
       g.add(c);
     }
-    if (sides.length) cylRod(g, o.w + sides.length * 0.5, o.x + (sides.length === 1 ? sides[0] * 0.25 : 0), drop + 0.04, 0.13, m.metal);
+    cylRod(g, o.w + 1, o.x, drop + 0.04, 0.13, m.metal);
     const light = new THREE.RectAreaLight(evening ? '#41557d' : '#eaf3ff', evening ? 0.6 : 5, o.w, h);
     light.position.set(o.x, y + h / 2, 0.2);
     light.rotation.y = Math.PI;
@@ -823,7 +833,9 @@ export function bestCorner(plan) {
 function toPencil(scene) {
   const paper = new THREE.MeshBasicMaterial({ color: '#fbfaf6', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   const lead = new THREE.LineBasicMaterial({ color: '#3a4046', transparent: true, opacity: 0.62 });
-  const meshes = [], rnd = seeded(41);
+  const meshes = [], rnd = seeded(41), halos = [];
+  scene.traverse(o => { if (o.userData.halo) halos.push(o); });
+  halos.forEach(o => o.removeFromParent());
   scene.traverse(o => { if (o.isMesh) meshes.push(o); });
   for (const mesh of meshes) {
     const size = mesh.userData.size;
@@ -866,6 +878,11 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   style = { ...style, floor: look.floor || style.floor, feature: look.feature || style.feature, metal: look.metal || style.metal }; // отделка, выбранная клиентом
   const wet = isWet(plan), m = materials(style, look, wet);
   Object.assign(m, { key: style.key, look, bath: BATHS[style.key], rugPlain: m.rug, pattern: rugMaterial(style.key, look, 0.45, 0.45, true) });
+  // Подсветка: цветная у зеркала, экрана и потолка, под мебелью своя, обычно белая
+  const led = (color, k = 1.3) => ({ color, traced: closed, halo: evening ? 0.75 : 0.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
+  const low = { white: '#f2f6ff', warm: '#ffd6a0', same: look.led }[look.ledFurn];
+  m.led = look.ledMode === 'on' && look.led ? led(look.led, 2.4) : null;
+  m.low = low ? led(low) : null;
   if (wet) style = { ...style, feature: '' }; // дерево и панели у воды не показываем
 
   const floor = plane(W, L, m.floor);
@@ -1021,14 +1038,14 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   const drop = [];
   scene.traverse(o => {
     if (o.isHemisphereLight || o.isDirectionalLight) drop.push(o); // весь свет идёт из окна и ламп
-    if (o.isRectAreaLight) o.intensity *= evening ? 1 : 3.2;
+    if (o.isRectAreaLight && !o.userData.led) o.intensity *= evening ? 1 : 3.2;
     if (o.isMesh && o.material.isMeshBasicMaterial)
       o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: o.material.color, roughness: 1 });
   });
   drop.forEach(o => o.removeFromParent());
   // В кадре нет окна (часто в ванной): днём светит потолочная панель, иначе будет темнота
   let lit = evening;
-  scene.traverse(o => { lit ||= o.isRectAreaLight; });
+  scene.traverse(o => { lit ||= o.isRectAreaLight && !o.userData.led; });
   if (!lit) {
     const side = Math.min(plan.w, plan.l) * 0.5, panel = new THREE.RectAreaLight('#fff4e6', 9 * plan.w * plan.l / (side * side * 5), side, side);
     panel.position.set(plan.w / 2, (plan.h || ROOM_H) - 0.03, plan.l / 2);
@@ -1046,8 +1063,8 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   own.toneMappingExposure = evening ? 1.1 : 1.15;
   // Библиотека собирает свой огромный шейдер после каждой настройки, четыре раза на картинку. В Windows это минуты
   // и гигабайты памяти, поэтому пока идёт настройка, сборка выключена (см. ниже, после setScene).
+  const compile = own.compileAsync;
   own.compileAsync = async () => {};
-  let stopped = false;
   const tracer = new WebGLPathTracer(own);
   // Небольшие куски: на слабой видеокарте длинный кусок Windows принимает за зависание и сбрасывает драйвер
   const tiles = Math.ceil(Math.sqrt(width * height / 60000));
@@ -1067,13 +1084,12 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
     // Всё настроено: собираем шейдер один раз, в фоне и сразу для той цели, в которую будем рисовать
     const { _pathTracer: core } = tracer;
     core.material.onBeforeRender();
-    // Готовность проверяем сами: проверка из three.js падает, если расчёт остановили раньше
-    own.compileAsync = async mesh => {
+    own.compileAsync = (...args) => {
       const before = own.getRenderTarget();
       own.setRenderTarget(core.target);
-      own.compile(mesh);
+      const ready = compile.apply(own, args);
       own.setRenderTarget(before);
-      while (!stopped && !own.info.programs.every(p => p.isReady())) await new Promise(r => setTimeout(r, 10));
+      return ready;
     };
     core.material.needsUpdate = true;
     const gl = own.getContext();
@@ -1097,7 +1113,6 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
     await settle();
     return final;
   } finally {
-    stopped = true;
     denoiser.dispose(); sky.dispose(); // память расчёта освобождает forceContextLoss: tracer.dispose() в 0.0.23 падает
     dispose(scene);
     own.dispose(); own.forceContextLoss();
