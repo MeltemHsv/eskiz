@@ -85,6 +85,7 @@ test('AI designs reach the options, and other ideas keep the chosen one', async 
   await expect(cards.nth(2)).toContainText('another arrangement');
 
   await cards.nth(1).locator('.like').click();
+  await page.locator('[data-go="result"]').first().click(); // liking opens the summary
   await expect(page.locator('#moreIdeas')).toBeEnabled();
   await page.locator('#moreIdeas').click();
   await expect(cards.nth(0)).toContainText('Idea 20', { timeout: 100_000 });
