@@ -126,6 +126,7 @@ export function conform(plan, room, locked = []) {
     const crews = main.map(it => crewOf(it)), rest = next.items.filter(it => !main.includes(it) && !crews.flat().includes(it));
     main.splice(0, 0, ...main.splice(first % main.length, 1));
     for (const it of main) {
+      if (it.type === 'dining' && it.rot % 90 === 0 && crewOf(it).length && placeTable({ ...plan, items: [...rest, it, ...crewOf(it)] }, room, it)) { rest.push(it, ...crewOf(it)); continue; }
       const spot = findPlace({ ...plan, items: [...rest, it] }, room, it);
       if (!spot) return false;
       shift(next, it, spot); regroup(next, it);
