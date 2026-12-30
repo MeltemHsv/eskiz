@@ -512,6 +512,14 @@ function drawVariants() {
   $('photoAll').disabled = !variants.some(v => v.url && !v.photo && !v.busy);
   $('styleSwitch').value = state.style;
   $('resultTitle').textContent = state.client ? t('result.for', { room: roomName(), client: state.client }) : roomName();
+  // Свет и ракурс сразу для всех вариантов; отмечены, только если у всех одинаковы
+  const ready = variants.length > 0 && variants.every(v => v.url);
+  $('allView').innerHTML = [0, 1, 2, 3].map(i => `<button type="button" data-corner="${i}" aria-label="${t('detail.view')} ${i + 1}">${i + 1}</button>`).join('');
+  for (const b of [...$('allLight').children, ...$('allView').children]) {
+    const { light, corner } = b.dataset;
+    b.disabled = !ready;
+    b.setAttribute('aria-pressed', ready && variants.every(v => (light ? !!v.look.evening === (light === '1') : v.corner === +corner)));
+  }
   $('variants').innerHTML = variants.map((v, i) => `
     <article class="variant ${state.fav === i ? 'fav' : ''}">
       <button class="open ${v.busy ? 'busy' : ''}" data-open="${i}" data-busy="${busyText(v)}" ${v.url ? '' : 'disabled'} aria-label="${t('result.open', { name: lookName(i) })}">${v.url ? `<img src="${shown(v)}" alt="">` : t('result.wait')}</button>
@@ -575,6 +583,24 @@ $('photoAll').onclick = async () => {
   } catch (err) { if (run === state.run) photoFailed(err); }
 };
 
+$('allLight').onclick = $('allView').onclick = async e => {
+  const { light, corner } = e.target.dataset, run = state.run, same = light ? '[data-light="' + light + '"]' : '[data-corner="' + corner + '"]';
+  if (!light && !corner) return;
+  const todo = state.variants.filter(v => (light ? !!v.look.evening !== (light === '1') : v.corner !== +corner));
+  $('resultError').textContent = '';
+  try {
+    for (const v of todo) { if (light) v.look.evening = light === '1'; else v.corner = +corner; }
+    for (const v of todo) {
+      if (run !== state.run) return;
+      await redraw(v);
+      drawVariants();
+    }
+    $('result').querySelector('.looks ' + same)?.focus(); // кнопки перерисованы, возвращаем фокус
+  } catch (err) {
+    console.error(err);
+    $('resultError').textContent = t('result.error');
+  }
+};
 $('variants').onclick = e => {
   const open = e.target.closest('[data-open]'), like = e.target.closest('[data-like]');
   if (like) { const i = +like.dataset.like; state.fav = state.fav === i ? null : i; drawVariants(); save(); }
@@ -673,7 +699,6 @@ function drawOffer() {
   $('offerNext').value = state.offer.next;
   $('offerOption').innerHTML = state.variants.map((_, i) => `<option value="${i}">${lookName(i)}</option>`).join('');
   $('offerOption').value = offerIndex();
-  $('offerView').innerHTML = [0, 1, 2, 3].map(i => `<button type="button" data-corner="${i}" aria-label="${t('detail.view')} ${i + 1}">${i + 1}</button>`).join('');
   document.querySelectorAll('[data-studio]').forEach(el => { el.value = studio[el.dataset.studio]; });
   $('rates').innerHTML = `<span></span><span>${t('studio.price')}</span><span>${t('studio.weeks')}</span>` + PACKS.map(p => `<b>${t('pack.' + p)}</b>${
     ['price', 'weeks'].map(k => `<input type="number" min="0" step="any" inputmode="decimal" data-rate="${k}" data-pack="${p}" value="${studio[k][p]}" aria-label="${t('pack.' + p)}: ${t('studio.' + k)}">`).join('')}`).join('');
@@ -682,9 +707,6 @@ function drawOffer() {
 function drawOfferDoc() {
   $('packs').innerHTML = PACKS.map(p => `<label><input type="radio" name="pack" value="${p}" ${p === state.offer.pack ? 'checked' : ''}>
     <span><b>${t('pack.' + p)}</b><em>${money(offerArea() * studio.price[p])}</em></span></label>`).join('');
-  const { look, corner } = state.variants[offerIndex()], evening = !!look.evening;
-  $('offerLight').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.light === '1') === evening));
-  $('offerView').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.corner === corner));
   $('studioSample').hidden = !studio.sample;
   $('logoRemove').hidden = !studio.logo;
   $('offerDoc').innerHTML = offerMarkup();
@@ -719,14 +741,6 @@ $('packs').onchange = e => {
 $('offerArea').oninput = e => { state.offer.area = +e.target.value > 0 ? +e.target.value : null; drawOfferDoc(); save(); };
 $('offerNext').oninput = e => { state.offer.next = e.target.value.trim(); drawOfferDoc(); save(); };
 $('offerOption').onchange = e => { state.fav = +e.target.value; drawOfferDoc(); save(); };
-$('offerLight').onclick = $('offerView').onclick = async e => {
-  const { light, corner } = e.target.dataset, v = state.variants[offerIndex()];
-  if (light && !!v.look.evening !== (light === '1')) v.look.evening = light === '1';
-  else if (corner && v.corner !== +corner) v.corner = +corner;
-  else return;
-  await redraw(v);
-  if (state.screen === 'offer') drawOfferDoc();
-};
 $('studio').oninput = e => {
   const { studio: key, rate, pack } = e.target.dataset;
   if (key) studio[key] = e.target.value;
