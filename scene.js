@@ -15,10 +15,16 @@ import { createDenoiser } from './denoise.js';
 let H = ROOM_H;               // высота потолка, своя у каждого плана
 let renderer, env;
 
+/** Видеокарта отключилась (чаще всего не хватило памяти). Браузер не даёт странице 3D, пока её не обновят. */
+const graphicsLost = cause => Object.assign(new Error('WebGL context lost', { cause }), { reason: 'graphics' });
+function newRenderer(options) {
+  try { return new THREE.WebGLRenderer({ preserveDrawingBuffer: true, ...options }); } catch (err) { throw graphicsLost(err); }
+}
+
 function init() {
   if (renderer && !renderer.getContext().isContextLost()) return; // после сбоя видеокарты начинаем заново
   RectAreaLightUniformsLib.init();
-  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer = newRenderer({ antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -952,6 +958,7 @@ export function renderRoom(plan, style, look, corner, { width = 1200, height = 8
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const drawing = renderer.domElement.toDataURL('image/jpeg', 0.92);
     dispose(scene);
+    if (renderer.getContext().isContextLost()) throw graphicsLost();
     return drawing;
   }
 
@@ -970,6 +977,7 @@ export function renderRoom(plan, style, look, corner, { width = 1200, height = 8
   composer.dispose();
   target.dispose();
   dispose(scene);
+  if (renderer.getContext().isContextLost()) throw graphicsLost(); // иначе сохранилась бы чёрная картинка
   return url;
 }
 
@@ -1002,10 +1010,14 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   sky.update();
   scene.environment = sky; scene.environmentIntensity = 0.4;
 
-  const own = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  const own = newRenderer({ antialias: false, powerPreference: 'high-performance' });
   own.setSize(width, height, false);
   own.toneMapping = THREE.ACESFilmicToneMapping;
   own.toneMappingExposure = evening ? 1.1 : 1.15;
+  // Библиотека собирает свой огромный шейдер после каждой настройки, четыре раза на картинку. В Windows это минуты
+  // и гигабайты памяти, поэтому пока идёт настройка, сборка выключена (см. ниже, после setScene).
+  const compile = own.compileAsync;
+  own.compileAsync = async () => {};
   const tracer = new WebGLPathTracer(own);
   // Небольшие куски: на слабой видеокарте длинный кусок Windows принимает за зависание и сбрасывает драйвер
   const tiles = Math.ceil(Math.sqrt(width * height / 60000));
@@ -1022,13 +1034,24 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   };
   try {
     tracer.setScene(scene, camera);
+    // Всё настроено: собираем шейдер один раз, в фоне и сразу для той цели, в которую будем рисовать
+    const { _pathTracer: core } = tracer;
+    core.material.onBeforeRender();
+    own.compileAsync = (...args) => {
+      const before = own.getRenderTarget();
+      own.setRenderTarget(core.target);
+      const ready = compile.apply(own, args);
+      own.setRenderTarget(before);
+      return ready;
+    };
+    core.material.needsUpdate = true;
     const gl = own.getContext();
     // Ждём, пока видеокарта доделает кусок: очередь не копится, страница отзывается на нажатия
     const settle = async () => {
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       do await new Promise(r => setTimeout(r)); while (sync && !gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED);
-      if (gl.isContextLost()) throw new Error('WebGL context lost');
+      if (gl.isContextLost()) throw graphicsLost();
       gl.deleteSync(sync);
     };
     let shown = 0;
