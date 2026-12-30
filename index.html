@@ -55,20 +55,22 @@
 </header>
 
 <section id="home" class="screen home">
-  <div class="pitch">
-    <h1 data-t="home.h1"></h1>
-    <div>
-      <p data-t="home.p"></p>
-      <button class="primary" data-start data-t="start"></button>
+  <div class="first">
+    <div class="pitch">
+      <h1 data-t="home.h1"></h1>
+      <div>
+        <p data-t="home.p"></p>
+        <button class="primary" data-start data-t="start"></button>
+      </div>
     </div>
+    <div id="wipe" class="wipe auto">
+      <img id="heroPencil" data-ta="alt:home.pencil">
+      <img id="heroRender" data-ta="alt:home.render">
+      <i></i>
+      <input id="wipeRange" type="range" min="0" max="100" value="42" data-ta="aria-label:home.wipe">
+    </div>
+    <div id="heroStyles" class="hero-styles" role="group" data-ta="aria-label:home.styles"></div>
   </div>
-  <div id="wipe" class="wipe auto">
-    <img id="heroPencil" data-ta="alt:home.pencil">
-    <img id="heroRender" data-ta="alt:home.render">
-    <i></i>
-    <input id="wipeRange" type="range" min="0" max="100" value="42" data-ta="aria-label:home.wipe">
-  </div>
-  <div id="heroStyles" class="hero-styles" role="group" data-ta="aria-label:home.styles"></div>
   <div class="story">
     <h2 data-t="home.story"></h2>
     <figure><img id="storySketch" data-ta="alt:home.sketchAlt"><figcaption><b data-t="home.s1"></b><span data-t="home.s1p"></span></figcaption></figure>
