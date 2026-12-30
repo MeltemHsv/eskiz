@@ -79,6 +79,25 @@ test('designs follow the known wishes, with and without AI', async ({ page }) =>
   expect(out.wood).not.toBe('#f39c12');
 });
 
+test('palettes stay calm: muted colours, one colour family, one busy tile', async ({ page }) => {
+  await page.goto('/');
+  const bad = await page.evaluate(async () => {
+    const { calm } = await import('/design.js');
+    const span = c => { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return (Math.max(...v) - Math.min(...v)) / 255; };
+    const loud = { wall: '#ffd0d0', accent: '#0a7a3c', sofa: '#d01010', rug: '#ff8800', floorColor: '#c08040', wood: '#b07030', pop: '#ff0000', stone: '#ffffff', set: { rug: 'boho' }, feature: 'plain' };
+    const out = [], room = calm(loud, 'scandi', false);
+    for (const [k, top] of [['wall', 0.08], ['accent', 0.17], ['sofa', 0.06], ['pop', 0.3]]) if (span(room[k]) > top) out.push(`${k} ${room[k]}`);
+    if (calm({ ...loud, led: '#ff5f95' }, 'artdeco', false).led !== '#ffd6a0') out.push('coloured light strip');
+    if (loud.sofa !== '#d01010') out.push('input changed');
+    const wet = calm({ ...loud, tile2: 'pattern', tileFloor: 'terrazzo', tile: 'large' }, 'boho', true);
+    if (wet.tile2 !== 'pattern' || wet.tileFloor !== 'large') out.push(`tiles ${wet.tile2} ${wet.tileFloor}`);
+    const quiet = { ...loud, accent: '#d8d0c4', sofa: '#8a9a8c', pop: '#8a6a50' };
+    if (calm(quiet, 'scandi', false).sofa !== '#8a9a8c') out.push('calm sofa changed');
+    return out;
+  });
+  expect(bad).toEqual([]);
+});
+
 test('AI designs reach the options, and other ideas keep the chosen one', async ({ page }) => {
   const asked = [];
   await page.route('**/api/status', route => route.fulfill({ json: { ai: false, layout: false, design: true } }));
