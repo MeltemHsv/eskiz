@@ -174,6 +174,7 @@ export function cleanDesigns(list, style, plan, looks) {
   const rows = (Array.isArray(list) ? list : []).filter(o => o && typeof o === 'object').slice(0, 4), wet = isWet(plan);
   if (rows.length < 4) return null;
   const taken = {}; // чтобы четыре дивана не оказались одинаковыми
+  const pale = rows.filter(o => HEX.test(o.sofaColor) && light(o.sofaColor) > 0.82).length > 2; // все диваны белые
   return rows.map((o, i) => {
     const own = ownDesign(style, i, plan, looks[i]), out = { ...own, set: { ...own.set } };
     const said = Object.keys(COLORS).filter(k => HEX.test(o[COLORS[k]]));
@@ -199,6 +200,8 @@ export function cleanDesigns(list, style, plan, looks) {
     }
     if (wet) { choose(out, 'mirror', BATH_FORMS.mirror, true); choose(out, 'tile', TILES, true); choose(out, 'tile2', TILES, true); choose(out, 'tileFloor', FLOOR_TILES, true); if (HEX.test(o.stone)) out.stone = o.stone.toLowerCase(); }
     else { choose(out, 'feature', DECOR.feature, true); choose(out, 'floor', DECOR.floor, true); }
+    if (said.length >= 5) out.floorColor = realFloor(out, style);
+    if (said.length >= 5 && pale && i % 2 && light(out.sofa) > 0.82) out.sofa = hex(hsl(out.pop)[0], Math.min(0.13, hsl(out.pop)[1]), 0.58); // в тон мелочам этого же варианта
     for (const [key, max] of [['name', 40], ['why', 200]]) {
       const said = Object.fromEntries(['en', 'ru', 'az'].map(l => [l, text(o[key]?.[l], max)]));
       if (Object.values(said).every(Boolean)) out[key] = said;
@@ -227,6 +230,14 @@ export function calm(look, style, wet) {
     for (const k of ['tile2', 'tileFloor', 'tile']) if (BUSY.includes(out[k])) { if (busy) out[k] = 'large'; busy = true; }
   } else if (['brick', 'arches'].includes(out.feature) && LOUD.includes(out.set.rug) && out.set.rug !== style) out.set.rug = 'border';
   return out;
+}
+
+/** ИИ любит почти белые полы: комната сливается в одно пятно. Дерево делаем древесным, камень и бетон чуть темнее стен. */
+function realFloor(look, style) {
+  const [h, s, l] = hsl(look.floorColor), timber = ['planks', 'herringbone'].includes(look.floor), top = Math.min(l, timber ? 0.68 : 0.64), room = 1 - Math.abs(2 * top - 1);
+  if (!timber || ['loft', 'minimal', 'hitech'].includes(style)) return top < l ? hex(h, Math.min(1, s * (1 - Math.abs(2 * l - 1)) / room), top) : look.floorColor;
+  const warm = h >= 18 && h <= 42; // серо-зелёных и голубых досок не бывает
+  return hex(warm ? h : 33, Math.max(warm ? s * (1 - Math.abs(2 * l - 1)) : 0, 0.16) / room, top);
 }
 
 /** Убирает из варианта каталога мелкие цвета его прежней палитры: второй цвет плитки, экран ванны, подсветку. Их подберёт сцена. */
