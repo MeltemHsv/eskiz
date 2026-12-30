@@ -71,7 +71,7 @@ const names = list => (Array.isArray(list) ? list : Object.keys(list));
 // Цвета варианта и как они называются в ответе ИИ: sofa и rug там уже заняты моделью и рисунком
 export const COLORS = { wall: 'wall', accent: 'accent', floorColor: 'floorColor', sofa: 'sofaColor', wood: 'wood', rug: 'rugColor', pop: 'pop' };
 export const BATH_FORMS = {
-  vanity: ['legs', 'metal', 'cabinet', 'block', 'fluted', 'console', 'masonry'], mirror: ['round', 'grid', 'arch', 'led', 'rattan', 'oval'],
+  vanity: ['legs', 'metal', 'cabinet', 'block', 'fluted', 'console', 'masonry'], mirror: ['round', 'oval', 'rect', 'arch', 'pointed', 'deco', 'grid', 'rattan'],
   tub: ['oval', 'clad', 'feet'], shower: ['frame', 'grid', 'clear', 'curtain'],
 };
 export const TILES = ['marble', 'large', 'subway', 'small', 'stacked', 'zellige', 'pattern', 'terrazzo', 'cement', 'woodtile'];
@@ -154,10 +154,16 @@ export function ownDesign(style, i, plan, look, seed = 0) {
     const own = BATHS[style];
     Object.entries(BATH_FORMS).forEach(([key, list]) => {
       const rest = [own[key], ...list.filter(x => x !== own[key])];
-      set[key] = rest[(i + seed) % rest.length];
+      (key === 'mirror' ? out : set)[key] = rest[(i + seed) % rest.length]; // зеркало клиент меняет сам, оно лежит рядом с отделкой
     });
   } else { out.feature = pick('feature', 0); out.floor = pick('floor', 1); }
-  return out;
+  return sound(out);
+}
+// Бетон бывает серым или бежевым: насыщенный коричневый на нём похож на грязный ковёр, это цвет доски или терракоты
+function sound(look) {
+  const n = parseInt(look.floorColor?.slice(1), 16), rgb = [n >> 16, n >> 8 & 255, n & 255], top = Math.max(...rgb);
+  if (look.floor === 'concrete' && top && (top - Math.min(...rgb)) / top > 0.24) look.floor = 'tile';
+  return look;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -185,13 +191,13 @@ export function cleanDesigns(list, style, plan, looks) {
       } else if (DECOR[key]) choose(out.set, key, names(DECOR[key]), true);
       else if (BATH_FORMS[key]) choose(out.set, key, BATH_FORMS[key], true);
     }
-    if (wet) { choose(out, 'tile', TILES, true); choose(out, 'tile2', TILES, true); choose(out, 'tileFloor', FLOOR_TILES, true); if (HEX.test(o.stone)) out.stone = o.stone.toLowerCase(); }
+    if (wet) { choose(out, 'mirror', BATH_FORMS.mirror, true); choose(out, 'tile', TILES, true); choose(out, 'tile2', TILES, true); choose(out, 'tileFloor', FLOOR_TILES, true); if (HEX.test(o.stone)) out.stone = o.stone.toLowerCase(); }
     else { choose(out, 'feature', DECOR.feature, true); choose(out, 'floor', DECOR.floor, true); }
     for (const [key, max] of [['name', 40], ['why', 200]]) {
       const said = Object.fromEntries(['en', 'ru', 'az'].map(l => [l, text(o[key]?.[l], max)]));
       if (Object.values(said).every(Boolean)) out[key] = said;
     }
-    return out;
+    return sound(out);
   });
 }
 

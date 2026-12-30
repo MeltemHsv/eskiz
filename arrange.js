@@ -30,9 +30,16 @@ function shift(plan, it, spot) {
 /** Телевизор стоит напротив дивана. */
 const watching = ({ items }) => { const sofa = items.find(o => o.type === 'sofa'), tv = items.find(o => o.type === 'tv'); if (!sofa || !tv) return false; const [x, y] = toLocal(sofa, tv.x, tv.y); return y > 0 && Math.abs(x) < 0.9; };
 
+// Высокое изголовье, экран и стеллаж не должны закрывать окно, если в исходном плане оно открыто
+const shading = plan => plan.openings.filter(o => o.type === 'window' && plan.items.some(it => {
+  if (!['bed', 'tv', 'shelf', 'wardrobe', 'kitchen'].includes(it.type)) return false;
+  const gap = [it.y, plan.w - it.x, plan.l - it.y, it.x][o.wall], at = o.wall % 2 ? it.y : it.x, back = [0, 90, 180, 270][o.wall] === it.rot % 360;
+  return back && gap < it.d / 2 + 0.35 && Math.abs(at - o.t) < (it.w + o.w) / 2 - 0.05;
+})).length;
+
 /** До count расстановок, заметно отличающихся от исходной и друг от друга. Каждая: список предметов в том же порядке. */
 export function rearrange(plan, room, count = 2) {
-  const limit = planScore(plan, room), found = [], loose = it => !isBuilt(it) && !PAIRED.includes(it.type);
+  const limit = planScore(plan, room), shaded = shading(plan), found = [], loose = it => !isBuilt(it) && !PAIRED.includes(it.type);
   for (let kind = 1; kind < 8; kind++) {
     const next = { ...plan, items: plan.items.map(it => (isBuilt(it) ? it : turned(plan, it, kind))) };
     let cost = planScore(next, room);
@@ -47,7 +54,7 @@ export function rearrange(plan, room, count = 2) {
       const now = planScore(next, room);
       if (now < cost) cost = now; else next.items.forEach((o, i) => Object.assign(o, old[i]));
     }
-    if (cost <= limit && (!watching(plan) || watching(next))) found.push(next.items);
+    if (cost <= limit && shading(next) <= shaded && (!watching(plan) || watching(next))) found.push(next.items);
   }
   const far = (a, b) => a.reduce((s, it, i) => s + (loose(it) ? Math.hypot(it.x - b[i].x, it.y - b[i].y) * it.w * it.d : 0), 0) / (a.reduce((s, it) => s + (loose(it) ? it.w * it.d : 0), 0) || 1);
   const out = [];

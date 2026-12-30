@@ -1,6 +1,6 @@
 import { isBuilt, isWet, ITEMS, lookOf, OPENINGS, ROOMS, SAMPLE_BUILT, STYLES } from './catalog.js';
 import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
-import { renderRoom, traceRoom, bestCorner } from './scene.js';
+import { renderRoom, traceRoom, bestCorner, viewCorners } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
@@ -960,12 +960,20 @@ async function generate(more) {
   const placed = state.verdicts?.some(v => !v.own.missing && !v.own.same) || (state.base && planPrint(state.base) !== planPrint(state.plan)); // пожелание о расстановке
   const moves = state.imported || placed ? [] : rearrange(state.plan, state.room), from = planPrint(state.plan);
   if (more && state.seed % 2) moves.reverse();
-  const place = i => { const items = moves[i - 2]; return items ? { moved: items, movedFrom: from, corner: bestCorner({ ...state.plan, items }) } : { corner }; };
+  // В ванной смена цвета с той же точки выглядит как одна и та же картинка, поэтому виды там чередуются
+  const views = isWet(state.plan) ? viewCorners(state.plan) : [corner], used = [];
+  const place = i => {
+    const items = moves[i - 2], wide = items ? viewCorners({ ...state.plan, items }) : views;
+    const at = !items ? wide[i % wide.length] : (isWet(state.plan) ? wide.find(c => !used.includes(c)) : null) ?? wide[0];
+    if (items) used.push(at);
+    return items ? { moved: items, movedFrom: from, corner: at } : { corner: at };
+  };
   // «Другие идеи»: понравившийся вариант остаётся на месте
   const keep = more && state.fav !== null ? { i: state.fav, v: state.variants[state.fav] } : null;
   state.shown = more ? [...state.shown || [], ...state.variants.map((_, i) => lookName(i, 'en').slice(0, 60))] : [];
   if (!keep) state.fav = null;
-  const fill = list => { state.variants = list.map((look, i) => (keep?.i === i ? keep.v : { style: state.style, look, base: structuredClone(look), ...place(i), url: null, photo: null, busy: false })); };
+  const places = [0, 1, 2, 3].map(place);
+  const fill = list => { state.variants = list.map((look, i) => (keep?.i === i ? keep.v : { style: state.style, look, base: structuredClone(look), ...places[i], url: null, photo: null, busy: false })); };
   fill(style.variants.map((_, i) => lookOf(state.style, i, isWet(state.plan))));
   $('resultError').textContent = '';
   go('result');
@@ -1158,6 +1166,12 @@ const TWEAKS = {
     ['stone', ['#d9d6d0', '#f3f2ef', '#b9a88f', '#8c9390', '#3b3c3e', '#5d6f62'], ['kitchen', 'basin']],
     ['metal', ['#c8ccd0', '#1d1e20', '#b8935a', '#8a5a3c', '#e8e6e1', '#6d7073']],
   ],
+  lighting: [
+    ['ledMode', ['on', 'off']],
+    ['led', ['#ffb36b', '#ffffff', '#2f7dff', '#19d3e6', '#8a5cff', '#ff4fa0', '#ff4a3a', '#8be02f']],
+    ['ledFurn', ['white', 'warm', 'same', 'off'], ['bed', 'basin', 'bath', 'kitchen', 'tv', 'wardrobe', 'shelf']],
+    ['mirror', ['round', 'oval', 'rect', 'arch', 'pointed', 'deco', 'grid', 'rattan'], ['basin']],
+  ],
   textiles: [
     ['rug', ['#e9e6de', '#cfc4b0', '#9aa39b', '#7d8894', '#a56a50', '#3f4347'], ['rug', 'window']],
     ['pop', ['#d9a441', '#26465a', '#55684b', '#8f2f3a', '#c8b8a4', '#2b2c2e'], ['sofa', 'bed']],
@@ -1174,7 +1188,7 @@ function tweaksFor(v) {
   const fits = (on, key) => !on || (Array.isArray(on) ? on.some(k => has.includes(k) && !(key === 'sofa' && fixed.includes(k))) : on === (wet ? 'wet' : 'dry'));
   return Object.entries(TWEAKS).map(([group, rows]) => [group, rows.filter(r => fits(r[2], r[0]))]).filter(g => g[1].length);
 }
-const openTweaks = new Set(['walls', 'floors', 'furniture']);
+const openTweaks = new Set(['walls', 'floors', 'furniture', 'lighting']);
 $('tweaks').addEventListener('toggle', e => { const g = e.target.dataset.group; if (g) openTweaks[e.target.open ? 'add' : 'delete'](g); }, true);
 function drawDetail() {
   const v = state.variants[state.open], fav = state.fav === state.open;
@@ -1218,6 +1232,7 @@ $('tweaks').onclick = async e => {
     if (d.key.startsWith('form.')) v.look.set = { ...v.look.set, [d.key.slice(5)]: d.color };
     else v.look[d.key] = d.color;
     v.look.own = { ...v.look.own, [d.key]: !same };
+    if (d.key === 'led') v.look.ledMode = 'on'; // выбрали цвет подсветки: значит, она нужна
   }
   if (d.light) v.look.evening = d.light === '1';
   if (d.corner) v.corner = +d.corner;
@@ -1267,7 +1282,8 @@ function wishMarkup(v) {
 const MADE = ['wall', 'accent', 'sofa', 'wood', 'stone', 'rug', 'pop']; // для них назван и сам материал
 function matsMarkup(v) {
   const own = looksOwn(v), rows = tweaksFor(v).flatMap(([, r]) => r), tiled = rows.some(r => r[0] === 'tile');
-  return `<dl class="mats">${rows.filter(([key]) => valueOf(v.look, key) || valueOf(own, key)).map(([key, list]) => {
+  const dark = (v.look.ledMode || own.ledMode) === 'off'; // подсветка выключена: её цвет не пишем
+  return `<dl class="mats">${rows.filter(([key]) => (valueOf(v.look, key) || valueOf(own, key)) && !(dark && key === 'led')).map(([key, list]) => {
     const c = valueOf(v.look, key) || valueOf(own, key), made = MADE.includes(key) ? `${t('made.' + (tiled && ['wall', 'accent'].includes(key) ? 'tile' : key))}, ` : '';
     return `<div><dt>${t('detail.' + key)}</dt><dd>${isColor(list[0]) ? `<i style="--c:${c}"></i>${made}${c.toUpperCase()}` : matName(key, c)}</dd></div>`;
   }).join('')}</dl>`;

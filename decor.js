@@ -6,6 +6,101 @@ import { seeded, shade, texture, grain, floorTexture, outline, raise, tub, box, 
 const lightness = hex => new THREE.Color(hex).getHSL({}).l;
 const std = (color, roughness, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 
+// ---------- LED-подсветка ----------
+/** Лента как в жизни: ровный свет длиной len вдоль dir, от точки from в сторону to. */
+function wash(g, from, to, dir, len, led, k = 1) {
+  if (!led.traced) return; // в быстрой картинке вместо ламп свечение: каждая лампа заметно замедляет расчёт
+  const light = new THREE.RectAreaLight(led.color, led.power * k, len, 0.05), a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+  const back = a.clone().sub(b).normalize(), along = new THREE.Vector3(...dir).normalize();
+  light.position.copy(a);
+  light.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(a, b, back.clone().cross(along)));
+  light.userData.led = true; // расчёт света не путает её с окном
+  g.add(light);
+}
+const line = (g, w, h, d, x, y, z, led) => { box(g, w, h, d, x, y, z, led.mat, 0).castShadow = false; };
+/** Свечение для быстрой картинки: далеко от края предмета сходит на нет. near(x, y): расстояние до края в метрах. */
+function halo(g, w, h, reach, near, led, x, y, z, floor) {
+  if (led.traced) return;
+  const n = 128, c = document.createElement('canvas');
+  c.width = c.height = n;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(n, n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = 255 * Math.max(0, 1 - near(((i + 0.5) / n - 0.5) * w, (0.5 - (j + 0.5) / n) * h) / reach) ** 2.4;
+    img.data.set([v, v, v, 255], (j * n + i) * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(led.color).multiplyScalar(led.halo), map: new THREE.CanvasTexture(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  if (floor) p.rotation.x = -Math.PI / 2;
+  p.position.set(x, y, z);
+  p.userData.halo = true;
+  p.isLine = true; // так проход с тенями в углах его пропускает, а рисуется он как обычная плоскость
+  g.add(p);
+}
+/** Свечение вокруг прямоугольника или овала w x h. */
+function haloAround(g, oval, w, h, reach, led, x, y, z, floor) {
+  const near = (px, py) => {
+    if (!oval) return Math.hypot(Math.max(0, Math.abs(px) - w / 2), Math.max(0, Math.abs(py) - h / 2));
+    const k = Math.hypot(px / (w / 2), py / (h / 2));
+    return k > 1 ? Math.hypot(px, py) * (1 - 1 / k) : 0;
+  };
+  halo(g, w + 2 * reach, h + 2 * reach, reach, near, led, x, y, z, floor);
+}
+/** Лента под потолком: свет стекает по стене. */
+export function ledCove(g, len, y, m) {
+  if (!m.led) return;
+  line(g, len, 0.016, 0.016, 0, y, 0.05, m.led);
+  halo(g, len, 0.75, 0.75, (px, py) => 0.375 - py, m.led, 0, y - 0.375, 0.034);
+  wash(g, [0, y - 0.01, 0.14], [0, y - 0.4, 0], [1, 0, 0], len, m.led);
+}
+/** Подсветка под мебелью: ровный свет на полу вокруг. sides: спереди (f), слева (l), справа (r), сзади (b). */
+export function ledUnder(g, w, d, y, m, sides = 'flr') {
+  if (!m.low) return;
+  const h = Math.max(0.045, y - 0.014);
+  if (!sides.includes('x')) haloAround(g, false, w - 0.1, d - 0.1, 0.42, m.low, 0, 0.026, 0, true);
+  if (sides.includes('f')) { line(g, w - 0.06, 0.012, 0.012, 0, y - 0.012, d / 2 - 0.02, m.low); wash(g, [0, h, d / 2 - 0.015], [0, 0, d / 2 + 0.2], [1, 0, 0], w - 0.06, m.low, 0.8); }
+  if (sides.includes('b')) wash(g, [0, h, -d / 2 + 0.015], [0, 0, -d / 2 - 0.2], [1, 0, 0], w - 0.06, m.low, 0.8);
+  for (const [k, s] of [['l', -1], ['r', 1]]) if (sides.includes(k)) { line(g, 0.012, 0.012, d - 0.06, s * (w / 2 - 0.02), y - 0.012, 0, m.low); wash(g, [s * (w / 2 - 0.015), h, 0], [s * (w / 2 + 0.2), 0, 0], [0, 0, 1], d - 0.06, m.low, 0.8); }
+}
+/** Лента под навесными шкафами: светит на фартук и столешницу. */
+export function ledShelf(g, w, y, z, m) {
+  if (!m.low) return false;
+  line(g, w, 0.012, 0.02, 0, y, z, m.low);
+  halo(g, w, 0.54, 0.54, (px, py) => 0.27 - py, m.low, 0, y - 0.27, z - 0.178);
+  wash(g, [0, y - 0.005, z], [0, y - 0.4, z - 0.12], [1, 0, 0], w, m.low);
+  return true;
+}
+/** Лента под полкой стеллажа: y — низ доски, gap — высота до следующей доски вниз, d — глубина. */
+export function ledBoard(g, w, d, y, gap, m) {
+  if (!m.low) return;
+  const soft = { ...m.low, halo: m.low.halo * 0.55 }, back = { ...m.low, halo: m.low.halo * 1.7 };
+  line(g, w, 0.012, 0.012, 0, y - 0.006, d / 2, m.low);
+  halo(g, w, gap, gap * 1.5, (px, py) => gap / 2 - py, back, 0, y - gap / 2, -d / 2 - 0.004); // стена за полкой
+  halo(g, w, gap, gap, (px, py) => gap / 2 - py, soft, 0, y - gap / 2, d / 2 - 0.035); // корешки книг
+  wash(g, [0, y - 0.014, d / 2 - 0.03], [0, y - gap, -d / 6], [1, 0, 0], w, m.low, 0.8);
+}
+/** Цветной контур за экраном телевизора. */
+export function ledScreen(g, w, h, y, z, m) {
+  if (!m.led) return;
+  line(g, w + 0.05, h + 0.05, 0.012, 0, y - 0.025, z, m.led);
+  const zz = z + 0.06, Y = y + h / 2;
+  haloAround(g, false, w, h, 0.42, m.led, 0, Y, z + 0.007);
+  for (const s of [-1, 1]) { wash(g, [s * (w / 2 + 0.03), Y, zz], [s * (w / 2 + 0.3), Y, z - 0.02], [0, 1, 0], h, m.led, 0.8); wash(g, [0, Y + s * (h / 2 + 0.03), zz], [0, Y + s * (h / 2 + 0.3), z - 0.02], [1, 0, 0], w, m.led, 0.8); }
+}
+function ledMirror(g, kind, w, h, x, y, z, m) {
+  if (!m.led) return;
+  mirrorShape(g, kind, w + 0.07, h + 0.07, x, y - 0.035, z - 0.012, m, m.led.mat, 0.05);
+  const round = kind === 'round', a = (round ? Math.min(w, h) : w) / 2 + 0.04, b = round ? a : h / 2 + 0.04, Y = y + h / 2;
+  haloAround(g, round || kind === 'oval', a * 2, b * 2, 0.4, m.led, x, Y, z - 0.004);
+  if (round || kind === 'oval') for (let i = 0; i < 8; i++) {
+    const q = i * Math.PI / 4 + Math.PI / 8, c = Math.cos(q), s = Math.sin(q);
+    wash(g, [x + c * a, Y + s * b, z + 0.05], [x + c * (a + 0.26), Y + s * (b + 0.26), z - 0.03], [-s, c, 0], 0.77 * (a + b) / 2, m.led, 0.8);
+  } else for (const s of [-1, 1]) {
+    wash(g, [x + s * a, Y, z + 0.05], [x + s * (a + 0.26), Y, z - 0.03], [0, 1, 0], b * 2, m.led, 0.8);
+    wash(g, [x, Y + s * b, z + 0.05], [x, Y + s * (b + 0.26), z - 0.03], [1, 0, 0], a * 2, m.led, 0.8);
+  }
+}
+
 // ---------- плитка ----------
 const SHINE = { marble: 0.14, zellige: 0.12, cement: 0.75, terrazzo: 0.32, woodtile: 0.6, large: 0.35, checker: 0.18, pattern: 0.4, hex: 0.4 };
 const GRID = { large: [2, 2], medium: [2, 4], small: [6, 12], stacked: [20, 6], zellige: [12, 12] };
@@ -443,9 +538,9 @@ export function ceilingLight(g, key, H, m, o, long) {
 const FRAME = { scandi: 'wood', japandi: 'wood', loft: 'dark', classic: 'metal', minimal: 'dark', midcentury: 'wood', artdeco: 'metal', mediterranean: 'wood', boho: 'wood', provence: 'trim', hitech: 'metal', oriental: 'metal' };
 const PIECES = {
   scandi: [[1.34, 0.56, 'three'], [0.5, 0.7, 'one']], loft: [[1.3, 0.85, 'one'], [0.62, 0.62, 'clock']], classic: [[1.25, 0.8, 'sconces'], [0.6, 0.8, 'mirror']],
-  minimal: [[1.2, 0.8, 'one'], [0.8, 0.12, 'ledge']], japandi: [[0.8, 0.8, 'one'], [0.5, 0.95, 'one']], midcentury: [[0.84, 0.84, 'sun'], [0.6, 0.8, 'one']],
+  minimal: [[1.2, 0.8, 'one'], [0.66, 0.66, 'halo']], japandi: [[0.8, 0.8, 'one'], [0.5, 0.95, 'one']], midcentury: [[0.84, 0.84, 'sun'], [0.6, 0.8, 'one']],
   artdeco: [[0.96, 0.96, 'sunMirror'], [0.6, 0.85, 'one']], mediterranean: [[1.2, 0.75, 'plates'], [0.9, 0.6, 'one']], boho: [[1.05, 0.9, 'macrame'], [1, 0.62, 'baskets']],
-  provence: [[1.3, 0.5, 'three'], [0.52, 0.72, 'mirror']], hitech: [[1.5, 0.7, 'three'], [1.3, 0.5, 'led']], oriental: [[1.4, 0.92, 'carpet'], [0.95, 0.62, 'copper']],
+  provence: [[1.3, 0.5, 'three'], [0.52, 0.72, 'mirror']], hitech: [[1.5, 0.7, 'three'], [0.7, 0.7, 'halo']], oriental: [[1.4, 0.92, 'carpet'], [0.95, 0.62, 'copper']],
 };
 const DRAW = {
   one: (g, w, h, x, y, key, m, o, i) => framed(g, w, h, x, y, 0.045, key, o, i, m[FRAME[key]], key === 'classic' ? 0.06 : 0.025),
@@ -460,6 +555,7 @@ const DRAW = {
     for (const [a, l] of [[1, 0.42], [-0.9, 0.62]]) { const b = box(g, 0.014, r * l, 0.01, 0, 0, 0, m.dark, 0); b.position.set(x + Math.sin(a) * r * l / 2, Y + Math.cos(a) * r * l / 2, 0.072); b.rotation.z = -a; }
   },
   mirror: (g, w, h, x, y, key, m) => mirrorShape(g, key === 'classic' ? 'arch' : 'oval', w, h, x, y, 0.045, m, key === 'classic' ? m.metal : m.trim, 0.05),
+  halo: (g, w, h, x, y, key, m) => { mirrorShape(g, 'round', w, h, x, y, 0.045, m, key === 'minimal' ? m.dark : m.metal, 0.012); ledMirror(g, 'round', w, h, x, y, 0.045, m); },
   ledge: (g, w, h, x, y, key, m) => { box(g, w, 0.03, 0.12, x, y, 0.06, m.wood, 0.002); cyl(g, 0.045, 0.045, 0.2, x - w * 0.28, y + 0.03, 0.06, m.dark); cyl(g, 0.06, 0.06, 0.09, x - w * 0.08, y + 0.03, 0.06, m.stone); },
   sun: (g, w, h, x, y, key, m, o) => { const Y = y + h / 2; rays(g, 0.13, w / 2, 24, x, Y, 0.05, m.metal); disc(g, 0.14, 0.04, x, Y, 0.05, m.wood); disc(g, 0.1, 0.01, x, Y, 0.075, m.linenPlain); for (const [a, l] of [[0.9, 0.05], [-0.8, 0.08]]) { const b = box(g, 0.008, l, 0.004, 0, 0, 0, m.dark, 0); b.position.set(x + Math.sin(a) * l / 2, Y + Math.cos(a) * l / 2, 0.084); b.rotation.z = -a; } },
   sunMirror: (g, w, h, x, y, key, m) => { const Y = y + h / 2; rays(g, 0.24, w / 2, 36, x, Y, 0.04, m.metal); disc(g, 0.26, 0.03, x, Y, 0.045, m.metal); disc(g, 0.225, 0.01, x, Y, 0.064, m.mirror); },
@@ -560,23 +656,29 @@ export function vanity(g, w, d, m, key, form, mirror, fromBehind, H) {
     box(g, w, 0.44, d - 0.03, 0, top - 0.48, -0.01, m.wood, 0.01); const n = Math.round(w / 0.026); for (let i = 0; i < n; i++) cyl(g, 0.0115, 0.0115, 0.42, -w / 2 + (i + 0.5) * w / n, top - 0.47, d / 2 - 0.025, m.wood, 10);
     slab(0.04); bowl(m.vessel || m.white); vessel = true;
   } else if (form === 'block') { // цельный каменный блок
-    box(g, w, 0.32, d, 0, top - 0.32, 0, m.stone, 0.003); box(g, w - 0.06, 0.006, 0.012, 0, top - 0.33, d / 2 - 0.05, m.glow, 0).castShadow = false; box(g, bw, 0.004, d - 0.17, 0, top, 0.03, m.white, 0);
+    box(g, w, 0.32, d, 0, top - 0.32, 0, m.stone, 0.003); box(g, w - 0.06, 0.006, 0.012, 0, top - 0.33, d / 2 - 0.05, m.low?.mat || m.glow, 0).castShadow = false; inset();
     box(g, w, 0.02, d, 0, 0.26, 0, m.wood, 0.002); towels(g, 0, 0.28, 0, w * 0.55, m);
   } else { // legs: лёгкая тумба на ножках
     for (const s of [-1, 1]) for (const z of [-1, 1]) cyl(g, 0.018, 0.011, 0.24, s * (w / 2 - 0.05), 0, z * (d / 2 - 0.05), m.wood, 12);
     box(g, w, top - 0.27, d - 0.02, 0, 0.24, -0.01, m.wood, 0.012); for (const y of [0.27, 0.53]) { box(g, w - 0.03, 0.24, 0.014, 0, y, d / 2 - 0.02, key === 'midcentury' ? m.accentPlain : m.front, 0.003); box(g, 0.12, 0.01, 0.018, 0, y + 0.2, d / 2 - 0.006, m.metal, 0.003); }
     slab(); inset();
   }
+  // Подвесная тумба светит вниз от своего низа, тумба на ножках из-под дна
+  ledUnder(g, w, d, { block: 0.26, fluted: top - 0.48, legs: 0.24, cabinet: 0.12, metal: 0.24, console: 0.22 }[form] || 0.06, m);
   if (key !== 'minimal') soap(-w / 2 + 0.07, m.amber);
   mixer(g, 0, top, back + 0.05, m, key, true);
   if (fromBehind) return [0, 1.95, 0, 1];
   const mh = 0.86, mw = Math.min(w + 0.04, 0.72), y = 1.1, z = back + 0.03;
   if (mirror === 'grid') { mirrorShape(g, 'rect', mw, mh, 0, y, z, m, m.dark); for (const s of [-1, 1]) box(g, 0.012, mh, 0.02, s * mw / 6, y, z, m.dark, 0); for (const k of [1, 2]) box(g, mw, 0.012, 0.02, 0, y + k * mh / 3, z, m.dark, 0); }
-  else if (mirror === 'led') { box(g, mw + 0.05, mh + 0.05, 0.02, 0, y - 0.025, z - 0.015, m.glow, 0.003).castShadow = false; mirrorShape(g, 'rect', mw, mh, 0, y, z, m, m.metal, 0.01); }
+  else if (mirror === 'rect') mirrorShape(g, 'rect', mw, mh, 0, y, z, m, m.metal, 0.01);
   else if (mirror === 'rattan') { mirrorShape(g, 'round', mw, mw, 0, y + 0.06, z, m, m.wood, 0.02); for (let i = 1; i < 5; i++) ring(g, mw / 2 + i * 0.022, 0.009, 0, y + 0.06 + mw / 2, z, m.rattan); }
   else if (mirror === 'round') mirrorShape(g, 'round', mw + 0.06, mw + 0.06, 0, y + 0.06, z, m, key === 'loft' ? m.dark : key === 'japandi' || key === 'scandi' ? m.wood : m.metal);
   else mirrorShape(g, mirror, mw, mh + 0.04, 0, y, z, m, key === 'provence' || key === 'mediterranean' ? m.wood : m.metal, key === 'classic' ? 0.045 : 0.026);
-  if (mirror !== 'led') { // свет: два бра или линия над зеркалом
+  const disk = mirror === 'round' ? mw + 0.06 : mirror === 'rattan' ? mw + 0.18 : 0; // круглые выше от столешницы
+  if (mirror === 'round') ledMirror(g, 'round', disk, disk, 0, y + 0.06, z, m);
+  else if (mirror === 'rattan') ledMirror(g, 'round', disk, disk, 0, y + 0.06 - 0.09, z, m);
+  else ledMirror(g, mirror === 'grid' ? 'rect' : mirror, mw, mirror === 'rect' || mirror === 'grid' ? mh : mh + 0.04, 0, y, z, m);
+  if (!m.led) { // свет: два бра или линия над зеркалом; с подсветкой они не нужны
     if (w >= 0.55 && ['classic', 'artdeco', 'oriental', 'provence', 'midcentury', 'boho', 'mediterranean'].includes(key)) for (const s of [-1, 1]) { const x = s * (mw / 2 + 0.1); disc(g, 0.028, 0.02, x, 1.6, back + 0.02, m.metal); cyl(g, 0.032, key === 'classic' || key === 'provence' ? 0.055 : 0.032, key === 'artdeco' ? 0.2 : 0.11, x, 1.6, back + 0.08, m.glow).castShadow = false; }
     else { box(g, mw * 0.8, 0.02, 0.05, 0, y + mh + 0.1, back + 0.05, m.metal, 0.003); box(g, mw * 0.76, 0.01, 0.04, 0, y + mh + 0.09, back + 0.05, m.glow, 0).castShadow = false; }
   }
@@ -598,6 +700,11 @@ export function bathtub(g, w, d, m, key, form, fromBehind, H) {
     // снаружи цвет стиля, внутри всегда светлая эмаль
     for (const [pts, mat] of [[p.slice(0, 5), m.tubOut], [p.slice(4), m.white]]) { const q = new THREE.Mesh(new THREE.LatheGeometry(pts, 56), mat); mat.side = THREE.DoubleSide; q.scale.set(w / 2, 1, d / 2); q.castShadow = q.receiveShadow = true; g.add(q); }
     if (feet) for (const s of [-1, 1]) for (const z of [-1, 1]) { vase(g, 'classic', 0.035, 0.15, s * w * 0.29, 0, z * d * 0.26, m.metal); }
+  }
+  if (form === 'clad') ledUnder(g, w + 0.02, d + 0.02, 0.03, m); else if (m.low) { // овальная: светящийся контур у пола
+    const halo = ring(g, 1, 0.016, 0, 0.016, 0, m.low.mat, true); halo.scale.set(w * 0.38, d * 0.4, 1); halo.castShadow = false;
+    ledUnder({ add: q => { if (q.isLight) g.add(q); } }, w * 0.78, d * 0.86, 0.05, m, 'flrbx');
+    haloAround(g, true, w * 0.76, d * 0.8, 0.45, m.low, 0, 0.026, 0, true);
   }
   const inner = form === 'clad' ? 0 : 1, water = cyl(g, 0.5, 0.5, 0.004, 0, 0.42, 0, m.water, 48); water.scale.set(inner ? w * 0.88 : w * 0.88, 1, inner ? d * 0.86 : d * 0.82);
   // смеситель и душ на стене у изголовья; если стена срезана камерой, их не видно

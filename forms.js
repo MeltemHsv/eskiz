@@ -1,7 +1,7 @@
 // Формы мебели, которых нет в библиотеке моделей. Каждая вписана в размер предмета на плане: w × d.
 import * as THREE from 'three';
 import { box, cyl, outline, puff, raise } from './scene.js';
-import { tableDecor, vase } from './decor.js';
+import { ledBoard, tableDecor, vase } from './decor.js';
 
 const each = fn => { for (const s of [-1, 1]) fn(s); };
 const corners = (w, d, fn) => each(sx => each(sz => fn(sx * w / 2, sz * d / 2)));
@@ -147,7 +147,7 @@ export const drawn = {
   },
   wardrobe: {
     door: { // рисунок одной дверцы: центр x, ширина c, высота h
-      fluted: (g, x, c, h, z, m) => ribs(g, c - 0.012, h, x, 0.07, z - 0.008, m.wood, 0.04),
+      fluted(g, x, c, h, z, m, side) { box(g, c, h, 0.004, x, 0.07, z - 0.01, m.dark, 0); ribs(g, c - 0.026, h, x, 0.07, z - 0.008, m.wood, 0.04); box(g, 0.014, 0.34, 0.02, x + side * (c / 2 - 0.03), 0.98, z + 0.03, m.metal, 0.004); },
       panelled(g, x, c, h, z, m, side) { box(g, c - 0.008, h, 0.02, x, 0.07, z, m.front, 0.004); for (const [y, k] of [[0.13, 0.36], [0.15 + h * 0.4, 0.55]]) frame(g, c - 0.09, h * k, x, y, z + 0.014, m.wood, 0.025); box(g, 0.03, 0.03, 0.03, x + side * (c / 2 - 0.045), 0.98, z + 0.025, m.metal, 0.014); },
       mirror(g, x, c, h, z, m) { box(g, c - 0.006, h, 0.02, x, 0.07, z, m.metal, 0.002); box(g, c - 0.05, h - 0.044, 0.006, x, 0.092, z + 0.011, m.mirror, 0); },
       cane(g, x, c, h, z, m, side) { frame(g, c - 0.01, h, x, 0.07, z + 0.002, m.wood, 0.06); box(g, c - 0.11, h * 0.42, 0.012, x, 0.12, z, m.front, 0.002); box(g, c - 0.12, 0.05, 0.014, x, 0.12 + h * 0.43, z + 0.002, m.wood, 0.003); weave(g, c - 0.12, h * 0.47, x, 0.17 + h * 0.43, z - 0.002, m); cyl(g, 0.012, 0.012, 0.14, x + side * (c / 2 - 0.04), 0.95, z + 0.025, m.metal, 10); },
@@ -163,6 +163,7 @@ export const drawn = {
       const mats = [m.pop, m.linen, m.front, m.fabric, m.dark];
       [0.07, 0.42, 0.78, 1.14, 1.48].forEach((y, r) => {
         const half = Math.min(a - t, Math.sqrt(Math.max(0, (a - t) ** 2 - Math.max(0, y - h + a) ** 2))); if (r) box(g, half * 2, 0.025, d - 0.03, 0, y - 0.025, 0, m.wood, 0.002);
+        if (r) ledBoard(g, half * 2 - 0.02, d - 0.04, y - 0.025, 0.33, m);
         if (r === 4) return vase(g, m.key, 0.06, 0.2, 0, y, 0, m.pop);
         for (let i = 0; i < 5 + r % 3; i++) { const s0 = r % 2 ? 1 : -1; box(g, 0.026 + i % 3 * 0.006, 0.18 + (i * 7 + r) % 5 * 0.018, d * 0.6, s0 * (half - 0.06 - i * 0.04), y, 0, mats[(i + r) % 5], 0.002); }
         vase(g, m.key, 0.055, 0.13 + r * 0.02, (r % 2 ? -1 : 1) * half * 0.5, y, 0, r % 2 ? m.stone : m.pop);

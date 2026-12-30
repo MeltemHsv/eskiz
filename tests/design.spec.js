@@ -22,8 +22,8 @@ test('built-in selections: every style gives four different designs from known p
       const plan = { items: types.map(type => ({ type })) }, list = [0, 1, 2, 3].map(i => ownDesign(style, i, plan, lookOf(style, i, types === wet), seed));
       const own = BATH_FORMS && types === wet ? [] : ['feature', 'floor'];
       for (const d of list) for (const [k, v] of [...Object.entries(d.set), ...own.map(k => [k, d[k]])])
-        if (!(Array.isArray(known[k]) ? known[k].includes(v) : Object.hasOwn(known[k] || {}, v)) && !(k === 'mirror' && ['deco', 'pointed'].includes(v))) bad.push([style, k, v]);
-      for (const k of types === wet ? ['vanity', 'mirror'] : ['sofa', 'armchair', 'bed', 'coffee', 'kitchen', 'rug']) if (new Set(list.map(d => d.set[k])).size < 3) bad.push([style, seed, k, 'repeats']);
+        if (!(Array.isArray(known[k]) ? known[k].includes(v) : Object.hasOwn(known[k] || {}, v))) bad.push([style, k, v]);
+      for (const k of types === wet ? ['vanity', 'mirror'] : ['sofa', 'armchair', 'bed', 'coffee', 'kitchen', 'rug']) if (new Set(list.map(d => d.set[k] ?? d[k])).size < 3) bad.push([style, seed, k, 'repeats']);
       if (types !== wet && new Set(list.map(d => d.set.sofa)).size < 4) bad.push([style, seed, 'sofas repeat']);
     }
     return bad;
