@@ -39,7 +39,7 @@ export async function readSketch(image, { room, w, l, margin }, signal) {
 const TURN = { down: 0, left: 90, up: 180, right: 270 }; // куда смотрит предмет -> поворот на плане
 const near = (v, base) => Math.min(base * 1.8, Math.max(base * 0.6, v)); // рамка неточная, далеко от обычного размера не уходим
 const BACKED = ['toilet', 'basin', 'washer', 'wardrobe', 'kitchen', 'tv']; // спинкой к стене
-const BED_MAX = 2.2; // длиннее кроватей не бывает: в рамку попал край ковра
+const BED_MAX = 2.2; // длиннее и шире кроватей не бывает: в рамку попал край ковра
 
 /** Рамки [ymin, xmin, ymax, xmax] в долях 0–1000 -> предметы и проёмы плана в метрах. */
 export function sketchToPlan({ items, openings }, w, l, margin) {
@@ -48,10 +48,25 @@ export function sketchToPlan({ items, openings }, w, l, margin) {
     const X = v => v / 1000 * (w + 2 * margin) - margin, Y = v => v / 1000 * (l + 2 * margin) - margin;
     return { x: (X(x0) + X(x1)) / 2, y: (Y(y0) + Y(y1)) / 2, bw: X(x1) - X(x0), bh: Y(y1) - Y(y0) };
   };
+  const nights = rows(items).filter(o => o.type === 'night').map(place);
+  // Рамка кровати накрыла тумбу: край кровати там, где начинается тумба
+  const beside = (c, size, at, half) => {
+    let a = c - size / 2, b = c + size / 2;
+    for (const n of nights) {
+      const m = at(n), h = half(n);
+      if (m + h <= a || m - h >= b) continue;
+      if (m > c) b = Math.min(b, m - h); else a = Math.max(a, m + h);
+    }
+    return b - a > 0.8 ? [(a + b) / 2, b - a] : [c, size];
+  };
   return {
     items: rows(items).filter(o => Object.hasOwn(ITEMS, o.type)).map(o => {
-      const { x, y, bw, bh } = place(o), base = ITEMS[o.type];
-      let rot = TURN[o.facing] ?? 0;
+      let { x, y, bw, bh } = place(o), rot = TURN[o.facing] ?? 0;
+      const base = ITEMS[o.type];
+      if (o.type === 'bed') {
+        if (rot % 180) [y, bh] = beside(y, bh, n => n.y, n => n.bh / 2);
+        else [x, bw] = beside(x, bw, n => n.x, n => n.bw / 2);
+      }
       // Вытянутый предмет нарисован поперёк названного направления: верим рисунку, спинка к ближней стене
       const long = base.w / base.d, drawn = rot % 180 ? bh / bw : bw / bh;
       if (long > 1.3 && drawn < 0.77) rot = rot % 180 ? (y < l / 2 ? 0 : 180) : (x < w / 2 ? 270 : 90);
@@ -64,6 +79,7 @@ export function sketchToPlan({ items, openings }, w, l, margin) {
       }
       const [iw, id] = rot % 180 ? [bh, bw] : [bw, bh];
       const item = { type: o.type, x, y, rot, w: near(iw, base.w), d: near(id, base.d) };
+      if (o.type === 'bed') item.w = Math.min(item.w, BED_MAX);
       if (o.type === 'bed' && item.d > BED_MAX) { // изголовье остаётся на месте
         const extra = (id - BED_MAX) / 2, a = rot * Math.PI / 180;
         item.x += Math.sin(a) * extra; item.y -= Math.cos(a) * extra; item.d = BED_MAX;
@@ -73,9 +89,12 @@ export function sketchToPlan({ items, openings }, w, l, margin) {
     openings: rows(openings).filter(o => Object.hasOwn(OPENINGS, o.type)).map(o => {
       const { x, y, bw, bh } = place(o);
       const gap = [Math.abs(y), Math.abs(w - x), Math.abs(l - y), Math.abs(x)];
-      // Вытянутый проём лежит вдоль своей стены, даже если нарисован у угла
-      const walls = bw > bh * 1.5 ? [0, 2] : bh > bw * 1.5 ? [1, 3] : [0, 1, 2, 3];
-      const wall = walls.reduce((a, b) => (gap[b] < gap[a] ? b : a));
+      // Вытянутый проём лежит вдоль своей стены, даже если нарисован у угла. Если та стена далеко, рамка обвела полотно двери: берём ближнюю
+      const nearest = walls => walls.reduce((a, b) => (gap[b] < gap[a] ? b : a));
+      const along = nearest(bw > bh * 1.5 ? [0, 2] : bh > bw * 1.5 ? [1, 3] : [0, 1, 2, 3]), closest = nearest([0, 1, 2, 3]);
+      const leaf = gap[along] > 0.6 && gap[closest] < gap[along] / 2;
+      const wall = leaf ? closest : along;
+      if (leaf) return { type: o.type, wall, t: wall % 2 ? y : x, w: OPENINGS[o.type].w };
       return { type: o.type, wall, t: wall % 2 ? y : x, w: near(wall % 2 ? bh : bw, OPENINGS[o.type].w) };
     }),
   };
