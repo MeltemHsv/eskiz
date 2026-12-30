@@ -25,7 +25,7 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
   await page.locator('#talkCheck').click();
   await expect(page.locator('#verdicts > li')).toHaveCount(1);
   await page.locator('#talkNext').click();
-  await expect(page.locator('#planSvg .item')).toHaveCount(8);
+  await expect(page.locator('#planSvg .item')).toHaveCount(9); // eight pieces of furniture and one wall projection
 
   await page.locator('#generate').click();
   const pictures = page.locator('#variants .open img');
