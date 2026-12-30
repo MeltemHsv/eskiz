@@ -78,6 +78,7 @@
 <main>
   <section id="brief" class="screen">
     <h1 data-t="brief.h1"></h1>
+    <p data-dxf-note class="note" role="status"></p>
     <form id="briefForm">
       <fieldset>
         <legend data-t="brief.room"></legend>
@@ -85,8 +86,9 @@
       </fieldset>
       <fieldset class="row">
         <legend data-t="brief.size"></legend>
-        <label><span data-t="brief.w"></span><input id="roomW" type="number" min="2" max="9" step="0.1" inputmode="decimal" required></label>
-        <label><span data-t="brief.l"></span><input id="roomL" type="number" min="2" max="9" step="0.1" inputmode="decimal" required></label>
+        <label><span data-t="brief.w"></span><input id="roomW" type="number" min="2" max="9" step="0.01" inputmode="decimal" required></label>
+        <label><span data-t="brief.l"></span><input id="roomL" type="number" min="2" max="9" step="0.01" inputmode="decimal" required></label>
+          <label><span data-t="brief.h"></span><input id="roomH" type="number" min="2.2" max="4" step="0.01" value="2.75" inputmode="decimal" required></label>
       </fieldset>
       <fieldset>
         <legend data-t="brief.style"></legend>
@@ -110,6 +112,7 @@
         <label class="primary button"><span data-t="photo.take"></span><input id="camera" type="file" accept="image/*" capture="environment"></label>
         <label class="button"><span data-t="photo.choose"></span><input id="gallery" type="file" accept="image/*"></label>
         <button id="sample" type="button" data-t="photo.sample"></button>
+          <label class="button"><span data-t="dxf.open"></span><input data-dxf type="file" accept=".dxf"></label>
       </div>
       <figure class="example"><img id="pickSketch" data-ta="alt:home.sketchAlt"><figcaption data-t="photo.tip"></figcaption></figure>
       <p id="photoError" class="error" role="alert"></p>
@@ -127,8 +130,19 @@
   <section id="plan" class="screen" hidden>
     <h1 data-t="plan.h1"></h1>
     <p id="planLead" class="lead"></p>
+    <p data-dxf-note class="note" role="status"></p>
     <div class="planner">
-      <div id="planStage" class="stage"><svg id="planSvg" role="application" data-ta="aria-label:plan.alt"></svg></div>
+      <div>
+        <div id="planStage" class="stage"><svg id="planSvg" role="application" data-ta="aria-label:plan.alt"></svg></div>
+        <section class="check">
+          <div class="titlebar"><h2 id="checkTitle" aria-live="polite"></h2><label><span data-t="check.std"></span> <select id="stdSwitch"></select></label></div>
+          <p id="stdNote" class="lead"></p>
+          <ol id="issues" class="issues"></ol>
+          <details id="rulesBox"><summary data-t="check.rules"></summary><div id="ruleTable" class="rule-table"></div></details>
+          <details><summary data-t="check.heights"></summary><p data-t="check.heightsText"></p></details>
+          <p class="fine" data-t="check.note"></p>
+        </section>
+      </div>
       <aside>
         <div id="selected" class="selected"></div>
         <h2 data-t="plan.add"></h2>
@@ -136,6 +150,10 @@
         <label class="range"><span data-t="plan.opacity"></span><input id="photoOpacity" type="range" min="0" max="1" step="0.05" value="0.6"></label>
         <button id="readSketch" type="button" hidden></button>
         <button id="autofill" type="button" data-t="plan.auto"></button>
+        <h2>AutoCAD</h2>
+        <div class="cad"><button id="dxfSave" type="button" data-t="dxf.save"></button>
+        <label class="button"><span data-t="dxf.open"></span><input data-dxf type="file" accept=".dxf"></label></div>
+        <p class="fine" data-t="dxf.hint"></p>
       </aside>
     </div>
     <p id="planError" class="error" role="alert"></p>
