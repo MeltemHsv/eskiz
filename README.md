@@ -19,7 +19,7 @@ In AutoCAD choose Save As, then DXF, and open the file on the "Sketch" or "Plan"
 
 - **Whole flat.** If the file has several rooms, the app lists them and you pick one. Rooms are read as rectangles from 1.2 to 9 m; for an L-shaped room the app takes the largest rectangle and says so.
 - **Walls** are lines, polylines or multilines, best on a layer whose name contains wall, стен, divar or duvar. Other layer names are tried too.
-- **Doors** are found by their quarter-circle arc, **windows** by a layer or block name with window, glaz, окн, okn, pəncərə or pencere.
+- **Doors** are found by their quarter-circle arc, two facing arcs make a double door, and panels lying in an opening make a sliding door (from 1.4 m wide it is taken as a glazed balcony door). **Windows** are found by a layer or block name with window, glaz, окн, okn, pəncərə or pencere.
 - **Furniture** is recognised by block name in English, Russian, Azerbaijani or Turkish, with its size taken from the drawing. The app says how many items it left out.
 - **Units** come from the drawing. If they give impossible room or door sizes, the app tries mm, cm, m, inches and feet.
 

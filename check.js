@@ -43,6 +43,9 @@ function overlap(a, b, slack = 0.015) {
 export function wallPoint({ w, l }, o, x, y) {
   return [[o.t + x, y], [w - y, o.t + x], [o.t - x, l - y], [y, o.t - x]][o.wall];
 }
+/** Створки двери: у двустворчатой (leaves: 2) две, петли с обеих сторон проёма. */
+export const leavesOf = o => (o.leaves === 2 && o.swing !== 'slide'
+  ? [0, 1].map(hinge => ({ ...o, leaves: 1, hinge, w: o.w / 2, t: o.t + (hinge ? 1 : -1) * (o.wall < 2 ? 1 : -1) * o.w / 4 })) : [o]);
 function swingZone(plan, o) {
   const h = o.w / 2, s = o.hinge ? -1 : 1, pts = [wallPoint(plan, o, -h * s, 0)];
   for (let a = 0; a <= 90; a += 15) {
@@ -154,21 +157,21 @@ export function checkPlan(plan, room, only) {
 
   // ---------- двери ----------
   if (!doors.length) add('noDoor');
-  const zones = doors.map(o => ((o.swing || 'in') === 'in' ? swingZone(plan, o) : null));
+  const zones = doors.map(o => ((o.swing || 'in') === 'in' ? leavesOf(o).map(leaf => swingZone(plan, leaf)) : null));
   doors.forEach((o, i) => {
     const hits = z => solid.filter(it => overlap(z, body(it)));
     const front = wallRect(plan, o, -o.w / 2 + 0.05, o.w / 2 - 0.05, 0.6), stuck = hits(front);
     if (stuck.length) add('doorway', null, {}, { names: stuck.map(it => it.type), zone: front });
-    const struck = zones[i] ? hits(zones[i]).filter(it => !stuck.includes(it)) : [];
+    const struck = zones[i] ? [...new Set(zones[i].flatMap(hits))].filter(it => !stuck.includes(it)) : [], zone = zones[i]?.find(z => hits(z).some(it => struck.includes(it))) || zones[i]?.[0];
     if (struck.length) {
       const other = { ...o, hinge: o.hinge ? 0 : 1 };
-      add('swing', null, {}, { names: struck.map(it => it.type), zone: zones[i], door: o, fix: hits(swingZone(plan, other)).length ? ['out', 'slide'] : ['hinge', 'out', 'slide'] });
-    } else if (zones[i] && zones.some((z, k) => k < i && z && overlap(z, zones[i]))) {
-      add('doors', null, {}, { zone: zones[i], door: o, fix: ['hinge', 'out', 'slide'] });
+      add('swing', null, {}, { names: struck.map(it => it.type), zone, door: o, fix: o.leaves === 2 || hits(swingZone(plan, other)).length ? ['out', 'slide'] : ['hinge', 'out', 'slide'] });
+    } else if (zones[i] && zones.some((list, k) => k < i && list?.some(z => zones[i].some(own => overlap(z, own))))) {
+      add('doors', null, {}, { zone, door: o, fix: o.leaves === 2 ? ['out', 'slide'] : ['hinge', 'out', 'slide'] });
     }
     const clear = o.w - (doorRule?.opening ? 0 : LEAF);
     if (doorRule && clear < doorRule.v - 0.005) add('door', doorRule, { have: clear, need: doorRule.v });
-    if (rules.nib && zones[i]) {
+    if (rules.nib && zones[i] && o.leaves !== 2) {
       const len = o.wall % 2 ? l : w, end = (o.wall < 2) === !o.hinge ? len - o.t - o.w / 2 : o.t - o.w / 2; // стена со стороны ручки
       if (end < rules.nib.v - 0.005) add('nib', rules.nib, { have: Math.max(0, end), need: rules.nib.v }, { door: o, fix: ['hinge'] });
     }
@@ -265,7 +268,7 @@ export function checkPlan(plan, room, only) {
     const cover = solid.filter(it => ITEMS[it.type].tall && !(p.type === 'socket' && it.type === 'kitchen') && (overlap(front, body(it), 0) || away(it, ...back) < 0.05));
     if (cover.length) add('pointHidden', null, {}, { names: [p.type, ...cover.map(it => it.type)], zone });
     if (p.type === 'switch') for (const o of doors) {
-      if (o.wall !== p.wall || o.swing === 'slide' || o.swing === 'out') continue;
+      if (o.wall !== p.wall || o.swing === 'slide' || o.swing === 'out' || o.leaves === 2) continue;
       const side = (p.t - o.t) * (o.wall < 2 ? 1 : -1) * (o.hinge ? -1 : 1); // больше нуля: со стороны ручки
       if (side < -o.w / 2 && side > -o.w / 2 - 0.6) add('switchHinge', { level: home ? 'soft' : 'comfort', at: `${AZE}, 237.5` }, {}, { zone, door: o, fix: ['hinge'] });
     }
@@ -330,10 +333,10 @@ export function causedBy(plan, room, kind, i) {
 /** Как ещё может открываться дверь и чему она тогда помешает. Возвращает [{act, now, names, doors}]. */
 export function doorWays(plan, i) {
   const o = plan.openings[i], now = o.swing || 'in';
-  return [['in', 0], ['in', 1], ['out', o.hinge ? 1 : 0], ['slide', o.hinge ? 1 : 0]].map(([swing, hinge]) => {
+  return [['in', 0], ['in', 1], ['out', o.hinge ? 1 : 0], ['slide', o.hinge ? 1 : 0]].filter(([swing, hinge]) => !(o.leaves === 2 && swing === 'in' && hinge)).map(([swing, hinge]) => {
     const door = { ...o, swing, hinge }, openings = plan.openings.map((x, n) => (n === i ? door : x));
     const own = causedBy({ ...plan, openings }, 'living', 'opening', i).filter(x => ['swing', 'doors', 'doorway', 'switchHinge'].includes(x.key));
-    return { swing, hinge, now: now === swing && (swing !== 'in' || !!o.hinge === !!hinge), names: [...new Set(own.flatMap(x => x.names || []))], doors: own.some(x => x.key === 'doors') };
+    return { swing, hinge, now: now === swing && (swing !== 'in' || o.leaves === 2 || !!o.hinge === !!hinge), names: [...new Set(own.flatMap(x => x.names || []))], doors: own.some(x => x.key === 'doors') };
   });
 }
 
