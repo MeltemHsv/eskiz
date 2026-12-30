@@ -17,6 +17,11 @@ export const ITEMS = {
   rug:      { w: 2.6, d: 1.8 },
   lamp:     { w: 0.4, d: 0.4 },
   plant:    { w: 0.5, d: 0.5 },
+  toilet:   { w: 0.38, d: 0.68 },
+  basin:    { w: 0.6, d: 0.48 },
+  bath:     { w: 1.7, d: 0.75 },
+  shower:   { w: 0.9, d: 0.9 },
+  washer:   { w: 0.6, d: 0.6 },
 };
 
 export const OPENINGS = {
@@ -53,9 +58,9 @@ export const ROOMS = {
     w: 5, l: 3.8,
     layout: (w, l) => ({
       items: [
-        ['kitchen', w / 2 + 0.6, 0.33, 0], ['dining', w / 2, l - 1.25, 0],
-        ['chair', w / 2 - 0.42, l - 1.95, 0], ['chair', w / 2 + 0.42, l - 1.95, 0],
-        ['chair', w / 2 - 0.42, l - 0.55, 180], ['chair', w / 2 + 0.42, l - 0.55, 180],
+        ['kitchen', w / 2 + 0.6, 0.33, 0], ['dining', w / 2, l - 1.35, 0],
+        ['chair', w / 2 - 0.42, l - 2.05, 0], ['chair', w / 2 + 0.42, l - 2.05, 0],
+        ['chair', w / 2 - 0.42, l - 0.65, 180], ['chair', w / 2 + 0.42, l - 0.65, 180],
         ['plant', 0.45, l - 0.45, 0],
       ],
       openings: [['window', 3, l / 2, 1.6], ['door', 1, l - 0.8, 0.9]],
@@ -70,6 +75,16 @@ export const ROOMS = {
         ['plant', 0.4, 0.4, 0], ['lamp', 1.45, l - 0.3, 0],
       ],
       openings: [['window', 3, l / 2, 1.6], ['door', 1, l - 0.7, 0.9]],
+    }),
+  },
+  bathroom: {
+    w: 2.4, l: 2.2,
+    layout: (w, l) => ({
+      items: [
+        ['bath', 0.87, 0.395, 0], ['washer', w - 0.32, 0.32, 0],
+        ['toilet', 0.36, l - 0.45, 270], ['basin', w - 0.26, l - 0.85, 90],
+      ],
+      openings: [['door', 2, w - 1.05, 0.9, 'out']],
     }),
   },
 };

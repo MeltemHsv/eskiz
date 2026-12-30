@@ -38,6 +38,7 @@
     <button data-go="talk" data-t="step.talk"></button>
     <button data-go="plan" data-t="step.plan"></button>
     <button data-go="result" data-t="step.result"></button>
+    <button data-go="summary" data-t="step.summary"></button>
     <button data-go="offer" data-t="step.offer"></button>
   </nav>
   <button id="clients-link" type="button" data-t="clients"></button>
@@ -87,8 +88,8 @@
       </fieldset>
       <fieldset class="row">
         <legend data-t="brief.size"></legend>
-        <label><span data-t="brief.w"></span><input id="roomW" type="number" min="2" max="9" step="0.01" inputmode="decimal" required></label>
-        <label><span data-t="brief.l"></span><input id="roomL" type="number" min="2" max="9" step="0.01" inputmode="decimal" required></label>
+        <label><span data-t="brief.w"></span><input id="roomW" type="number" min="1.2" max="9" step="0.01" inputmode="decimal" required></label>
+        <label><span data-t="brief.l"></span><input id="roomL" type="number" min="1.2" max="9" step="0.01" inputmode="decimal" required></label>
           <label><span data-t="brief.h"></span><input id="roomH" type="number" min="2.2" max="4" step="0.01" value="2.75" inputmode="decimal" required></label>
       </fieldset>
       <fieldset>
@@ -159,7 +160,7 @@
             <button id="sheetPrint" type="button" data-t="draw.print"></button>
           </div>
         </div>
-        <div id="planTabs" class="switch tabs" role="group" data-ta="aria-label:tab.h"><button type="button" data-tab="check"><span data-t="tab.check"></span> <b id="checkBadge"></b></button><button type="button" data-tab="power" data-t="tab.power"></button><button type="button" data-tab="light" data-t="tab.light"></button></div>
+        <div id="planTabs" class="switch tabs" role="group" data-ta="aria-label:tab.h"><button type="button" data-tab="check"><span data-t="tab.check"></span> <b id="checkBadge"></b></button><button type="button" data-tab="power" data-t="tab.power"></button><button type="button" data-tab="water" data-t="tab.water"></button><button type="button" data-tab="light" data-t="tab.light"></button></div>
         <section class="check" data-panel="check">
           <div class="titlebar"><h2 id="checkTitle" aria-live="polite"></h2><label><span data-t="check.std"></span> <select id="stdSwitch"></select></label></div>
           <p id="stdNote" class="lead"></p>
@@ -184,6 +185,12 @@
           <details><summary data-t="power.other"></summary><p data-t="power.bath"></p><p data-t="power.hall"></p></details>
           <p class="fine" data-t="power.note"></p>
           <p id="powerSources" class="fine"></p>
+        </section>
+        <section class="check light" data-panel="water" hidden>
+          <h2 data-t="water.h"></h2>
+          <p id="waterSum" class="lead"></p>
+          <ul id="waterList" class="tell"></ul>
+          <p class="fine" data-t="water.note"></p>
         </section>
         <section class="check light" data-panel="light" hidden>
           <h2 id="lightTitle"></h2>
@@ -232,7 +239,15 @@
     <div id="variants" class="variants"></div>
     <label class="notes"><span data-t="notes"></span><textarea id="notes" rows="4" data-ta="placeholder:notes.eg"></textarea></label>
     <p id="saveError" class="error" role="alert"></p>
-    <div class="actions"><button id="toOffer" type="button" class="primary" data-t="offer.go"></button></div>
+    <div class="actions"><button id="toSummary" type="button" class="primary" data-t="sum.go"></button><button id="toOffer" type="button" data-t="offer.go"></button></div>
+  </section>
+
+  <section id="summary" class="screen" hidden>
+    <div class="titlebar"><h1 id="sumTitle"></h1><button id="sumPrint" type="button" data-t="offer.print"></button></div>
+    <p class="lead" data-t="sum.lead"></p>
+    <article id="sumDoc" class="offer-doc sum-doc"></article>
+    <div id="sumNotes"></div>
+    <div class="actions"><button type="button" class="primary" data-go="offer" data-t="offer.go"></button><button id="sumChange" type="button" data-t="sum.change"></button><button type="button" data-go="result" data-t="detail.back"></button></div>
   </section>
 
   <section id="offer" class="screen" hidden>
@@ -271,7 +286,7 @@
       <h1 id="detailTitle"></h1>
     </div>
     <div class="detail">
-      <div><figure id="detailFrame"><img id="detailImg" alt=""></figure><p id="detailError" class="error" role="alert"></p></div>
+      <div><figure id="detailFrame"><img id="detailImg" alt=""></figure><p id="detailError" class="error" role="alert"></p><div id="detailInfo" class="detail-info"></div></div>
       <aside id="tweaks"></aside>
     </div>
   </section>

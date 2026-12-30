@@ -26,6 +26,8 @@ const MODELS = {
   desk: { any: 'wooden_table_02', loft: 'metal_office_desk', hitech: 'metal_office_desk' },
   plant: { any: 'potted_plant_01' },
 };
+/** Предметы, которые ставятся готовой моделью: их цвет не меняется. */
+export const FIXED = Object.keys(MODELS);
 const DECOR = ['modern_ceiling_lamp_01', 'ceramic_vase_01', 'ceramic_vase_02', 'ceramic_vase_04', 'hanging_picture_frame_01'];
 
 const loaded = new Map(); // id -> готовый ресурс или null, если не загрузился

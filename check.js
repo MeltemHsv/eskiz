@@ -108,6 +108,26 @@ function walk({ nx, ny, field }, starts, half) {
   return queue.map(at);
 }
 
+/** Нормы, которые для этого плана проверялись и выполнены: [{key, rule, have}]. have есть только там, где оно одно на комнату. */
+export function passedRules(plan, room) {
+  const { rules, issues } = checkPlan(plan, room), wet = room === 'bathroom', has = type => plan.items.some(it => it.type === type);
+  const failed = new Set(issues.map(it => it.key)), doors = plan.openings.filter(o => o.type === 'door'), height = plan.h || ROOM_H;
+  const single = has('bed') && !plan.items.some(it => it.type === 'bed' && it.w >= 1.3);
+  const plain = room[0].toUpperCase() + room.slice(1), name = plain + ((room === 'bedroom' && single) || (wet && !has('toilet')) ? '1' : '');
+  const doorRule = (wet && rules.doorBathroom) || rules.door;
+  const list = [
+    ['area' + name, 'area', true, plan.w * plan.l], ['width' + (wet ? plain : name), 'width', true, Math.min(plan.w, plan.l)],
+    [wet ? 'heightBathroom' : 'height', 'height', true, height],
+    ['glazing', 'glazing', !wet, plan.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w * windowHeight(height), 0) / (plan.w * plan.l)],
+    [wet && rules.doorBathroom ? 'doorBathroom' : 'door', 'door', doors.length, Math.min(...doors.map(o => o.w)) - (doorRule?.opening ? 0 : LEAF)],
+    ['nib', 'nib', doors.some(o => (o.swing || 'in') === 'in')], ['path', 'path', doors.length], ['turn', 'turn', true],
+    ['bedSide', 'bedSide', has('bed')], ['bedFoot', 'bedFoot', has('bed')], ['wardrobe', 'wardrobe', has('wardrobe')], ['kitchen', 'kitchen', has('kitchen')],
+    ['coffee', 'coffee', has('sofa') && has('coffee')], ['chair', 'chair', has('dining') && has('chair')],
+    ['wcFront', 'wcFront', has('toilet')], ['wcSide', 'wcSide', has('toilet')], ['basinFront', 'basinFront', has('basin')], ['bathFront', 'bathFront', has('bath')], ['shower', 'shower', has('shower')],
+  ];
+  return list.filter(([key, issue, fits]) => rules[key] && fits && !failed.has(issue)).map(([key, , , have]) => ({ key, rule: rules[key], have }));
+}
+
 /** Возвращает {rules, issues}. issue: {key, level, at, vars, names, zone, fix, door}. only: нужны только эти замечания, без проходов. */
 export function checkPlan(plan, room, only) {
   const rules = rulesFor(plan), issues = [], { w, l, items, openings } = plan;
@@ -117,12 +137,14 @@ export function checkPlan(plan, room, only) {
 
   // ---------- комната ----------
   const single = room === 'bedroom' && items.some(it => it.type === 'bed') && !items.some(it => it.type === 'bed' && it.w >= 1.3);
-  const name = room[0].toUpperCase() + room.slice(1) + (single ? '1' : '');
-  const area = rules['area' + name], width = rules['width' + name], height = plan.h || ROOM_H;
+  const wet = room === 'bathroom', plain = room[0].toUpperCase() + room.slice(1);
+  const name = plain + (single || (wet && !items.some(it => it.type === 'toilet')) ? '1' : ''); // ванная без унитаза может быть меньше
+  const area = rules['area' + name], width = rules['width' + (wet ? plain : name)], height = plan.h || ROOM_H;
+  const low = wet ? rules.heightBathroom : rules.height, doorRule = (wet && rules.doorBathroom) || rules.door;
   if (area && w * l < area.v - 0.005) add('area', area, { have: w * l, need: area.v, unit: 'm2' });
   if (width && Math.min(w, l) < width.v - 0.005) add('width', width, { have: Math.min(w, l), need: width.v });
-  if (rules.height && height < rules.height.v - 0.005) add('height', rules.height, { have: height, need: rules.height.v });
-  if (rules.glazing) {
+  if (low && height < low.v - 0.005) add('height', low, { have: height, need: low.v });
+  if (rules.glazing && !wet) {
     const glass = windows.reduce((s, o) => s + o.w * windowHeight(height), 0), need = w * l * rules.glazing.v;
     if (glass < need - 0.005) add('glazing', rules.glazing, { have: glass, need, unit: 'm2' });
   }
@@ -141,8 +163,8 @@ export function checkPlan(plan, room, only) {
     } else if (zones[i] && zones.some((z, k) => k < i && z && overlap(z, zones[i]))) {
       add('doors', null, {}, { zone: zones[i], door: o, fix: ['hinge', 'out', 'slide'] });
     }
-    const clear = o.w - (rules.door?.opening ? 0 : LEAF);
-    if (rules.door && clear < rules.door.v - 0.005) add('door', rules.door, { have: clear, need: rules.door.v });
+    const clear = o.w - (doorRule?.opening ? 0 : LEAF);
+    if (doorRule && clear < doorRule.v - 0.005) add('door', doorRule, { have: clear, need: doorRule.v });
     if (rules.nib && zones[i]) {
       const len = o.wall % 2 ? l : w, end = (o.wall < 2) === !o.hinge ? len - o.t - o.w / 2 : o.t - o.w / 2; // стена со стороны ручки
       if (end < rules.nib.v - 0.005) add('nib', rules.nib, { have: Math.max(0, end), need: rules.nib.v }, { door: o, fix: ['hinge'] });
@@ -158,12 +180,18 @@ export function checkPlan(plan, room, only) {
   }));
   for (const o of windows) {
     const front = wallRect(plan, o, -o.w / 2 + 0.05, o.w / 2 - 0.05, 0.3), tall = solid.filter(it => ITEMS[it.type].tall && overlap(front, body(it)));
-    if (tall.length) add('window', null, {}, { names: tall.map(it => it.type), zone: front });
+    if (tall.length) add('window', { level: 'comfort', at: 'AzDTN 2.7-2, 9.12' }, {}, { names: tall.map(it => it.type), zone: front });
   }
 
+  const LOW = Object.keys(ITEMS).filter(k => !ITEMS[k].tall);
+  /** Свободное место с этой стороны. До невысокой мебели документ может разрешать меньше (rule.low). */
+  const space = (it, side, rule, skip = []) => {
+    const have = gap(plan, it, side, rule.v, skip);
+    return rule.low && have >= rule.low - 0.015 && gap(plan, it, side, rule.v, LOW) >= rule.v - 0.015 ? rule.v : have;
+  };
   const room4 = (key, it, side, rule, skip = []) => {
     if (!rule) return true;
-    const have = gap(plan, it, side, rule.v, skip);
+    const have = space(it, side, rule, skip);
     if (have >= rule.v - 0.015) return true;
     add(key, rule, { have, need: rule.v }, { zone: strip(it, side, rule.v) });
     return false;
@@ -171,13 +199,30 @@ export function checkPlan(plan, room, only) {
   for (const it of items) {
     if (it.type === 'bed' && rules.bedSide) {
       const { v, sides } = rules.bedSide, need = it.w < 1.3 ? 1 : sides;
-      const free = ['left', 'right'].map(side => ({ side, have: gap(plan, it, side, v, ['night', 'lamp']) })).sort((a, b) => b.have - a.have);
+      const free = ['left', 'right'].map(side => ({ side, have: space(it, side, rules.bedSide, ['night', 'lamp']) })).sort((a, b) => b.have - a.have);
       const short = free.slice(0, need).filter(s => s.have < v - 0.015);
       if (short.length) add('bedSide', rules.bedSide, { have: short.at(-1).have, need: v }, { zone: strip(it, short.at(-1).side, v) });
     }
-    if (it.type === 'bed') room4('bedFoot', it, 'front', rules.bedFoot);
+    if (it.type === 'bed' && rules.bedFoot) {
+      const { atWall } = rules.bedFoot, byWall = atWall && it.w < 1.3 && ['left', 'right'].some(side => gap({ ...plan, items: [it] }, it, side, 0.1, []) < 0.1);
+      room4('bedFoot', it, 'front', byWall ? { ...rules.bedFoot, v: atWall, low: 0 } : rules.bedFoot);
+    }
     if (it.type === 'wardrobe') room4('wardrobe', it, 'front', rules.wardrobe);
     if (it.type === 'kitchen') room4('kitchen', it, 'front', rules.kitchen, ['chair']);
+    if (it.type === 'toilet') {
+      room4('wcFront', it, 'front', rules.wcFront);
+      if (rules.wcSide) { // от оси унитаза в обе стороны
+        const { v } = rules.wcSide, tight = ['left', 'right'].map(side => ({ side, have: it.w / 2 + gap(plan, it, side, v - it.w / 2, []) })).sort((a, b) => a.have - b.have)[0];
+        if (tight.have < v - 0.01) add('wcSide', rules.wcSide, { have: tight.have, need: v }, { zone: strip(it, tight.side, v - it.w / 2) });
+      }
+    }
+    if (it.type === 'basin') room4('basinFront', it, 'front', rules.basinFront);
+    if (it.type === 'bath' && rules.bathFront) { // достаточно участка 1,1 м вдоль борта
+      const { v } = rules.bathFront, w1 = Math.min(1.1, it.w), rest = { ...plan, items: items.filter(o => o !== it) }, far = (it.w - w1) / 2;
+      const best = [0, -far, far, -far / 2, far / 2].map(k => { const [x, y] = place(it, k, 0), part = { ...it, w: w1, x, y }; return { part, have: gap(rest, part, 'front', v, []) }; }).sort((a, b) => b.have - a.have)[0];
+      if (best.have < v - 0.015) add('bathFront', rules.bathFront, { have: best.have, need: v }, { zone: strip(best.part, 'front', v) });
+    }
+    if (it.type === 'shower' && rules.shower && Math.min(it.w, it.d) < rules.shower.v - 0.005) add('shower', rules.shower, { have: Math.min(it.w, it.d), need: rules.shower.v });
     if (it.type === 'sofa' && rules.coffee) {
       const zone = strip(it, 'front', rules.coffee.v), table = items.find(o => o.type === 'coffee' && overlap(zone, body(o)));
       if (table) {
@@ -186,12 +231,15 @@ export function checkPlan(plan, room, only) {
       }
     }
     if (it.type === 'dining' && rules.chair) {
-      const sides = new Set(items.filter(c => c.type === 'chair' && away(it, c.x, c.y) < 0.6).map(c => {
+      const sides = items.filter(c => c.type === 'chair' && away(it, c.x, c.y) < 0.6).map(c => {
         const [x, y] = local(it, c.x, c.y);
         return Math.abs(y) - it.d / 2 > Math.abs(x) - it.w / 2 ? (y > 0 ? 'front' : 'back') : (x > 0 ? 'right' : 'left');
-      }));
-      const tight = [...sides].map(side => ({ side, have: gap(plan, it, side, rules.chair.v, ['chair']) })).sort((a, b) => a.have - b.have)[0];
-      if (tight && tight.have < rules.chair.v - 0.015) add('chair', rules.chair, { have: tight.have, need: rules.chair.v }, { zone: strip(it, tight.side, rules.chair.v) });
+      });
+      const tight = [...new Set(sides)].map(side => {
+        const need = (sides.filter(s => s === side).length === 1 && rules.chair.single) || rules.chair.v;
+        return { side, need, have: gap(plan, it, side, need, ['chair']) };
+      }).filter(s => s.have < s.need - 0.015).sort((a, b) => a.have - b.have)[0];
+      if (tight) add('chair', rules.chair, { have: tight.have, need: tight.need }, { zone: strip(it, tight.side, tight.need) });
     }
   }
 
@@ -206,6 +254,8 @@ export function checkPlan(plan, room, only) {
     }
     if (p.type === 'socket' && points.some(s => s.type === 'sink' && s.wall === p.wall && Math.abs(s.t - p.t) < s.w / 2 + p.w / 2))
       add('sinkNear', { level: 'soft', at: 'СП 256.1325800.2016, 15.30; NF C 15-100 (Legrand)' }, {}, { zone });
+    const tub = items.filter(it => it.type === 'bath' || it.type === 'shower').map(it => ({ it, have: away(it, x, y) })).sort((a, b) => a.have - b.have)[0];
+    if (tub && tub.have < 0.595) add('bathSocket', { level: home ? 'must' : 'soft', at: `${AZE}, 237.2.3–237.2.5` }, { have: tub.have, need: 0.6 }, { names: [p.type], zone });
     const hole = openings.find(o => o.wall === p.wall && Math.abs(o.t - p.t) < o.w / 2 + p.w / 2 && (o.type === 'door' || p.type === 'switch'));
     if (hole) add('pointOpening', null, {}, { names: [p.type, hole.type], zone });
     const back = wallPoint(plan, p, 0, 0.12), front = [[-0.05, 0.03], [0.05, 0.03], [0.05, 0.12], [-0.05, 0.12]].map(([u, v]) => wallPoint(plan, p, u, v));

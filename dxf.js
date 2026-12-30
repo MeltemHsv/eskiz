@@ -88,7 +88,7 @@ export function dxfToPlan(text) {
           items.push({ type, x: p[0], y: p[1], rot: ((Math.round(-(e.a || 0)) % 360) + 360) % 360, w: item[2] / 100 * Math.abs(e.sx || 1), d: item[3] / 100 });
         continue;
       }
-      const spot = /^(SOCKET|SWITCH|GAS|SINK)_/.exec(name)?.[1].toLowerCase();
+      const spot = /^(SOCKET|SWITCH|GAS|SINK|RISER)_/.exec(name)?.[1].toLowerCase();
       if (spot) { const { wall, far, t } = wallOf(p); if (far < 0.3) points.push({ type: spot, wall, t: round(t), w: POINTS[spot].w }); continue; }
       const own = /^(DOOR|WINDOW)_(\d+)(?:_([LR])_(IN|OUT|SLIDE))?/.exec(name);
       if (own) addOpening(own[1].toLowerCase(), p, own[2] / 100, own[3] ? { hinge: own[3] === 'R' ? 1 : 0, swing: own[4].toLowerCase() } : {});

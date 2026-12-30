@@ -2,10 +2,10 @@ import { ITEMS, OPENINGS, ROOMS, STYLES } from './catalog.js';
 import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
 import { renderRoom, traceRoom, bestCorner } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
-import { loadAssets } from './assets.js';
+import { FIXED, loadAssets } from './assets.js';
 import { aiStatus, makePhoto, readSketch } from './ai.js';
-import { byCountry, causedBy, checkPlan, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, windowHeight } from './check.js';
-import { ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
+import { byCountry, causedBy, checkPlan, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, wallPoint, windowHeight } from './check.js';
+import { BATH_DOOR, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power.js';
 import { judgeAll, looks, parseAsk } from './wishes.js';
@@ -35,7 +35,7 @@ const state = {
 // ---------- навигация ----------
 const reachable = {
   photo: () => true, brief: () => !!state.photo, talk: () => state.planReady, plan: () => state.planReady, result: () => state.variants.length > 0,
-  offer: () => state.variants.length > 0 && state.variants.every(v => v.url),
+  offer: () => state.variants.length > 0 && state.variants.every(v => v.url), summary: () => reachable.offer(),
 };
 function markSteps() {
   const tab = state.screen === 'detail' ? 'result' : state.screen;
@@ -43,7 +43,7 @@ function markSteps() {
     b.toggleAttribute('aria-current', b.dataset.go === tab);
     b.disabled = state.screen !== 'home' && !reachable[b.dataset.go]();
   });
-  $('toOffer').disabled = !reachable.offer();
+  $('toOffer').disabled = $('toSummary').disabled = !reachable.offer();
 }
 function go(name) {
   state.screen = name;
@@ -53,8 +53,13 @@ function go(name) {
   if (name === 'photo') showPhoto();
   if (name === 'talk') drawTalk();
   if (name === 'plan') drawPlan();
-  if (name === 'result') drawVariants();
+  if (name === 'result') { drawVariants(); autoPhotos(); }
   if (name === 'offer') drawOffer();
+  if (name === 'summary') drawSummary();
+  // Заметки одни на обе страницы
+  const notes = document.querySelector('.notes');
+  if (name === 'summary') $('sumNotes').append(notes);
+  else if (name === 'result') $('variants').after(notes);
   if (name === 'clients') drawClients();
   $('steps').hidden = name === 'clients' && !state.id;
   // На узком телефоне шаги прокручиваются: показываем текущий
@@ -62,10 +67,10 @@ function go(name) {
   if (current) $('steps').scrollLeft = current.offsetLeft - $('steps').offsetLeft - 16;
   scrollTo(0, 0);
 }
-$('steps').onclick = e => {
+$('steps').onclick = $('summary').onclick = e => {
   const to = e.target.dataset.go;
   if (!to) return;
-  if (!$('brief').hidden && ['talk', 'plan', 'result', 'offer'].includes(to) && !saveBrief()) return;
+  if (!$('brief').hidden && ['talk', 'plan', 'result', 'summary', 'offer'].includes(to) && !saveBrief()) return;
   if (!reachable[to]()) return go('plan'); // комната изменилась, варианты устарели
   go(to);
 };
@@ -103,6 +108,7 @@ function renderTexts() {
   drawVariants();
   if (state.screen === 'detail') drawDetail();
   if (state.screen === 'offer') drawOffer();
+  if (state.screen === 'summary') drawSummary();
   if (state.screen === 'clients') drawClients();
 }
 function themeLabel() {
@@ -127,7 +133,7 @@ $('rooms').onchange = roomSize;
 function template() {
   const { w, l } = state.plan, base = ROOMS[state.room].layout(w, l);
   state.plan.items = base.items.map(([type, x, y, rot]) => fit({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d }));
-  state.plan.openings = base.openings.map(([type, wall, at, ow]) => fitOpening({ type, wall, t: at, w: ow }));
+  state.plan.openings = base.openings.map(([type, wall, at, ow, swing]) => fitOpening({ type, wall, t: at, w: ow, ...(swing && { swing }) }));
   state.plan.points = [];
   state.sel = state.fit = null;
 }
@@ -195,7 +201,7 @@ const talkFresh = () => askLines().join('\n') === state.asks.map(a => a.text).jo
 
 function checkWishes() {
   const old = new Map(state.asks.map(a => [a.text, a]));
-  state.asks = askLines().map(text => old.get(text) || parseAsk(text));
+  state.asks = askLines().map(text => [old.get(text)].find(a => a && (a.room ?? state.room) === state.room) || { ...parseAsk(text, state.room), room: state.room });
   state.wishes = $('wishes').value.trim();
   if (!state.base || planPrint(state.plan) !== state.applied) state.base = structuredClone(state.plan);
   const { std, own, h } = state.plan;
@@ -206,7 +212,7 @@ function checkWishes() {
 }
 /** Причины «почему нет»: нормы и физика отдельно от того, как смотрится. */
 const whyList = v => [
-  ...v.issues.map(it => `<li class="no"><b>${issueText(it)}.</b> ${t('fix.' + it.key)}<small>${t('level.' + it.level)}${it.at ? `. ${it.at}` : ''}</small></li>`),
+  ...v.issues.map(it => `<li class="no"><b>${issueText(it)}.</b> ${t('fix.' + it.key)}<small>${basis(it)}</small></li>`),
   ...v.looks.map(x => `<li class="no"><b>${t('look2.' + x.key, x.vars)}</b><small>${t('level.look')}</small></li>`),
 ].join('');
 function adviceText({ key, vars }) {
@@ -242,7 +248,7 @@ function drawTalk() {
   $('talkLead').textContent = t(reading ? 'plan.leadReading' : 'talk.lead');
   $('talkCheck').disabled = reading || !askLines().length;
   $('talkStd').value = state.plan.std;
-  $('egs').innerHTML = ['room.' + state.room, 'wardrobe', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
+  $('egs').innerHTML = ['room.' + state.room, state.room === 'bathroom' ? 'shower' : 'wardrobe', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
   const count = kind => list.filter(v => verdictState(v) === kind).length, bad = count('bad'), unsure = count('ask');
   $('talkSum').textContent = list.length ? [t(bad ? 'talk.sum' : 'talk.sumOk', { n: bad, all: list.length }), unsure ? t('talk.sumAsk', { n: unsure }) : ''].join(' ').trim() : '';
   $('verdicts').innerHTML = list.map(verdictMarkup).join('');
@@ -379,6 +385,11 @@ function fitOpening(o) {
   return o;
 }
 
+/** Название документа и пункт, по нажатию открывается сам документ. */
+const sourceLink = at => (linkOf(at) ? `<a href="${linkOf(at)}" target="_blank" rel="noopener">${at}</a>` : at || '');
+/** Зачем нужен этот размер, вид требования и откуда он. */
+const basis = it => `${HAS_WHY.includes(it.key) ? `${t('why.' + it.key)} ` : ''}${t('level.' + it.level)}${it.at ? `. ${sourceLink(it.at)}` : ''}`;
+const HAS_WHY = ['path', 'bedSide', 'bedFoot', 'wardrobe', 'kitchen', 'chair', 'nib', 'window', 'wcFront', 'wcSide', 'basinFront', 'bathFront', 'shower', 'bathSocket'];
 const listOf = kind => state.plan[{ item: 'items', opening: 'openings', point: 'points' }[kind]];
 function fitPoint(p) {
   const len = p.wall % 2 ? state.plan.l : state.plan.w;
@@ -394,6 +405,11 @@ function itemSvg(it, i, on) {
   if (['sofa', 'armchair', 'chair'].includes(it.type)) s += line(x, y + d * .22, -x, y + d * .22);
   if (it.type === 'bed') s += line(x, y + .55, -x, y + .55);
   if (['wardrobe', 'shelf', 'kitchen', 'tv', 'desk'].includes(it.type)) s += line(x, -y - .06, -x, -y - .06);
+  if (it.type === 'toilet') s += line(x, y + .17, -x, y + .17) + `<ellipse cy="${d / 2 - .25}" rx="${w * .34}" ry=".2"/>`;
+  if (it.type === 'basin') s += `<ellipse cy=".02" rx="${w * .34}" ry="${d * .32}"/><circle cy=".02" r=".02"/>`;
+  if (it.type === 'bath') s += `<rect x="${x + .07}" y="${y + .07}" width="${w - .14}" height="${d - .14}" rx=".18"/><circle cx="${w / 2 - .2}" r=".03"/>`;
+  if (it.type === 'shower') s += line(x, y, -x, -y) + line(x, -y, -x, y) + '<circle r=".05"/>';
+  if (it.type === 'washer') s += `<circle r="${Math.min(w, d) * .3}"/>`;
   const flip = it.rot > 90 && it.rot < 270 ? 180 : 0;
   const name = t('item.' + it.type), size = Math.min(.17, it.w * 1.6 / name.length);
   const label = it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? d / 2 - .15 : 0}">${name}</text>` : '';
@@ -425,6 +441,7 @@ function pointSvg(p, i, on, { w, l }) {
   const at = [[p.t, 0, 0], [w, p.t, 90], [p.t, l, 180], [0, p.t, 270]][p.wall], h = p.w / 2;
   const mark = {
     socket: '<path d="M-.1 0A.1 .1 0 0 0 .1 0ZM0 .1V.17"/>', switch: '<circle cy=".07" r=".055"/><path d="M.04 .11L.12 .2"/>',
+    riser: '<circle cy=".075" r=".075"/><circle cy=".075" r=".045"/>',
     gas: '<path class="gas" d="M0 -.02L.09 .09L0 .2L-.09 .09Z"/>', sink: `<rect x="${-h}" y=".06" width="${p.w}" height=".42" rx=".1"/><circle cy=".27" r=".035"/>`,
   }[p.type];
   return `<g class="point ${on ? 'on' : ''}" data-point="${i}" transform="translate(${at[0]} ${at[1]}) rotate(${at[2]})"><title>${t('item.' + p.type)}</title>${mark}<rect class="hit" x="${-Math.max(h, .16)}" y="-.18" width="${Math.max(p.w, .32)}" height=".45"/></g>`;
@@ -461,7 +478,7 @@ function drawPlan(moving = false) {
   if (state.sheet) drawSheet();
   drawCheck(checked);
   drawLight();
-  if (moving !== true) { drawPower(); drawCountries(); drawKept(); }
+  if (moving !== true) { drawPower(); drawWater(); drawCountries(); drawKept(); }
   const reading = !!state.reading;
   $('planLead').textContent = t(reading ? 'plan.leadReading' : state.read === 'ok' ? 'plan.leadRead'
     : state.read === 'failed' ? 'plan.leadFailed' : state.isSample ? 'plan.lead' : 'plan.leadOwn');
@@ -475,7 +492,7 @@ function drawPlan(moving = false) {
   $('selected').innerHTML = o ? selectedMarkup(o, s) + explain(o, s) : `<p>${t('plan.none')}</p>`;
 }
 function selectedMarkup(o, s) {
-  const act = (name, on) => `<button data-act="${name}" ${on === undefined ? '' : `aria-pressed="${on}"`}>${t('plan.' + name)}</button>`;
+  const act = (name, on, label = 'plan.' + name) => `<button data-act="${name}" ${on === undefined ? '' : `aria-pressed="${on}"`}>${t(label)}</button>`;
   const dim = (key, label, v) => `<label>${t(label)}<input type="number" data-dim="${key}" min="0" step="1" inputmode="numeric" value="${Math.round(v * 100)}"></label>`;
   const sizes = SIZES[o.type]?.map(v => `<button data-size="${v}" aria-pressed="${Math.abs(o.w - v) < 0.005}">${Math.round(v * 100)}</button>`).join('');
   const { fit: result } = state;
@@ -488,7 +505,7 @@ function selectedMarkup(o, s) {
   return `<strong>${t('item.' + o.type)}</strong>${sizes ? `<div>${sizes}</div>` : ''}
     <div><label>${t('plan.wall')}<select data-dim="wall">${[0, 1, 2, 3].map(i => `<option value="${i}" ${i === o.wall ? 'selected' : ''}>${t('wall.' + i)}</option>`).join('')}</select></label></div>
     <div>${dim('from', o.wall % 2 ? 'plan.fromTop' : 'plan.fromLeft', o.t - (s.kind === 'point' ? 0 : o.w / 2))}${s.kind === 'point' ? '' : dim('w', 'plan.sizeW', o.w)}</div>
-    ${o.type === 'door' ? `<div>${['in', 'out', 'slide'].map(k => act(k, k === swing)).join('')}${swing === 'slide' ? '' : act('hinge')}</div>` : ''}<div>${act('remove')}</div>`;
+    ${o.type === 'door' ? `<div ${state.room === 'bathroom' ? 'hidden' : ''}><label>${t('door.leads')}<select data-dim="leads">${['', 'bath'].map(k => `<option value="${k}" ${k === (o.leads || '') ? 'selected' : ''}>${t('door.to' + k)}</option>`).join('')}</select></label></div><div>${['in', 'out', 'slide'].map(k => act(k, k === swing, state.room !== 'bathroom' && o.leads === 'bath' && k !== 'slide' ? 'door.b' + k : undefined)).join('')}${swing === 'slide' ? '' : act('hinge')}</div>` : ''}<div>${act('remove')}</div>`;
 }
 
 // ---------- объяснение выбранного ----------
@@ -496,20 +513,23 @@ function selectedMarkup(o, s) {
 function explain(o, s, plan = state.plan) {
   const { room } = state, lines = [], say = (ok, key, vars) => lines.push({ ok, text: t('tell.' + key, vars) });
   const caused = causedBy(plan, room, s.kind, s.i), has = (...keys) => caused.some(i => keys.includes(i.key));
-  for (const it of caused) lines.push({ ok: false, text: `${issueText(it)}. ${t('fix.' + it.key)}` });
+  for (const it of caused) lines.push({ ok: false, text: `${issueText(it)}. ${t('fix.' + it.key)}<small>${basis(it)}</small>` });
   if (s.kind === 'item') {
     const flat = o.type === 'rug', area = it => it.w * it.d / (plan.w * plan.l) * 100;
     if (!flat && !has('swing', 'doorway', 'overlap', 'big', 'path')) say(true, 'free');
     if (ITEMS[o.type].tall && plan.openings.some(x => x.type === 'window') && !has('window')) say(true, 'window');
-    if (['sofa', 'armchair', 'bed', 'wardrobe', 'desk', 'kitchen', 'tv', 'shelf'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
+    if (['sofa', 'armchair', 'bed', 'wardrobe', 'desk', 'kitchen', 'tv', 'shelf', 'toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
     const seen = flat ? null : seenFromDoor(plan, o);
     if (seen !== null) say(null, seen ? 'seen' : 'aside');
     for (const x of looks(plan, o)) if (x.key !== 'dark') lines.push({ ok: false, text: t('look2.' + x.key, x.vars) }); // про окно уже сказано выше
+    if (['toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) lines.push(drainLine(plan, o));
     if (!flat) say(null, 'floor', { n: num(area(o)), all: num(plan.items.filter(it => it.type !== 'rug').reduce((a, it) => a + area(it), 0)) });
   } else if (o.type === 'door') {
     if (!has('swing', 'doors', 'doorway')) say(true, 'doorFree');
-    if (['out', 'slide'].includes(o.swing)) lines.push({ ok: null, text: t(`way.${o.swing}Now`) });
-    for (const way of doorWays(plan, s.i).filter(w => !w.now)) {
+    const bath = room !== 'bathroom' && o.leads === 'bath';
+    if (o.swing === 'slide' || (o.swing === 'out' && !bath)) lines.push({ ok: null, text: t(`way.${o.swing}Now`) });
+    lines.push(...doorAdvice(o));
+    for (const way of doorWays(plan, s.i).filter(w => !w.now && !(bath && w.swing === 'out'))) {
       const name = t('way.' + way.swing + (way.swing === 'in' ? way.hinge : '')), bad = way.names.length || way.doors;
       lines.push({ ok: !bad, text: `${name}: ${way.names.length ? t('way.hits', { names: itemNames(way.names) }) : way.doors ? t('way.doors') : t(way.swing === 'in' ? 'way.free' : 'way.' + way.swing + 'Note')}` });
     }
@@ -520,10 +540,30 @@ function explain(o, s, plan = state.plan) {
   } else {
     if (!caused.length) say(true, 'pointFree');
     say(null, o.type);
+    if (o.type === 'sink') lines.push(drainLine(plan, o));
     const gas = plan.points.filter(p => p.type === 'gas');
     if (['socket', 'switch'].includes(o.type) && gas.length) say(null, 'gasFar', { have: size(Math.min(...gas.map(g => between(plan, o, g)))) });
   }
   return `<ul class="tell">${lines.map(x => `<li class="${x.ok === null ? 'info' : x.ok ? 'yes' : 'no'}">${x.text}</li>`).join('')}</ul>`;
+}
+/** Сколько до стояка и на сколько опустится труба. Считаем вдоль стен: по двум сторонам угла. */
+function drainLine(plan, o) {
+  const riser = plan.points.find(p => p.type === 'riser');
+  if (!riser) return { ok: null, text: t('tell.noRiser') };
+  const [x, y] = wallPoint(plan, riser, 0, 0), [a, b] = o.wall === undefined ? [o.x, o.y] : wallPoint(plan, o, 0, 0), have = Math.abs(a - x) + Math.abs(b - y), { d, k } = DRAIN.of(o.type);
+  return { ok: null, text: `${t('tell.drain', { have: size(have), d, k: num(k * 100), drop: Math.max(1, Math.round(have * k * 100)) })}<small>${sourceLink(DRAIN.at)}</small>` };
+}
+/** В какую сторону двери лучше открываться и по какому документу. Санузел за дверью: «внутрь комнаты» значит из санузла наружу. */
+function doorAdvice(o) {
+  const here = state.room === 'bathroom'; // смотрим изнутри ванной, а не из комнаты рядом
+  if (!here && o.leads !== 'bath') return [{ ok: null, text: t('door.plain') }];
+  const swing = o.swing || 'in', good = swing !== (here ? 'in' : 'out');
+  return [
+    { ok: good, text: `<b>${t(good ? (swing === 'slide' ? 'door.slideGood' : here ? 'door.goodHere' : 'door.good') : 'door.bad')}</b> ${t('door.why')}<small>${sourceLink(DOOR_WHY)}</small>` },
+    { ok: null, text: t(here ? 'door.whenHere' : 'door.when') },
+    ...BATH_DOOR.map(d => ({ ok: null, text: `${t('door.' + d.key)}<small>${t('level.' + d.level)}. ${sourceLink(d.at)}</small>` })),
+    { ok: null, text: `${t('door.lock')}<small>${sourceLink(DOOR_LOCK)}</small>` },
+  ];
 }
 function planChanged() { $('planError').textContent = ''; drawPlan(); save(); }
 
@@ -553,7 +593,8 @@ $('selected').onchange = e => {
   if (!key || !s) return;
   const o = listOf(s.kind)[s.i], point = s.kind === 'point';
   state.fit = null;
-  if (key === 'wall') { o.wall = v; point ? fitPoint(o) : fitOpening(o); }
+  if (key === 'leads') { if (e.target.value) o.leads = e.target.value; else delete o.leads; }
+  else if (key === 'wall') { o.wall = v; point ? fitPoint(o) : fitOpening(o); }
   else if (key === 'from' && point) { o.t = v / 100; fitPoint(o); }
   else if (key === 'from') { o.t = v / 100 + o.w / 2; fitOpening(o); }
   else if (v > 0) {
@@ -589,13 +630,13 @@ function drawCheck({ rules, issues }) {
   $('issues').innerHTML = issues.map((it, i) => {
     return `<li class="${it.level}"><i>${i + 1}</i><div><strong>${issueText(it)}</strong><p>${t('fix.' + it.key)}</p>${
       it.fix ? `<div class="fixes">${it.fix.filter(f => f !== (it.door.swing || 'in')).map(f => `<button data-fix="${f}" data-door="${state.plan.openings.indexOf(it.door)}">${t('plan.' + f)}</button>`).join('')}</div>` : ''}
-      <small>${t('level.' + it.level)}${it.at ? `. ${it.at}` : ''}</small></div></li>`;
+      <small>${basis(it)}</small></div></li>`;
   }).join('');
   if ($('ruleTable').contains(document.activeElement)) return; // не сбиваем ввод своих размеров
   const show = (k, v) => (k === 'glazing' ? `${num(v * 100)} %` : amount(v, k.startsWith('area') ? 'm2' : ''));
   $('ruleTable').innerHTML = RULES.filter(k => std === 'custom' || rules[k]).map(k => {
     const area = k.startsWith('area'), unit = k === 'glazing' ? '%' : t(area ? 'm2' : 'cm');
-    if (std !== 'custom') return `<div>${t('rule.' + k)}<small>${t('level.' + rules[k].level)}. ${rules[k].at}</small></div><b>${show(k, rules[k].v)}</b>`;
+    if (std !== 'custom') return `<div>${t('rule.' + k)}<small>${t('level.' + rules[k].level)}. ${sourceLink(rules[k].at)}</small></div><b>${show(k, rules[k].v)}</b>`;
     const v = state.plan.own[k], id = 'own-' + k;
     return `<label for="${id}">${t('rule.' + k)}, ${unit}</label><input id="${id}" type="number" min="0" step="any" inputmode="decimal" data-own="${k}" value="${v ? Math.round(v * (area ? 1 : 100) * 10) / 10 : ''}">`;
   }).join('');
@@ -620,6 +661,11 @@ function drawPower() {
     t(r.key === 'us' && r.ok ? 'need.usOk' : 'need.' + r.key, { n: r.n, have, miss: num(r.miss || 0) })}</li>`).join('');
   $('powerWhat').textContent = t('power.' + state.room);
   $('powerSources').innerHTML = POWER_SOURCES.map(([name, url]) => `<a href="${url}" target="_blank" rel="noopener">${name}</a>`).join(' ');
+}
+function drawWater() {
+  const riser = state.plan.points?.some(p => p.type === 'riser');
+  $('waterSum').textContent = t(riser ? 'water.has' : 'water.none');
+  $('waterList').innerHTML = WATER.map(([key, docs]) => `<li class="info"><b>${t('water.' + key)}</b> ${t(`water.${key}Text`)}<small>${docs.map(sourceLink).join('; ')}</small></li>`).join('');
 }
 $('placePower').onclick = () => { state.plan.points = placePower(state.plan, state.room); state.sel = null; planChanged(); };
 
@@ -797,6 +843,7 @@ async function generate() {
       drawVariants();
     }
     save();
+    autoPhotos();
   } catch (err) {
     console.error(err);
     $('resultError').textContent = t('result.error');
@@ -815,8 +862,9 @@ const busyText = v => (state.ai ? t('ai.busy') : t('trace.busy', { n: Math.round
 function drawVariants() {
   const { variants } = state;
   markSteps();
-  $('resultLead').textContent = t('result.lead');
-  $('traceHint').hidden = state.ai;
+  $('resultLead').textContent = t(state.ai ? 'result.leadAi' : 'result.lead');
+  $('traceHint').hidden = state.ai || variants.every(v => v.photo);
+  $('photoAll').hidden = !manual();
   $('photoAll').disabled = !variants.some(v => v.url && !v.photo && !v.busy);
   $('styleSwitch').value = state.style;
   $('resultTitle').textContent = state.client ? t('result.for', { room: roomName(), client: state.client }) : roomName();
@@ -840,7 +888,7 @@ let queue = Promise.resolve(); // видеокарта считает по од�
 function addPhoto(v) {
   const source = v.url, run = state.run, i = state.variants.indexOf(v);
   // Пока считали, вариант изменили или открыли другую встречу
-  const signal = { get aborted() { return v.url !== source || run !== state.run; } };
+  const signal = { get aborted() { return v.url !== source || run !== state.run || yields(v); } };
   v.busy = true; v.progress = 0;
   refresh();
   const job = queue.then(async () => {
@@ -868,19 +916,40 @@ function addPhoto(v) {
 function showProgress(v) {
   const i = state.variants.indexOf(v), card = $('variants').querySelector(`[data-open="${i}"]`);
   const frames = [card, state.screen === 'detail' && state.open === i && $('detailFrame')];
+  if (state.screen === 'summary' && offerIndex() === i) {
+    $('sumDoc').querySelector('.sum-busy').textContent = `. ${busyText(v)}`;
+    $('sumDoc').querySelector('img').src = shown(v);
+  }
   for (const f of frames) if (f) { f.dataset.busy = busyText(v); f.querySelector('img').src = shown(v); }
 }
 function refresh() {
   drawVariants();
   if (state.screen === 'detail') drawDetail();
   if (state.screen === 'offer') drawOfferDoc();
+  if (state.screen === 'summary') drawSummary();
 }
 function photoFailed(err) {
   console.error(err);
   const key = { key: 'ai.errorKey', limit: 'ai.errorLimit' }[err.reason] || 'ai.error';
   $('resultError').textContent = $('detailError').textContent = t(key);
 }
+// Без ключа ИИ фотореалистичные картинки считаются сами, по одной. С ключом каждая стоит денег, поэтому только по кнопке.
+let autoOn = false, autoFailed = false;
+const manual = () => state.ai || autoFailed;
+const openOne = () => (state.screen === 'detail' ? state.variants[state.open] : null);
+/** Уступить очередь варианту, который клиент сейчас смотрит, если этот посчитан меньше чем наполовину. */
+const yields = v => { const now = openOne(); return autoOn && !!now && now !== v && !!now.url && !now.photo && v.progress < 0.5; };
+async function autoPhotos() {
+  if (autoOn || manual()) return;
+  autoOn = true;
+  const waits = v => v && v.url && !v.photo && !v.busy;
+  try {
+    for (let v; !manual() && (v = [openOne(), ...state.variants].find(waits));) await addPhoto(v);
+  } catch (err) { autoFailed = true; photoFailed(err); refresh(); } finally { autoOn = false; }
+}
 $('photoAll').onclick = async () => {
+  autoFailed = false;
+  if (!state.ai) { $('resultError').textContent = ''; drawVariants(); return autoPhotos(); }
   const run = state.run;
   $('resultError').textContent = '';
   try {
@@ -903,6 +972,7 @@ $('allLight').onclick = $('allView').onclick = async e => {
       await redraw(v);
       drawVariants();
     }
+    autoPhotos();
     $('result').querySelector('.looks ' + same)?.focus(); // кнопки перерисованы, возвращаем фокус
   } catch (err) {
     console.error(err);
@@ -911,16 +981,47 @@ $('allLight').onclick = $('allView').onclick = async e => {
 };
 $('variants').onclick = e => {
   const open = e.target.closest('[data-open]'), like = e.target.closest('[data-like]');
-  if (like) { const i = +like.dataset.like; state.fav = state.fav === i ? null : i; drawVariants(); save(); }
+  if (like) { const i = +like.dataset.like; state.fav = state.fav === i ? null : i; save(); if (state.fav === null) drawVariants(); else go('summary'); }
   if (open) { state.open = +open.dataset.open; go('detail'); drawDetail(); }
 };
 
 // ---------- один вариант ----------
+// Раздел: [что меняем, варианты, предметы, для которых это видно]. dry и wet: только сухие комнаты или только ванная
 const TWEAKS = {
-  sofa: ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'],
-  accent: ['#efeeea', '#c9c0b1', '#7f8f86', '#2f5748', '#2d425f', '#a85a3f'],
-  floorColor: ['#d9c19c', '#b98f60', '#8a5d3a', '#5a4030', '#b5b2ac', '#77787a'],
+  walls: [
+    ['wall', ['#f4f3ef', '#e8e0d2', '#d8dcd6', '#c9d3da', '#cbb9a3', '#8d9089']],
+    ['accent', ['#efeeea', '#c9c0b1', '#7f8f86', '#2f5748', '#2d425f', '#a85a3f']],
+    ['feature', ['plain', 'panels', 'slats', 'brick', 'arches'], 'dry'],
+    ['tile', ['medium', 'large', 'small'], 'wet'],
+  ],
+  floors: [
+    ['floor', ['planks', 'herringbone', 'concrete', 'tile'], 'dry'],
+    ['floorColor', ['#d9c19c', '#b98f60', '#8a5d3a', '#5a4030', '#b5b2ac', '#77787a']],
+  ],
+  furniture: [
+    ['sofa', ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'], ['sofa', 'bed']],
+    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'wardrobe', 'kitchen', 'basin']],
+  ],
+  hard: [
+    ['stone', ['#d9d6d0', '#f3f2ef', '#b9a88f', '#8c9390', '#3b3c3e', '#5d6f62'], ['kitchen', 'basin']],
+    ['metal', ['#c8ccd0', '#1d1e20', '#b8935a', '#8a5a3c', '#e8e6e1', '#6d7073']],
+  ],
+  textiles: [
+    ['rug', ['#e9e6de', '#cfc4b0', '#9aa39b', '#7d8894', '#a56a50', '#3f4347'], ['rug', 'window']],
+    ['pop', ['#d9a441', '#26465a', '#55684b', '#8f2f3a', '#c8b8a4', '#2b2c2e'], ['sofa', 'bed']],
+  ],
 };
+const isColor = c => c.startsWith('#');
+/** Исходные материалы варианта: цвета из каталога, отделка из стиля. */
+const looksOwn = v => ({ stone: '#d9d6d0', tile: 'medium', ...STYLES[v.style], ...STYLES[v.style].variants[state.variants.indexOf(v)] });
+/** Какие категории видны в этой комнате. */
+function tweaksFor() {
+  const { items, openings } = state.plan, has = [...items, ...openings].map(o => o.type), wet = ['toilet', 'bath', 'shower'].some(k => has.includes(k));
+  const fits = on => !on || (Array.isArray(on) ? on.some(k => has.includes(k)) : on === (wet ? 'wet' : 'dry'));
+  return Object.entries(TWEAKS).map(([group, rows]) => [group, rows.filter(r => fits(r[2]))]).filter(g => g[1].length);
+}
+const openTweaks = new Set(['walls', 'floors', 'furniture']);
+$('tweaks').addEventListener('toggle', e => { const g = e.target.dataset.group; if (g) openTweaks[e.target.open ? 'add' : 'delete'](g); }, true);
 function drawDetail() {
   const v = state.variants[state.open], fav = state.fav === state.open;
   $('detailTitle').textContent = lookName(state.open);
@@ -928,15 +1029,19 @@ function drawDetail() {
   $('detailImg').alt = `${roomName()}, ${t('style.' + v.style)}, ${lookName(state.open)}`;
   $('detailFrame').classList.toggle('busy', v.busy);
   $('detailFrame').dataset.busy = busyText(v);
-  const own = STYLES[v.style].variants[state.open];
-  $('tweaks').innerHTML = Object.entries(TWEAKS).map(([key, colors]) => `<h2>${t('detail.' + key)}</h2><div class="swatches">${
-    [own[key], ...colors.filter(c => c !== own[key])].map((c, i) =>
-      `<button data-key="${key}" data-color="${c}" style="--c:${c}" aria-pressed="${v.look[key] === c}" aria-label="${t('detail.' + key)}: ${i ? t('detail.color', { n: i + 1 }) : t('detail.original')}"></button>`).join('')}</div>`).join('') +
+  $('detailInfo').innerHTML = infoMarkup(v);
+  const own = looksOwn(v), chosen = key => v.look[key] || own[key];
+  const swatch = (key, c, i) => `<button data-key="${key}" data-color="${c}" style="--c:${c}" aria-pressed="${chosen(key) === c}" aria-label="${t('detail.' + key)}: ${i ? t('detail.color', { n: i + 1 }) : t('detail.original')}"></button>`;
+  const kind = (key, c) => `<button data-key="${key}" data-color="${c}" aria-pressed="${chosen(key) === c}">${t(`mat.${key}.${c}`)}</button>`;
+  $('tweaks').innerHTML = tweaksFor().map(([group, rows]) => `<details data-group="${group}" ${openTweaks.has(group) ? 'open' : ''}><summary>${t('mat.' + group)}</summary>${rows.map(([key, list]) => {
+    const all = [own[key], ...list.filter(c => c !== own[key])], colors = isColor(list[0]);
+    return `<h2>${t('detail.' + key)}</h2><div class="${colors ? 'swatches' : 'segments'}">${all.map((c, i) => (colors ? swatch(key, c, i) : kind(key, c))).join('')}</div>`;
+  }).join('')}</details>`).join('') +
     `<h2>${t('detail.light')}</h2><div class="segments"><button data-light="0" aria-pressed="${!v.look.evening}">${t('detail.day')}</button><button data-light="1" aria-pressed="${!!v.look.evening}">${t('detail.evening')}</button></div>
      <h2>${t('detail.view')}</h2><div class="segments">${[0, 1, 2, 3].map(i => `<button data-corner="${i}" aria-pressed="${v.corner === i}" aria-label="${t('detail.view')} ${i + 1}">${i + 1}</button>`).join('')}</div>
-     <div class="actions"><button data-do="photo" class="primary" ${v.photo || v.busy ? 'disabled' : ''}>${t('ai.one')}</button>
+     <div class="actions">${manual() ? `<button data-do="photo" class="primary" ${v.photo || v.busy ? 'disabled' : ''}>${t('ai.one')}</button>` : ''}
      <button class="like" data-do="like" aria-pressed="${fav}">${t(fav ? 'detail.liked' : 'detail.like')}</button>
-     <button data-do="offer">${t('offer.go')}</button>
+     <button data-do="summary">${t('sum.go')}</button>
      <button data-do="save">${t('detail.save')}</button><button data-do="print">${t('detail.print')}</button></div>`;
 }
 $('tweaks').onclick = async e => {
@@ -945,20 +1050,26 @@ $('tweaks').onclick = async e => {
   const d = b.dataset;
   $('detailError').textContent = '';
   if (d.do === 'photo') return addPhoto(v).catch(photoFailed);
-  if (d.do === 'like') { state.fav = state.fav === state.open ? null : state.open; save(); return drawDetail(); }
+  if (d.do === 'like') { state.fav = state.fav === state.open ? null : state.open; save(); return state.fav === null ? drawDetail() : go('summary'); }
   if (d.do === 'save') {
     const a = document.createElement('a');
     a.href = shown(v); a.download = `${roomName()}, ${lookName(state.open)}.${shown(v).startsWith('data:image/png') ? 'png' : 'jpg'}`;
     return a.click();
   }
-  if (d.do === 'offer') { state.fav = state.open; save(); return go('offer'); }
+  if (d.do === 'summary') { state.fav = state.open; save(); return go('summary'); }
   if (d.do === 'print') return printSheet(v);
   if (!d.key && !d.light && !d.corner) return;
-  if (d.key) v.look[d.key] = d.color;
+  if (d.key) {
+    const same = d.color === looksOwn(v)[d.key]; // вернули исходное
+    v.look[d.key] = d.color;
+    v.look.own = { ...v.look.own, [d.key]: !same };
+  }
   if (d.light) v.look.evening = d.light === '1';
   if (d.corner) v.corner = +d.corner;
   await redraw(v);
   drawDetail();
+  $('tweaks').querySelector(d.key ? `[data-key="${d.key}"][data-color="${d.color}"]` : d.light ? `[data-light="${d.light}"]` : `[data-corner="${d.corner}"]`)?.focus({ preventScroll: true });
+  autoPhotos();
 };
 async function redraw(v) {
   await loadAssets(state.plan, v.style);
@@ -983,6 +1094,86 @@ async function printSheet(v) {
   await $('sheet').querySelector('img').decode();
   print();
 }
+
+// ---------- итог по выбранному варианту ----------
+$('toSummary').onclick = () => go('summary');
+$('sumChange').onclick = () => { state.open = offerIndex(); go('detail'); drawDetail(); autoPhotos(); };
+const li = (kind, head, text, small) => `<li class="${kind}"><b>${head}</b>${text ? ` ${text}` : ''}${small ? `<small>${small}</small>` : ''}</li>`;
+/** Что стало с каждым пожеланием. */
+function wishMarkup(v) {
+  const kind = verdictState(v), head = esc(v.ask.text);
+  if (kind === 'ask' || kind === 'note') return li('info', head, `<em>${t('sum.ask')}</em>`, kind === 'note' ? t('talk.' + v.ask.what) : v.own.missing ? t('talk.missing', { name: t('item.' + v.own.missing) }) : '');
+  if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good'));
+  const taken = v.choice === 'advice', cant = !taken && v.issues.some(it => it.level === 'fact');
+  const why = `<ul class="tell">${whyList(v)}</ul>`;
+  if (taken) return `<li class="turned"><b>${head}</b> <em>${t('sum.changed')}</em> ${adviceText(v.advice)}.${v.advice.left ? ` ${t('talk.partly')}` : ''}<p>${t('sum.why')}</p>${why}</li>`;
+  return `<li class="no"><b>${head}</b> <em>${t(cant ? 'sum.cant' : 'sum.kept')}</em>${why}</li>`;
+}
+const MADE = ['wall', 'accent', 'sofa', 'wood', 'stone', 'rug', 'pop']; // для них назван и сам материал
+function matsMarkup(v) {
+  const own = looksOwn(v), rows = tweaksFor().flatMap(([, r]) => r), tiled = rows.some(r => r[0] === 'tile');
+  return `<dl class="mats">${rows.map(([key, list]) => {
+    const c = v.look[key] || own[key], made = MADE.includes(key) ? `${t('made.' + (tiled && ['wall', 'accent'].includes(key) ? 'tile' : key))}, ` : '';
+    return `<div><dt>${t('detail.' + key)}</dt><dd>${isColor(list[0]) ? `<i style="--c:${c}"></i>${made}${c.toUpperCase()}` : t(`mat.${key}.${c}`)}</dd></div>`;
+  }).join('')}</dl>`;
+}
+const sizeList = list => `<dl>${list.map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>`;
+function roomSizes() {
+  const { w, l, h = ROOM_H, openings } = state.plan;
+  return sizeList([[t('brief.w'), size(w)], [t('brief.l'), size(l)], [t('brief.h'), size(h)], [t('draw.area'), `${num(roomArea())} ${t('m2')}`],
+    ...openings.map(o => [t('item.' + o.type), `${size(o.w)}, ${t('advice.wall.' + o.wall)}`])]);
+}
+/** Предметы с размерами; одинаковые одной строкой. */
+function itemSizes() {
+  const same = new Map();
+  for (const it of state.plan.items) {
+    const key = [it.type, it.w, it.d].join();
+    same.set(key, { it, n: (same.get(key)?.n || 0) + 1 });
+  }
+  const cm = v => Math.round(v * 100);
+  return sizeList([...same.values()].map(({ it, n }) => [t('item.' + it.type) + (n > 1 ? ` × ${n}` : ''), `${cm(it.w)} × ${cm(it.d)} ${t('cm')}`]));
+}
+function normLists() {
+  const { openings } = state.plan, { issues } = checkPlan(state.plan, state.room);
+  const amountOf = (key, n) => (key === 'glazing' ? `${num(n * 100)} %` : amount(n, key.startsWith('area') ? 'm2' : ''));
+  const passed = passedRules(state.plan, state.room).map(({ key, rule, have }) => li('yes', `${t('rule.' + key)}.`,
+    have === undefined ? t('sum.need', { need: amountOf(key, rule.v) }) : t('sum.haveNeed', { have: amountOf(key, have), need: amountOf(key, rule.v) }), `${t('level.' + rule.level)}. ${sourceLink(rule.at)}`));
+  const bad = keys => issues.some(it => keys.includes(it.key));
+  if (openings.some(o => o.type === 'door') && !bad(['doorway', 'swing', 'doors'])) passed.push(li('yes', t('sum.doors')));
+  if (openings.some(o => o.type === 'window') && !bad(['window'])) passed.push(li('yes', t('sum.windows')));
+  if (!bad(['overlap', 'big'])) passed.push(li('yes', t('sum.fits')));
+  const wrong = issues.map(it => li('no', `${issueText(it)}.`, t('fix.' + it.key), basis(it)));
+  return `<h3>${t('sum.wrong')}</h3>${wrong.length ? `<ul class="tell">${wrong.join('')}</ul>` : `<p>${t('check.ok')}.</p>`}
+    <h3>${t('sum.right')}</h3><p class="fine">${t('std.' + state.plan.std)}</p><ul class="tell">${passed.join('')}</ul>`;
+}
+/** Под картинкой варианта: из чего он сделан, какие размеры и по каким правилам. */
+function infoMarkup(v) {
+  const fixed = [...new Set(state.plan.items.map(it => it.type).filter(k => FIXED.includes(k)))];
+  return `<h3>${t('sum.materials')}</h3>${matsMarkup(v)}${fixed.length ? `<p class="fine">${t('mat.fixed', { names: itemNames(fixed) })}</p>` : ''}
+    <h3>${t('sum.sizes')}</h3>${roomSizes()}
+    <h3>${t('sum.items')}</h3>${itemSizes()}
+    ${normLists()}<p class="fine">${t('sum.note')}</p>`;
+}
+function summaryMarkup() {
+  const i = offerIndex(), v = state.variants[i], lines = askLines(), fresh = state.verdicts && talkFresh();
+  const { box, markup } = drawingSvg(drawing(state.plan, sheetOptions()));
+  return `<div class="sum-top"><img src="${shown(v)}" alt="${lookName(i)}"><div><h2>${lookName(i)}</h2><p>${t('style.' + v.style)}<span class="sum-busy">${v.busy ? `. ${busyText(v)}` : ''}</span></p><h3>${t('sum.materials')}</h3>${matsMarkup(v)}</div></div>
+    <h3>${t('sum.sizes')}</h3>${roomSizes()}
+    <div class="sum-draw"><svg class="sheet" viewBox="${box}" role="img" aria-label="${t('draw.alt')}">${markup}</svg></div>
+    <h3>${t('sum.wishes')}</h3>${!lines.length ? `<p>${t('sum.noWishes')}</p>` : fresh ? `<ul class="tell wishes">${state.verdicts.map(wishMarkup).join('')}</ul>`
+      : `<p>${t('sum.stale')}</p><ul class="tell">${lines.map(x => li('info', esc(x))).join('')}</ul>`}
+    ${normLists()}
+    <p class="offer-note">${t('sum.note')} ${t('sheet.note')}</p>`;
+}
+function drawSummary() {
+  $('sumTitle').textContent = state.client ? t('result.for', { room: roomName(), client: state.client }) : roomName();
+  $('sumDoc').innerHTML = summaryMarkup();
+}
+$('sumPrint').onclick = async () => {
+  $('sheet').innerHTML = `<div class="offer-doc sum-doc"><header><b>${esc(studio.name || t('studio.nameEg'))}</b><span>${new Date().toLocaleDateString(locale())}</span></header>${summaryMarkup()}</div>`;
+  await $('sheet').querySelector('img').decode();
+  print();
+};
 
 // ---------- предложение клиенту ----------
 // Данные студии общие для всех встреч и хранятся в этом браузере. Цены по умолчанию только для примера.

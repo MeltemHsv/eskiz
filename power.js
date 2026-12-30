@@ -2,7 +2,7 @@
 // plan.points: [{type, wall, t, w}], t считается так же, как у окон и дверей.
 import { checkPlan, wallPoint } from './check.js';
 
-export const POINTS = { socket: { w: 0.12 }, switch: { w: 0.12 }, gas: { w: 0.1 }, sink: { w: 0.6 } };
+export const POINTS = { socket: { w: 0.12 }, switch: { w: 0.12 }, gas: { w: 0.1 }, sink: { w: 0.6 }, riser: { w: 0.15 } };
 
 export const POWER_SOURCES = [
   ['Elektrik qurğularının quraşdırılması Qaydaları (2024)', 'https://arxkom.gov.az/ru/qanunvericilik/normativler/muhendis-sistemleri/elektrik-qurgularinin-qurasdirilmasi-qaydasi'],
@@ -49,6 +49,7 @@ function uncovered(plan) {
 /** Сколько розеток нужно по правилам разных стран и хватает ли их на плане. */
 export function socketNeeds(plan, room) {
   const have = (plan.points || []).filter(p => p.type === 'socket').length, area = plan.w * plan.l, kitchen = room === 'kitchen';
+  if (room === 'bathroom') return { have, rows: [{ key: 'az', ok: null }] }; // числа для ванной в прочитанных документах нет
   const ru = kitchen ? 4 : Math.ceil(loop(plan) / 3 - 0.001);
   const fr = { kitchen: area > 4 ? 6 : 3, bedroom: 3, office: 1, living: area > 28 ? 7 : Math.max(5, Math.ceil(area / 4 - 0.001)) }[room];
   const miss = uncovered(plan);
@@ -63,12 +64,12 @@ export function socketNeeds(plan, room) {
   };
 }
 
-const POINT_ISSUES = ['gasNear', 'sinkNear', 'pointOpening', 'pointHidden', 'switchHinge'];
+const POINT_ISSUES = ['gasNear', 'sinkNear', 'pointOpening', 'pointHidden', 'switchHinge', 'bathSocket'];
 const clean = (plan, room, p) => !checkPlan({ ...plan, points: [...(plan.points || []), p] }, room, POINT_ISSUES).issues.length;
 
 /** Расставляет розетки у мебели и дальше по стенам, выключатель ставит у ручки двери. Газ и мойка остаются на месте. */
 export function placePower(plan, room) {
-  const total = loop(plan), next = { ...plan, points: (plan.points || []).filter(p => p.type === 'gas' || p.type === 'sink') };
+  const total = loop(plan), next = { ...plan, points: (plan.points || []).filter(p => ['gas', 'sink', 'riser'].includes(p.type)) };
   const at = s => ({ type: 'socket', w: POINTS.socket.w, ...spot(plan, (s + total) % total) });
   const known = new Map();
   const fits = s => {
@@ -89,13 +90,14 @@ export function placePower(plan, room) {
     return false;
   };
   // Выключатель: 15 см от проёма, со стороны ручки
-  for (const o of plan.openings.filter(d => d.type === 'door')) {
+  // В ванной его нет: выключатель выносят в коридор
+  if (room !== 'bathroom') for (const o of plan.openings.filter(d => d.type === 'door')) {
     const side = o.hinge ? -1 : 1, dir = o.wall < 2 ? 1 : -1, len = o.wall % 2 ? plan.l : plan.w, t = o.t + side * dir * (o.w / 2 + 0.15);
     const p = { type: 'switch', wall: o.wall, t, w: POINTS.switch.w };
     if (t > 0.08 && t < len - 0.08 && clean(next, room, p)) next.points.push(p);
   }
   // Мебель, которой нужен ток: точки на ближайшей стене
-  const wants = { bed: [-0.62, 0.62], tv: [-0.25, 0.25], desk: [-0.3, 0.3], sofa: [-0.6], kitchen: [-0.4, -0.15, 0.15, 0.4], armchair: [0] };
+  const wants = { bed: [-0.62, 0.62], tv: [-0.25, 0.25], desk: [-0.3, 0.3], sofa: [-0.6], kitchen: [-0.4, -0.15, 0.15, 0.4], armchair: [0], basin: [0.75], washer: [0] };
   for (const it of plan.items.filter(i => wants[i.type])) {
     const d = [it.y, plan.w - it.x, plan.l - it.y, it.x], wall = it.rot % 90 ? d.indexOf(Math.min(...d)) : it.rot / 90 % 4;
     if (d[wall] - it.d / 2 > 0.6) continue;

@@ -129,15 +129,39 @@ function weaveTexture(color) {
   }, 0.5);
 }
 
+const blend = (a, b, k) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
+// Плитка со швом: сколько штук помещается в квадрат 1,2 x 1,2 м
+const TILES = { large: [2, 2], medium: [2, 4], small: [6, 12] };
+function tileTexture(color, kind = 'medium') {
+  return texture(1024, (g, s, rnd) => {
+    const [cols, rows] = TILES[kind], w = s / cols, h = s / rows;
+    g.fillStyle = shade(color, -0.12); g.fillRect(0, 0, s, s);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      g.fillStyle = shade(color, (rnd() - 0.5) * 0.035);
+      g.fillRect(c * w + 2, r * h + 2, w - 4, h - 4);
+    }
+  }, 1.2);
+}
+
 // ---------- материалы ----------
-function materials(style, o) {
+function materials(style, o, wet) {
   const std = (color, roughness, metalness = 0, extra = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
   // Настоящий материал, а если библиотека недоступна, нарисованный
   const real = (id, color, extra, fallback) => surface(id, color, extra) || fallback();
   const oak = (color, extra = {}) => real('oak_veneer_01', color, extra, () => std(color, 0.55));
   const FLOORS = { planks: 'laminate_floor_02', herringbone: 'herringbone_parquet', concrete: 'concrete_floor_02' };
+  const tile = (color, kind) => std('#fff', kind === 'large' ? 0.35 : 0.22, 0, { map: tileTexture(color, kind) });
+  const own = key => o.own?.[key]; // цвет выбран вручную: показываем как есть
   return {
+    ...rest(),
+    ...(wet && { wall: tile(o.wall, o.tile), accent: tile(own('accent') ? o.accent : blend(o.accent, o.wall, 0.45), o.tile),
+      floor: tile(own('floorColor') ? o.floorColor : blend(o.floorColor, '#c9c6c0', 0.7), 'large') }), // в ванной плитка, цвет ближе к камню
+  };
+  function rest() { return {
+    white: std('#f7f7f4', 0.12),
+    mirror: std('#f4f7f8', 0.16, 0.85, { envMapIntensity: 2.2 }),
+    water: std('#d9ecf0', 0.04),
     wall: real('painted_plaster_wall', o.wall, { map: null, color: o.wall, relief: 0.35 }, () => std(o.wall, 0.94)),
     accent: style.feature === 'brick'
       ? real('red_brick_03', o.accent, { relief: 1.4 }, () => std('#fff', 0.95, 0, { map: brickTexture(o.accent) }))
@@ -147,7 +171,7 @@ function materials(style, o) {
     ceiling: std('#f6f5f2', 1),
     trim: std(shade(o.wall, 0.05), 0.6),
     floor: real(FLOORS[style.floor], o.floorColor, { relief: 0.7 },
-      () => std('#fff', 0.5, 0, { map: floorTexture(style.floor, o.floorColor) })),
+      () => (style.floor === 'tile' ? tile(o.floorColor, 'large') : std('#fff', 0.5, 0, { map: floorTexture(style.floor, o.floorColor) }))),
     wood: oak(o.wood),
     front: oak(style.legs === 'plinth' ? o.wood : shade(o.wood, 0.03)),
     metal: std(style.metal, 0.32, 0.75),
@@ -160,11 +184,11 @@ function materials(style, o) {
     curtain: real('rough_linen', shade(o.rug, 0.04), { side: THREE.DoubleSide }, () => std(shade(o.rug, 0.04), 1, 0, { side: THREE.DoubleSide })),
     leaf: std('#4c6b45', 0.75, 0, { side: THREE.DoubleSide }),
     pot: std(shade(o.accent, 0.08), 0.8),
-    stone: std('#d9d6d0', 0.25),
+    stone: std(o.stone || '#d9d6d0', 0.25),
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 2.2 : 1.1) }),
     sky: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#141a26' : '#eaf4ff').multiplyScalar(o.evening ? 1 : 3.5) }),
     glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.18 }),
-  };
+  }; }
 }
 
 // ---------- геометрия ----------
@@ -224,6 +248,34 @@ function cyl(parent, r1, r2, h, x, y, z, mat, seg = 24) {
   return mesh;
 }
 
+// Прямоугольник со скруглёнными углами
+function outline(Kind, a, b, r) {
+  const s = new Kind();
+  s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.absarc(a - r, -b + r, r, -Math.PI / 2, 0);
+  s.lineTo(a, b - r); s.absarc(a - r, b - r, r, 0, Math.PI / 2);
+  s.lineTo(-a + r, b); s.absarc(-a + r, b - r, r, Math.PI / 2, Math.PI);
+  s.lineTo(-a, -b + r); s.absarc(-a + r, -b + r, r, Math.PI, Math.PI * 1.5);
+  return s;
+}
+// Чаша: стенки толщиной rim и дно. Для ванны, раковины и поддона
+function tub(g, w, h, d, x, y, z, rim, deep, mat) {
+  const r = Math.min(w, d) * 0.22, shape = outline(THREE.Shape, w / 2, d / 2, Math.min(0.05, r));
+  shape.holes.push(outline(THREE.Path, w / 2 - rim, d / 2 - rim, r));
+  raise(g, shape, h, x, y, z, mat);
+  box(g, w - rim * 1.2, 0.02, d - rim * 1.2, x, y + h - deep, z, mat, 0);
+}
+function raise(g, shape, h, x, y, z, mat, bevel = 0.006) {
+  const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: h - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 20 }), mat);
+  mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, y + bevel, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+}
+function tap(g, x, y, z, m, h = 0.2, reach = 0.14) {
+  cyl(g, 0.014, 0.018, h, x, y, z, m.metal, 14);
+  box(g, 0.022, 0.018, reach, x, y + h - 0.018, z + reach / 2, m.metal, 0.006);
+  box(g, 0.012, 0.012, 0.07, x, y + h, z - 0.01, m.metal, 0.004);
+}
+
 function legs(g, w, d, h, m, kind, inset = 0.07) {
   if (kind === 'plinth') return box(g, w - 0.12, h, d - 0.12, 0, 0, 0, m.dark, 0);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -240,6 +292,49 @@ function pillow(g, x, y, z, mat, tilt, s = 0.42) {
 }
 
 const build = {
+  toilet(g, w, d, m) {
+    box(g, w, 0.4, 0.17, 0, 0.4, -d / 2 + 0.085, m.white, 0.03);
+    cyl(g, 0.022, 0.022, 0.01, 0, 0.8, -d / 2 + 0.085, m.metal);
+    const part = (k, long, h, y, bevel) => raise(g, outline(THREE.Shape, w * k / 2, long / 2, w * k * 0.46), h, 0, y, d / 2 - long / 2 - (1 - k) * 0.2, m.white, bevel);
+    part(0.86, d - 0.06, 0.39, 0, 0.02);
+    part(0.96, d - 0.19, 0.022, 0.392, 0.008);
+    part(0.97, d - 0.185, 0.024, 0.418, 0.01);
+  },
+  basin(g, w, d, m, k, fromBehind) {
+    box(g, w, 0.46, d - 0.03, 0, 0.3, -0.015, m.wood, 0.006);
+    for (const y of [0.32, 0.55]) box(g, w - 0.02, 0.2, 0.016, 0, y, d / 2 - 0.02, m.front, 0.003);
+    box(g, w + 0.01, 0.03, d, 0, 0.76, 0, m.stone, 0.004);
+    const bw = Math.min(0.5, w - 0.1);
+    tub(g, bw, 0.12, d - 0.14, 0, 0.79, 0.04, 0.02, 0.09, m.white);
+    tap(g, 0, 0.79, -d / 2 + 0.06, m, 0.26, 0.15);
+    if (fromBehind) return [0, 1.95, 0, 1];
+    box(g, w, 0.8, 0.02, 0, 1.15, -d / 2 + 0.03, m.mirror, 0.004);
+    box(g, w * 0.8, 0.03, 0.05, 0, 1.98, -d / 2 + 0.05, m.glow, 0.004).castShadow = false;
+    return [0, 1.95, 0, 1];
+  },
+  bath(g, w, d, m) {
+    tub(g, w, 0.57, d, 0, 0, 0, 0.065, 0.42, m.white);
+    box(g, w - 0.22, 0.006, d - 0.2, 0, 0.4, 0, m.water, 0);
+    tap(g, w / 2 - 0.2, 0.57, -d / 2 + 0.035, m, 0.14, 0.15);
+    box(g, 0.3, 0.05, 0.2, -w / 2 + 0.22, 0.57, -d / 2 + 0.12, m.linen, 0.02);
+  },
+  shower(g, w, d, m) {
+    tub(g, w, 0.05, d, 0, 0, 0, 0.025, 0.03, m.white);
+    const h = Math.min(2, H - 0.3);
+    box(g, w - 0.02, h, 0.008, 0, 0.05, d / 2 - 0.012, m.glass, 0).castShadow = false;
+    box(g, 0.008, h, d - 0.02, w / 2 - 0.012, 0.05, 0, m.glass, 0).castShadow = false;
+    for (const at of [[w, 0.025, 0.02, 0, 0.05 + h, d / 2 - 0.012], [0.02, 0.025, d, w / 2 - 0.012, 0.05 + h, 0], [0.02, h, 0.02, w / 2 - 0.012, 0.05, d / 2 - 0.012]]) box(g, ...at, m.metal, 0).castShadow = false;
+    cyl(g, 0.011, 0.011, 1.15, 0, 0.95, -d / 2 + 0.05, m.metal, 12);
+    box(g, 0.02, 0.02, 0.3, 0, 2.09, -d / 2 + 0.19, m.metal, 0.004);
+    cyl(g, 0.11, 0.11, 0.015, 0, 2.07, -d / 2 + 0.34, m.metal);
+    box(g, 0.2, 0.05, 0.06, 0, 1, -d / 2 + 0.05, m.metal, 0.01);
+  },
+  washer(g, w, d, m) {
+    box(g, w, 0.85, d, 0, 0, 0, m.white, 0.015);
+    box(g, w - 0.06, 0.09, 0.008, 0, 0.73, d / 2, m.metal, 0.003);
+    box(g, 0.14, 0.05, 0.006, 0.12, 0.75, d / 2 + 0.005, m.screen, 0.003);
+    for (const [r, z, mat] of [[0.2, 0.012, m.metal], [0.165, 0.022, m.screen]]) cyl(g, r, r, 0.02, 0, 0.4, d / 2 + z - 0.01, mat, 40).rotation.x = Math.PI / 2;
+  },
   sofa(g, w, d, m, k) {
     legs(g, w, d, 0.13, m, k);
     box(g, w, 0.17, d, 0, 0.13, 0, m.fabric, 0.05);
@@ -735,6 +830,7 @@ function dispose(scene) {
   });
 }
 
+const WET = ['toilet', 'bath', 'shower'];
 function buildScene(plan, style, look, corner, width, height, closed) {
   const { w: W, l: L } = plan, evening = !!look.evening;
   H = plan.h || ROOM_H;
@@ -742,7 +838,9 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   scene.background = new THREE.Color(evening ? '#1b1c20' : shade(look.wall, -0.06));
   scene.environment = env;
   scene.environmentIntensity = evening ? 0.16 : 0.5;
-  const m = materials(style, look);
+  style = { ...style, floor: look.floor || style.floor, feature: look.feature || style.feature, metal: look.metal || style.metal }; // отделка, выбранная клиентом
+  const wet = plan.items.some(it => WET.includes(it.type)), m = materials(style, look, wet);
+  if (wet) style = { ...style, feature: '' }; // дерево и панели у воды не показываем
 
   const floor = plane(W, L, m.floor);
   floor.rotation.x = -Math.PI / 2;
@@ -811,8 +909,30 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   // Камера стоит внутри комнаты. Угол зрения уже угла комнаты, поэтому ближние стены не попадают в кадр.
   const aspect = width / height, turn = lookTurn(W, L);
   const camera = new THREE.PerspectiveCamera(2 * Math.atan(Math.tan(ACROSS / 2) / Math.max(aspect, 1.5)) * 180 / Math.PI, aspect, 0.05, 40);
-  camera.position.set(spot.x, 1.7, spot.z);
-  camera.lookAt(spot.x + (cx ? -1 : 1) * Math.cos(turn), 1.4, spot.z + (cz ? -1 : 1) * Math.sin(turn));
+  const vx = (cx ? -1 : 1) * Math.cos(turn), vz = (cz ? -1 : 1) * Math.sin(turn);
+  const stand = back => {
+    camera.position.set(spot.x - vx * back, 1.7, spot.z - vz * back);
+    camera.lookAt(camera.position.x + vx, wet ? 1.25 : 1.4, camera.position.z + vz);
+    camera.updateMatrixWorld();
+  };
+  // Края комнаты со стороны камеры не должны попасть в кадр: проверяем точки на полу, потолке и в дальних углах
+  const inside = () => {
+    const px = cx ? W : 0, pz = cz ? L : 0, rim = [];
+    for (let k = 0; k <= 1; k += 0.01) for (const y of [0, H]) rim.push([px, y, k * L], [k * W, y, pz]);
+    for (let y = 0; y <= H; y += 0.25) rim.push([px, y, L - pz], [W - px, y, pz]);
+    return rim.every(r => {
+      const p = new THREE.Vector3(...r);
+      if (p.clone().applyMatrix4(camera.matrixWorldInverse).z > -0.05) return true;
+      p.project(camera);
+      return Math.abs(p.x) >= 1 || Math.abs(p.y) >= 1;
+    });
+  };
+  stand(0);
+  if (wet) { // в маленькой ванной отходим за ближний угол, пока края не видны
+    let back = 0;
+    while (back < 1 && (stand(back + 0.05), inside())) back += 0.05;
+    stand(back);
+  }
   camera.updateMatrixWorld();
   return { scene, camera };
 }
@@ -868,6 +988,15 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
       o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: o.material.color, roughness: 1 });
   });
   drop.forEach(o => o.removeFromParent());
+  // В кадре нет окна (часто в ванной): днём светит потолочная панель, иначе будет темнота
+  let lit = evening;
+  scene.traverse(o => { lit ||= o.isRectAreaLight; });
+  if (!lit) {
+    const side = Math.min(plan.w, plan.l) * 0.5, panel = new THREE.RectAreaLight('#fff4e6', 9 * plan.w * plan.l / (side * side * 5), side, side);
+    panel.position.set(plan.w / 2, (plan.h || ROOM_H) - 0.03, plan.l / 2);
+    panel.rotation.x = -Math.PI / 2;
+    scene.add(panel);
+  }
   const sky = new GradientEquirectTexture();
   sky.topColor.set(scene.background); sky.bottomColor.set(scene.background);
   sky.update();

@@ -36,6 +36,11 @@ function symbol({ type, w, d }) {
     s.push(...box(F, -a + 250, -b + 120, -a + 750, b - 120)); // мойка
     for (const [x, y] of [[-140, -110], [140, -110], [-140, 110], [140, 110]]) s.push(['arc', F, a - 500 + x, y, 80, 0, 360]); // плита
   }
+  if (type === 'toilet') s.push(l(-a, b - 170, a, b - 170), ['arc', F, 0, -b + a + 30, a * 0.72, 0, 360]);
+  if (type === 'basin') s.push(['arc', F, 0, -20, Math.min(a, b) * 0.7, 0, 360], ['arc', F, 0, -20, 22, 0, 360]);
+  if (type === 'bath') s.push(...box(F, -a + 60, -b + 60, a - 60, b - 60), ['arc', F, a - 200, 0, 28, 0, 360]);
+  if (type === 'shower') s.push(l(-a, -b, a, b), l(-a, b, a, -b), ['arc', F, 0, 0, 45, 0, 360]);
+  if (type === 'washer') s.push(['arc', F, 0, 0, Math.min(a, b) * 0.6, 0, 360], l(-a, -b + 50, a, -b + 50));
   if (type === 'rug') s.push(...box(F, -a + 80, -b + 80, a - 80, b - 80));
   return s;
 }
@@ -117,6 +122,7 @@ export function drawing(plan, { names = t => t.toUpperCase(), info = [], words =
   const signs = {
     socket: [['arc', 'ELECTRIC', 0, -110, 70, 0, 180], line('ELECTRIC', -70, -110, 70, -110), line('ELECTRIC', 0, 0, 0, -40)],
     switch: [['arc', 'ELECTRIC', 0, -90, 45, 0, 360], line('ELECTRIC', 0, 0, 0, -45), line('ELECTRIC', 32, -122, 110, -200)],
+    riser: [['arc', 'PLUMBING', 0, -75, 75, 0, 360], ['arc', 'PLUMBING', 0, -75, 50, 0, 360]],
     gas: [line('GAS', 0, 0, 80, -80), line('GAS', 80, -80, 0, -160), line('GAS', 0, -160, -80, -80), line('GAS', -80, -80, 0, 0)],
   };
   for (const p of points) {

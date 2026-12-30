@@ -8,6 +8,9 @@ import { SIZES } from './standards.js';
 
 // Порядок важен: «журнальный стол» раньше просто «стола», «рабочий стол» раньше «стула»
 const NAMES = {
+  washer: 'washing machine\\S*|стиральн\\S*(?: машин\\S*)?|стиралк\\S*|paltaryuyan\\S*', riser: '(?:sewer )?stack|riser|стояк\\S*|dayaq borusu\\S*',
+  toilet: 'toilet\\S*|wc|унитаз\\S*|туалет\\S*|unitaz\\S*|tualet\\S*', shower: 'shower\\S*|душ\\S*|duş\\S*',
+  basin: 'wash ?basin\\S*|basin\\S*|умывальник\\S*|раковин\\S*|əlüzyuyan\\S*', bath: 'bath ?tubs?|baths?|ванн(?!\\S* комнат)\\S*|vanna(?! ota)\\S*',
   coffee: 'coffee table|журнальн\\S* стол\\S*|jurnal masas\\S*', dining: 'dining table|обеденн\\S* стол\\S*|yemək masas\\S*',
   desk: 'desk|(?:рабоч|письменн|компьютерн)\\S* стол\\S*|(?:iş|yazı|kompüter) masas\\S*',
   night: 'bedside table|nightstand|(?:прикроватн\\S* )?тумбоч\\S*|прикроватн\\S* тумб\\S*|çarpayı yanı dolabça\\S*|tumba\\S*',
@@ -16,7 +19,7 @@ const NAMES = {
   wardrobe: 'wardrobe\\S*|closet\\S*|шкаф\\S*|dolab\\S*|şkaf\\S*', shelf: 'bookcase\\S*|shel(?:f|ves)|стеллаж\\S*|пол(?:к\\S*|ок)|rəf\\S*',
   chair: 'chairs?|стул\\S*|stul\\S*', rug: 'rugs?|carpet\\S*|ков[её]р\\S*|ковр\\S*|xalça\\S*', lamp: 'floor lamp\\S*|торшер\\S*|torşer\\S*',
   plant: 'plants?|растени\\S*|bitki\\S*', socket: 'sockets?|outlets?|розетк\\S*|розеток|rozetka\\S*', switch: '(?:light )?switch\\S*|выключател\\S*|(?:işıq )?açar\\S*',
-  gas: 'gas(?: pipe)?|газов\\S*(?: труб\\S*)?|газ\\S?|qaz(?: borusu\\S*)?', sink: 'sink|мойк\\S*|раковин\\S*|əlüzyuyan\\S*',
+  gas: 'gas(?: pipe)?|газов\\S*(?: труб\\S*)?|газ\\S?|qaz(?: borusu\\S*)?', sink: 'sink|мойк\\S*',
   window: 'windows?|окн\\S*|окон\\S*|pəncərə\\S*', door: 'doors?|двер\\S*|вход\\S*|qapı\\S*',
 };
 const word = src => new RegExp(`(?<![\\p{L}\\d])(?:${src})(?![\\p{L}\\d])`, 'iu');
@@ -31,7 +34,14 @@ const MIDDLE = 'cent(?:er|re)|middle|центр\\S*|посередине|пос�
 const DARK = 'dark|black|т[её]мн\\S*|ч[её]рн\\S*|tünd|qara', BRIGHT = 'bright|(?:lots of|more) (?:day)?light|светл\\S*|много света|больше света|işıqlı|bol işıq|çox işıq';
 const COUNT = { 2: 'two|2|два|две|iki', 3: 'three|3|три|üç', 4: 'four|4|четыре|dörd' };
 
-export function parseAsk(line) {
+/** «Раковина» в ванной это умывальник, на кухне мойка. */
+export function parseAsk(line, room) {
+  const ask = readAsk(line), [from, to] = room === 'bathroom' ? ['sink', 'basin'] : ['basin', 'sink'];
+  if (ask.what === from) ask.what = to;
+  ask.where = ask.where.replace(`:${from}`, `:${to}`);
+  return ask;
+}
+function readAsk(line) {
   const text = line.trim(), ask = { text, what: '', where: 'auto', size: null, n: 1 };
   let s = ` ${text.replace(/İ/g, 'i').toLowerCase()} `;
   const size = s.match(/(\d+(?:[.,]\d+)?)\s*(cm|см|sm|m|м)(?![\p{L}\d])/u);
@@ -172,7 +182,7 @@ function literal(plan0, room, ask) {
     // Повторная проверка не должна добавлять вторую такую же точку
     const twin = list.findIndex(o => o !== p && o.type === what && o.wall === p.wall && Math.abs(o.t - p.t) < 0.05);
     if (twin >= 0) { list.pop(); return { plan, kind, i: twin }; }
-    if (what === 'gas' || what === 'sink') plan.points = list.filter(o => o === p || o.type !== what);
+    if (['gas', 'sink', 'riser'].includes(what)) plan.points = list.filter(o => o === p || o.type !== what);
     return { plan, kind, i: plan.points.indexOf(p) };
   }
   while (list.filter(o => o.type === what).length < ask.n) {
