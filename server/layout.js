@@ -11,6 +11,7 @@ const ITEM_HINTS = {
   coffee: 'coffee table', tv: 'TV or TV unit', night: 'bedside table', wardrobe: 'closet', shelf: 'bookcase', dining: 'dining table',
   kitchen: 'kitchen units', lamp: 'floor lamp', toilet: 'WC, often an oval with a cistern', basin: 'washbasin, with or without a cabinet',
   bath: 'bathtub', shower: 'shower tray or cabin', washer: 'washing machine',
+  column: 'structural column, a small solid or hatched square or circle', pier: 'part of the wall that projects into the room, solid or hatched', duct: 'boxed shaft for pipes or ventilation, usually an empty or crossed rectangle by a wall',
 };
 const TYPES = ITEMS.map(k => (ITEM_HINTS[k] ? `${k} (${ITEM_HINTS[k]})` : k)).join(', ');
 const MAX_ITEMS = 40, MAX_OPENINGS = 12;
@@ -30,7 +31,7 @@ const SCHEMA = {
 
 const prompt = (room, w, l) => `This is a photo of a hand-drawn floor plan of one ${ROOM_HINTS[room] || room}, seen from above and already straightened. The room is ${w} m wide (left to right) and ${l} m long (top to bottom). The outer walls are close to the picture edges, with a small margin of paper around them.
 
-List every piece of furniture that is drawn, and every window and door.
+List every piece of furniture that is drawn, every column, wall projection and boxed shaft, and every window and door.
 
 Furniture:
 - box_2d is [ymin, xmin, ymax, xmax], normalized to 0-1000, tight around the drawn outline and not around its label.
