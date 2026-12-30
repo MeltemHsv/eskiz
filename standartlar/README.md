@@ -290,6 +290,54 @@ Adi rozetka 0, 1 və 2-ci zonada olmaz.
 
 `light.js`: lümen = lüks × sahə ÷ 0,5. 0,5 bizim qəbul etdiyimiz ədəddir (işığın yarısı döşəməyə və ya masaya çatır), standartdan deyil. Dəqiq hesab üçün işıq layihəsi lazımdır.
 
+## Elektrik
+
+Əvvəl Azərbaycan, sonra başqa ölkələr müqayisə üçün. Saytda rozetka, işıq açarı, qaz borusu və əlüzyuyan plana qoyulur, yoxlama `power.js` və `check.js` fayllarındadır.
+
+### Azərbaycan: Elektrik qurğularının quraşdırılması Qaydaları. Rəsmi
+
+Energetika Nazirliyi Kollegiyasının 27 iyun 2024-cü il tarixli 3-15/3-1-4/2024 nömrəli qərarı, 1 yanvar 2025-dən qüvvədədir. [Mətn](https://arxkom.gov.az/ru/qanunvericilik/normativler/muhendis-sistemleri/elektrik-qurgularinin-qurasdirilmasi-qaydasi). Nazirlər Kabinetinin 11.02.2020 tarixli 40 nömrəli əvvəlki qərarı [ləğv olunub](https://nk.gov.az/uploads/doc/docs/679cd3ddc0b4a.pdf).
+
+| Nə | Tələb | Bənd |
+|---|---|---|
+| Rozetkanın hündürlüyü, ev və ofis | 1 m-dən yuxarı olmamalı | 233.10.2 |
+| Məktəb və uşaq bağçasında rozetka | 1,8 m | 233.10.3 |
+| Açarın hündürlüyü / uşaq müəssisələri və otaqları | 0,8–1,7 m / 1,8 m | 233.11 |
+| Rozetkaya gedən xətt | üç naqil: L, N, PE | 236.7 |
+| Rozetka | torpaqlanmış, ən azı 10 A | 237.3 |
+| Açar və rozetkadan qaz borusuna qədər | ən azı 0,5 m | 237.4 |
+| Dəstək tərəfdə açar | 1 m-ə qədər hündürlükdə olar | 237.5 |
+| Rozetka xətlərində mühafizə (MAQ) | ən çox 30 mA; sabit cihazlar və ümumi işıq üçün tələb olunmur | 239.11 |
+| Hamamda rozetka xətti | MAQ ən çox 30 mA | 239.14 |
+| MAQ-ın yeri | mənzil lövhəsində | 239.12 |
+| Hamamın zonaları | 0: vannanın içi; 1: onun üstü, 2,25 m-ə qədər; 2: növbəti 0,6 m; 3: növbəti 2,4 m | 237.2.1 |
+| Hamamda cihazların qorunması, 0 / 1 / 2 / 3-cü zona | IPX7 / IPX5 / IPX4 / IPX1 | 237.2.2 |
+| 0, 1 və 2-ci zonada | birləşdirici qutu və idarəetmə qurğusu olmaz | 237.2.5 |
+
+Oxuduğumuz hissələrdə otaq üzrə rozetka sayı tapmadıq. Əlilliyi olan şəxslər üçün hündürlüklər yuxarıda, AzDTN 2.6-5 cədvəlindədir.
+
+### Başqa ölkələr. İkinci mənbə
+
+| Ölkə | Tələb | Mənbə |
+|---|---|---|
+| Rusiya | yaşayış otağında perimetrin hər 3 m-inə 1 rozetka, dəhlizdə hər 10 m²-ə 1, mətbəxdə ən azı 4 | [SP 256.1325800.2016](https://meganorm.ru/Data2/1/4293751/4293751598.htm), 15.28 |
+| Rusiya | rozetka əlüzyuyanın üstündə və altında olmaz | SP 256, 15.30 |
+| Rusiya | hamamda rozetka yalnız 3-cü zonada, MAQ ən çox 30 mA | PUE 7, 7.1.48 |
+| Fransa | qonaq otağı ən azı 5 (28 m²-dən böyükdürsə 7), yataq otağı 3, mətbəx 6 (4 m²-ə qədər 3) | NF C 15-100, [Legrand izahı](https://www.legrand.fr/questions-frequentes/combien-de-prises-de-courant-doit-on-installer-dans-chaque-piece) |
+| Fransa | plitə, soba, qabyuyan, paltaryuyan üçün ayrıca xətlər | NF C 15-100, Legrand izahı |
+| İngiltərə | 32 A-ə qədər rozetkalar üçün 30 mA MAQ | BS 7671, 411.3.3, [IET izahı](https://electrical.theiet.org/wiring-matters/years/2022/91-july-2022/mythbusters-8-socket-outlets-must-be-protected-by-a-30-ma-rcd/) |
+| ABŞ | divarın heç bir yeri rozetkadan 1,83 m-dən uzaq olmamalı; 61 sm-dən qısa divar sayılmır | [Fine Homebuilding, 2019](https://finehomebuilding.com/project-guides/wiring/electrical-outlets-by-the-numbers) |
+
+Legrand səhifələri 28 m²-dən böyük qonaq otağı (7 və ya 9) və yataq otağı (3 və ya 5) üçün fərqli say göstərir. Saytda kiçik rəqəm götürülüb. Rusiya sənədlərinin sonrakı dəyişiklikləri yoxlanmayıb.
+
+### İnsanlar üçün
+
+[Electrical Safety First](https://www.electricalsafetyfirst.org.uk/guidance/safety-around-the-home/overloading-sockets/) təşkilatına görə, MAQ nasaz cihazda insanı cərəyan vurmasından qoruyur, rozetkanı həddən artıq yükləmək və uzadıcını uzadıcıya taxmaq yanğın təhlükəsi yaradır. Uşaqlı evdə pərdəli rozetkalar seçin (SP 256, 15.35, tövsiyə).
+
+## Müştərinin istəkləri necə yoxlanır
+
+`wishes.js` hər istəyi açar sözlərə görə oxuyur, onu planda yerinə yetirir və nəticəni bu sənəddəki rəqəmlərlə yoxlayır. "Necə görünəcək" haqqında qeydlər (pəncərəni örtən hündür mebel, ekranda parıltı, mebelin döşəmənin 45 %-dən çoxunu tutması) bizim məsləhətimizdir, standart deyil.
+
 ## Təsdiqlənməyib
 
 Bu mənbələrin mətnini aça bilmədik, ona görə rəqəm yazmamışıq və saytda istifadə etmirik:
@@ -300,9 +348,10 @@ Bu mənbələrin mətnini aça bilmədik, ona görə rəqəm yazmamışıq və s
 - Almaniya, MBO § 47 və DIN 18101 qapı ölçüləri
 - Rusiya, SP 54.13330 otaq və qapı ölçüləri
 - DTN 2.04-05-95 (Azərbaycanda istinad edilən işıqlandırma sənədi), EN 17037 və EN 12464-1
+- NF C 15-100, NEC və IRC-nin elektrik hissəsi, BS 7671: rəsmi mətnlər pulludur və ya açılmadı
 - Televizora baxış məsafəsi (THX, SMPTE)
 - Noyfert və Panero, Zelnik kitabları: pulludur, tam mətn yoxdur
 
 ## Saytda nə yoxlanılmır
 
-İşıq üçün sayt yalnız təxmini rəqəm və məsləhət verir, ölçmür. Rozetkaların yeri, elektrik, qaz, su, havalandırma, yanğın təhlükəsizliyi və yükdaşıyan divarlar yoxlanılmır. Bunlar üçün lisenziyalı layihəçi lazımdır.
+İşıq üçün sayt yalnız təxmini rəqəm və məsləhət verir, ölçmür. Rozetka və açarların yalnız plandakı yeri yoxlanılır. Hündürlük, naqillər, yük, avtomatlar, qaz, su, havalandırma, yanğın təhlükəsizliyi və yükdaşıyan divarlar yoxlanılmır. Bunlar üçün lisenziyalı layihəçi lazımdır.
