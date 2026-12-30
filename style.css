@@ -72,6 +72,7 @@ textarea { width: 100%; resize: vertical; }
 .handle { cursor: grab; }
 
 .planner, .detail { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+#readSketch { margin-bottom: 8px; }
 .palette { display: flex; flex-wrap: wrap; gap: 6px; }
 .palette button { min-height: 40px; padding: 6px 11px; font-size: .9rem; }
 .selected { min-height: 116px; padding: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }

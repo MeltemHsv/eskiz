@@ -30,6 +30,7 @@ const T = {
 
   'photo.h1': ['Photograph the sketch', 'Снимите набросок', 'Eskizin şəklini çəkin'],
   'photo.lead': ['Draw the room from above: walls and furniture. Any notebook or sheet of paper will do.', 'Нарисуйте комнату видом сверху: стены и мебель. Подойдёт любая тетрадь или лист.', 'Otağı yuxarıdan çəkin: divarlar və mebel. İstənilən dəftər və ya vərəq yarayır.'],
+  'photo.ai': ['The sketch photo is sent to Google’s AI service so that it can find the furniture.', 'Фото наброска отправляется в сервис ИИ Google, чтобы он нашёл на нём мебель.', 'Eskizin şəkli mebeli tapmaq üçün Google-un süni intellekt xidmətinə göndərilir.'],
   'photo.take': ['Take a photo', 'Сфотографировать', 'Şəkil çəkin'],
   'photo.choose': ['Choose a photo', 'Выбрать фото', 'Şəkil seçin'],
   'photo.sample': ['Use an example', 'Взять пример', 'Nümunədən istifadə edin'],
@@ -57,7 +58,13 @@ const T = {
 
   'plan.h1': ['Check the plan against the sketch', 'Сверьте план с наброском', 'Planı eskizlə tutuşdurun'],
   'plan.lead': ['Drag anything that is out of place. Tap an item to rotate or remove it.', 'Перетащите предметы, если что-то стоит не так. Нажмите на предмет, чтобы повернуть или убрать.', 'Yerində olmayan əşyanı sürüşdürün. Döndərmək və ya silmək üçün əşyaya toxunun.'],
-  'plan.leadOwn': ['We placed typical furniture. Move it to match the photo and remove what you don’t need. In the finished version, AI will read the sketch.', 'Мы поставили типовую мебель. Передвиньте её по фото, лишнее уберите. В готовой версии набросок распознает ИИ.', 'Tipik mebel yerləşdirdik. Onu şəklə uyğun sürüşdürün, artığını silin. Hazır versiyada eskizi süni intellekt tanıyacaq.'],
+  'plan.leadOwn': ['We placed typical furniture. Move it to match the photo and remove what you don’t need.', 'Мы поставили типовую мебель. Передвиньте её по фото, лишнее уберите.', 'Tipik mebel yerləşdirdik. Onu şəklə uyğun sürüşdürün, artığını silin.'],
+  'plan.leadRead': ['AI placed the furniture from the sketch. Check it: drag anything that is out of place, tap an item to rotate or remove it.', 'ИИ расставил мебель по наброску. Проверьте: перетащите то, что стоит не так, нажмите на предмет, чтобы повернуть или убрать.', 'Süni intellekt mebeli eskizə görə yerləşdirdi. Yoxlayın: yerində olmayanı sürüşdürün, döndərmək və ya silmək üçün əşyaya toxunun.'],
+  'plan.leadFailed': ['The sketch could not be read, so we placed typical furniture. Move it to match the photo or try reading again.', 'Набросок не удалось прочитать, поэтому мы поставили типовую мебель. Передвиньте её по фото или попробуйте прочитать ещё раз.', 'Eskizi oxumaq mümkün olmadı, ona görə tipik mebel yerləşdirdik. Onu şəklə uyğun sürüşdürün və ya yenidən oxumağa cəhd edin.'],
+  'plan.leadReading': ['AI is reading the sketch. This can take up to half a minute.', 'ИИ читает набросок. Это может занять до полминуты.', 'Süni intellekt eskizi oxuyur. Bu, yarım dəqiqəyə qədər çəkə bilər.'],
+  'plan.reading': ['Reading the sketch…', 'Читаем набросок…', 'Eskiz oxunur…'],
+  'plan.read': ['Read the sketch again', 'Прочитать набросок заново', 'Eskizi yenidən oxu'],
+  'plan.skip': ['Don’t wait, place by hand', 'Не ждать, расставить вручную', 'Gözləmədən əl ilə yerləşdir'],
   'plan.alt': ['Room plan', 'План комнаты', 'Otağın planı'],
   'plan.none': ['Tap an item on the plan', 'Нажмите на предмет на плане', 'Plandakı əşyaya toxunun'],
   'plan.rotate': ['Rotate', 'Повернуть', 'Döndər'],

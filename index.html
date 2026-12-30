@@ -107,6 +107,7 @@
     <h1 id="photoTitle"></h1>
     <div id="photoPick">
       <p class="lead" data-t="photo.lead"></p>
+      <p id="photoAi" class="lead" data-t="photo.ai" hidden></p>
       <div class="pick">
         <label class="primary button"><span data-t="photo.take"></span><input id="camera" type="file" accept="image/*" capture="environment"></label>
         <label class="button"><span data-t="photo.choose"></span><input id="gallery" type="file" accept="image/*"></label>
@@ -132,7 +133,7 @@
     <p data-dxf-note class="note" role="status"></p>
     <div class="planner">
       <div>
-        <div class="stage"><svg id="planSvg" role="application" data-ta="aria-label:plan.alt"></svg></div>
+        <div id="planStage" class="stage"><svg id="planSvg" role="application" data-ta="aria-label:plan.alt"></svg></div>
         <section class="check">
           <div class="titlebar"><h2 id="checkTitle" aria-live="polite"></h2><label><span data-t="check.std"></span> <select id="stdSwitch"></select></label></div>
           <p id="stdNote" class="lead"></p>
@@ -147,6 +148,7 @@
         <h2 data-t="plan.add"></h2>
         <div id="palette" class="palette"></div>
         <label class="range"><span data-t="plan.opacity"></span><input id="photoOpacity" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+        <button id="readSketch" type="button" hidden></button>
         <button id="autofill" type="button" data-t="plan.auto"></button>
         <h2>AutoCAD</h2>
         <div class="cad"><button id="dxfSave" type="button" data-t="dxf.save"></button>
