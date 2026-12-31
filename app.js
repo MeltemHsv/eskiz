@@ -4,7 +4,7 @@ import { renderRoom, traceRoom, bestCorner, viewCorners } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
-import { cleanDesigns, FORMS, ownDesign, suit, wishWords } from './design.js';
+import { cleanDesigns, FORMS, ownDesign, suit, wishText, wishWords } from './design.js';
 import { conform, rearrange } from './arrange.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, toLocal, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
@@ -1144,7 +1144,7 @@ function addPhoto(v) {
       const photo = state.ai
         ? await makePhoto(source, {
           room: t('room.' + state.room, {}, 'en'), style: t('style.' + v.style, {}, 'en'),
-          look: lookName(i, 'en'), evening: !!v.look.evening, wishes: state.wishes,
+          look: lookName(i, 'en'), evening: !!v.look.evening, wishes: wishText(state.wishes, state.client),
         })
         : await traceRoom(structuredClone(planOf(v)), STYLES[v.style], { ...v.look }, v.corner, {
           signal, onProgress: (done, picture) => { v.progress = done; v.preview = picture; showProgress(v); },

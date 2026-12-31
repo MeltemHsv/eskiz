@@ -23,6 +23,10 @@ test('design endpoint asks with known parts only and drops what it does not know
   expect(Object.keys(fields)).toEqual(expect.arrayContaining(['sofa', 'sofaColor', 'rug', 'rugColor', 'feature']));
   expect(fields.pier).toBeUndefined();
   expect(sent.input[0].text).toContain('green, no dark');
+  expect(sent.input[0].text).not.toContain('notes about the wishes');
+  expect((await call({ ...room, text: 'She reads "a lot"' }, { designs: [one, one, one, one] })).sent.input[0].text).toContain('She reads \\"a lot\\"');
+  expect((await call({ ...room, text: 'x'.repeat(1001) }, {})).status).toBe(422);
+  expect((await call({ ...room, text: { a: 1 } }, {})).status).toBe(422);
   expect((await call(room, { designs: [one] })).status).toBe(502);
   expect((await call({ ...room, style: 'constructor' }, {})).status).toBe(422);
   expect((await call({ ...room, wishes: ['Leyla lives alone'] }, {})).status).toBe(422);
