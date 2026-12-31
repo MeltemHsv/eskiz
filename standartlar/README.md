@@ -217,6 +217,14 @@ Divandan jurnal masasına qədər məsafə üçün rəsmi mənbə tapmadıq. İs
 
 **Adi mebel ölçüləri** (Approved Document M, D əlavəsi, sm): kreslo 85 × 85, ikiyerlik divan 85 × 130, üçyerlik divan 85 × 185, jurnal masası 50 × 105, iki nəfərlik çarpayı 200 × 150, bir nəfərlik 190 × 90, dolabça 40 × 40, iki nəfərlik paltar dolabı 60 × 120, 4 / 6 nəfərlik yemək masası 80 × 120 / 80 × 150, iş masası stulla 50 × 105.
 
+## Uşaq otağı
+
+Oxuduğumuz sənədlərdə uşaq otağı üçün ayrıca sahə və ya en rəqəmi tapmadıq. AzDTN 2.7-2-də bu otaq yalnız 6-cı cədvəldə, hava mübadiləsi üçün çəkilir (saatda 1,0 dəfə). Ona görə sayt onu yataq otağı kimi yoxlayır: bir yataq yeri varsa bir nəfərlik, iki və daha çox yer varsa (ikimərtəbəli çarpayı da daxil) iki nəfərlik norma ilə. Beşiyin qarşısında çarpayının yanındakı qədər yer saxlanılır; bu, bizim qərarımızdır.
+
+## Dəhliz
+
+Sayt dəhlizin enini və hündürlüyünü yoxlayır, rəqəmlər yuxarıdakı ölkə cədvəllərindəndir: hündürlük AzDTN 2.7-2-də 2,1 m (5.8), en AzDTN 2.7-3-də 1,4 m (5.1). AzDTN 2.7-2-nin mənzildaxili dəhliz üçün en rəqəmini tapmadıq, ona görə orada London bələdçisinin 90 sm-i rahatlıq məsləhəti kimi göstərilir. Pəncərə tələb olunmur (AzDTN 2.7-2, 9.14). Rozetka: hər 10 m²-ə bir (SP 256, 15.28).
+
 ## Hamam qapısı hansı tərəfə açılmalıdır
 
 | Ölkə | Nə deyilir | Bənd |

@@ -51,8 +51,9 @@ function uncovered(plan) {
 export function socketNeeds(plan, room) {
   const have = (plan.points || []).filter(p => p.type === 'socket').length, area = plan.w * plan.l, kitchen = room === 'kitchen';
   if (room === 'bathroom') return { have, rows: [{ key: 'az', ok: null }] }; // числа для ванной в прочитанных документах нет
+  if (room === 'hall') return { have, rows: [{ key: 'az', ok: null }, { key: 'ru', n: Math.max(1, Math.ceil(area / 10 - 0.001)), ok: have >= Math.max(1, Math.ceil(area / 10 - 0.001)) }] }; // SP 256, 15.28: одна на каждые 10 м²
   const ru = kitchen ? 4 : Math.ceil(loop(plan) / 3 - 0.001);
-  const fr = { kitchen: area > 4 ? 6 : 3, bedroom: 3, office: 1, living: area > 28 ? 7 : Math.max(5, Math.ceil(area / 4 - 0.001)) }[room];
+  const fr = { kitchen: area > 4 ? 6 : 3, bedroom: 3, kids: 3, office: 1, living: area > 28 ? 7 : Math.max(5, Math.ceil(area / 4 - 0.001)) }[room];
   const miss = uncovered(plan);
   return {
     have,
@@ -100,7 +101,7 @@ export function placePower(plan, room) {
     if (t > 0.08 && t < len - 0.08 && clean(next, room, p)) next.points.push(p);
   }
   // Мебель, которой нужен ток: точки на ближайшей стене
-  const wants = { bed: [-0.62, 0.62], tv: [-0.25, 0.25], desk: [-0.3, 0.3], sofa: [-0.6], armchair: [0], basin: [0.75], washer: [0] };
+  const wants = { bed: [-0.62, 0.62], crib: [], bunk: [0.7], console: [0.35], tv: [-0.25, 0.25], desk: [-0.3, 0.3], sofa: [-0.6], armchair: [0], basin: [0.75], washer: [0] };
   for (const it of plan.items.filter(i => wants[i.type] || i.type === 'kitchen')) {
     const d = [it.y, plan.w - it.x, plan.l - it.y, it.x], wall = it.rot % 90 ? d.indexOf(Math.min(...d)) : it.rot / 90 % 4;
     if (d[wall] - it.d / 2 > 0.6) continue;

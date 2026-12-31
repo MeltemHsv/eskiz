@@ -32,6 +32,11 @@ function symbol(it, plan) {
     for (let i = 0; i < n; i++) s.push(...box(F, -a + step * i + 80, b - 480, -a + step * (i + 1) - 80, b - 100));
     s.push(l(-a, b - 620, a, b - 620));
   }
+  if (type === 'bunk') s.push(l(-a, b - 450, a, b - 450), l(-a, b - 450, a, -b));
+  if (type === 'crib') s.push(...box(F, -a + 60, -b + 60, a - 60, b - 60), l(-a + 350, -b + 60, -a + 350, b - 60));
+  if (type === 'coat') { s.push(l(-a, 0, a, 0)); for (let x = -a + 150; x < a - 50; x += 180) s.push(['arc', F, x, b * 0.5, 25, 0, 360]); }
+  if (type === 'console') s.push(l(-a + 120, b - 60, a - 120, b - 60));
+  if (type === 'toys') s.push(l(-a / 3, -b, -a / 3, b), l(a / 3, -b, a / 3, b));
   if (type === 'wardrobe') { s.push(l(-a, 0, a, 0)); for (let x = -a + 100; x < a - 40; x += 120) if (Math.abs(x) > 330) s.push(l(x, -b * 0.6, x, b * 0.6)); }
   if (type === 'shelf' || type === 'tv') s.push(l(-a, -b + 40, a, -b + 40));
   if (type === 'chair') s.push(l(-a, b - 70, a, b - 70));

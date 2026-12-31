@@ -608,7 +608,7 @@ export function ceilingDecor(scene, key, W, L, H, m) {
 }
 
 // ---------- ванная ----------
-function mirrorShape(g, kind, w, h, x, y, z, m, frame, t = 0.022) {
+export function mirrorShape(g, kind, w, h, x, y, z, m, frame, t = 0.022) {
   const round = kind === 'round', a = round ? Math.min(w, h) / 2 : w / 2, b = round ? a : h / 2, Y = y + h / 2;
   const line = (Kind, k) => {
     const s = new Kind(), A = a - k, B = b - k;
