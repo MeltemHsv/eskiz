@@ -11,13 +11,7 @@ import { balance, lampsOn, photograph } from './lighting.js';
 import { FORMS } from './design.js';
 import { drawn, FRONTS, onTable } from './forms.js';
 import { drape, isPlain, loft, padded, pillowGeometry, plainSoft, toCreasedNormals } from './soft.js';
-    // Одеяло свисает с боков, край у подушек отвёрнут, сверху плед
-    const len = d * 0.68, end = d / 2 + 0.005;
-    put(g, drape(w - 0.02, len, 0.245, { seed: w * 5 }), 0, 0.605, end - len / 2, m.linen, [w, 0.27, len]);
-    put(g, drape(w + 0.005, 0.24, 0.215, { foot: false, seed: 4 }), 0, 0.622, end - len + 0.11, m.linen, [w, 0.23, 0.24]);
-    bend(g, w - 0.12, 0.016, 0.605, end - len - 0.008, m.linen);
-    put(g, drape(w + 0.015, d * 0.25, 0.235, { foot: false, seed: 9 }), 0, 0.62, end - d * 0.24, m.pop, [w, 0.25, d * 0.25]);
-    for (const s of [-1, 1]) {
+import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, mirrorShape, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
 
 let H = ROOM_H;               // высота потолка, своя у каждого плана
 let renderer, env;
@@ -458,7 +452,12 @@ const build = {
     if (m.head) m.head(g, w, d, m); else box(g, w + 0.06, 1.05, 0.12, 0, 0.1, -d / 2 + 0.04, k === 'wood' ? m.fabric : m.accentWood, 0.04);
     puff(g, w - 0.04, 0.27, d - 0.1, 0, 0.29, 0.05, m.linen, { n: 9, dome: 0.03 });
     ledUnder(g, w, d, 0.12, m);
-import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, mirrorShape, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
+    // Одеяло свисает с боков, край у подушек отвёрнут, сверху плед
+    const len = d * 0.68, end = d / 2 + 0.005;
+    put(g, drape(w - 0.02, len, 0.245, { seed: w * 5 }), 0, 0.605, end - len / 2, m.linen, [w, 0.27, len]);
+    put(g, drape(w + 0.005, 0.24, 0.215, { foot: false, seed: 4 }), 0, 0.622, end - len + 0.11, m.linen, [w, 0.23, 0.24]);
+    bend(g, w - 0.12, 0.016, 0.605, end - len - 0.008, m.linen);
+    put(g, drape(w + 0.015, d * 0.25, 0.235, { foot: false, seed: 9 }), 0, 0.62, end - d * 0.24, m.pop, [w, 0.25, d * 0.25]);
     if (w < 1.3) { // односпальной хватает одной подушки
       puff(g, Math.min(0.62, w - 0.2), 0.2, 0.46, 0, 0.55, -d / 2 + 0.36, m.linen, { n: 3.4, dome: 0.4 }).rotation.x = 0.45;
       pillow(g, 0, 0.54, -d / 2 + 0.62, m.fabric, -0.45, 0.36);
