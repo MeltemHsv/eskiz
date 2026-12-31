@@ -52,7 +52,7 @@ const target = (w, h, samples = 0) => new THREE.WebGLRenderTarget(w, h, {
   type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples,
 });
 
-export function createDenoiser(renderer, scene, camera, w, h, expo, middle = 1) { // middle: средний свет в кадре
+export function createDenoiser(renderer, scene, camera, w, h, expo, n = 16, middle = 1) { // n: проходов сглаживания, middle: средний свет в кадре
   const albedo = target(w, h), shape = target(w, h), a = target(w, h), b = target(w, h);
   for (const [kind, rt] of [['ALBEDO', albedo], ['SHAPE', shape]]) {
     const before = [], background = scene.background;
@@ -67,7 +67,7 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, middle = 1) 
     renderer.setClearColor(0, 0);
     if (kind === 'SHAPE') { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); } else {
       // Рисунок материалов сглажен так же, как сама картинка, иначе по краям предметов остаются точки
-      const n = 16, view = camera.view, [ox, oy] = [view?.offsetX || 0, view?.offsetY || 0], auto = renderer.autoClear;
+      const view = camera.view, [ox, oy] = [view?.offsetX || 0, view?.offsetY || 0], auto = renderer.autoClear;
       const add = new FullScreenQuad(new THREE.ShaderMaterial({
         uniforms: { src: { value: a.texture } }, vertexShader: quadVertex, depthTest: false, depthWrite: false, transparent: true,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
