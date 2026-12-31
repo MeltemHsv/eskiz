@@ -413,6 +413,43 @@ AzDTN 2.7-2 və 2.7-3-də unitaz və əlüzyuyanın qarşısındakı yer üçün
 
 Mənzil Məcəlləsinin 2009-cu il mətni oxunub, sonrakı dəyişikliklər yoxlanmayıb. Saytdakı adi ölçülər (sütun 30–60 sm, çıxıntı 40–80 × 10–40 sm, qutu 30–100 × 20–60 sm) təcrübədəndir, standart deyil.
 
+## Komod və tumbalar
+
+Azərbaycan normalarında tumbanın yeri və ölçüsü haqqında tələb tapmadıq. Aşağıdakılar Britaniya, ABŞ, Avropa və MDB sənədlərindəndir, Azərbaycanda qanun deyil.
+
+| Mövzu | Sənəddə nə yazılıb | Mənbə |
+|---|---|---|
+| Yataq otağı | birnəfərlikdə orta komod (75 × 45 sm), ikinəfərlikdə böyük komod (105 × 45 sm) və iki tumba | [Uels DQR 2005, 1.3.3](https://www.valeofglamorgan.gov.uk/Documents/Living/Planning/Policy/LDP/Examination-Documents-2015/Welsh-Government-DQR-Design-Standards-Guidance-July-2005.pdf#page=13) və C əlavəsi, b |
+| Qonaq otağı | 3 kiçik (75 × 45 sm) və ya 2 böyük (105 × 55 sm) saxlama tumbası, televizor yeri | Uels DQR 2005, 1.3.3 və C əlavəsi, a |
+| Yemək yeri | 45 × 100 sm və daha uzun bufet; masa mətbəxdədirsə, bufet tələb olunmur | [London bələdçisi 2010, 2-ci əlavə](https://www.london.gov.uk/media/8395/download#page=96) |
+| Nə vaxt otaqda lazım deyil | mövcud evlərdə komod qonşu otaqda və ya meydançada dura bilər, keçidə mane olmasa | [Uels DQR 2005, 2.3.2](https://www.valeofglamorgan.gov.uk/Documents/Living/Planning/Policy/LDP/Examination-Documents-2015/Welsh-Government-DQR-Design-Standards-Guidance-July-2005.pdf#page=22) |
+| Komodun qarşısı | divara və ya mebelə 70 sm, çarpayıya 55 sm | Uels DQR 2005, C əlavəsi, b |
+| Aşma, ABŞ | 27 düym (68,6 sm) və hündür, 13,6 kq-dan ağır, 90,6 l-dən böyük paltar mebeli sınaqdan keçməlidir | [16 CFR 1261, ASTM F2057-23](https://www.govinfo.gov/content/pkg/FR-2023-05-04/html/2023-08997.htm) |
+| Bərkitmə dəsti, ABŞ | aşmaya qarşı dəst mebellə birlikdə verilməlidir | [CPSC](https://www.cpsc.gov/Business--Manufacturing/Business-Education/Business-Guidance/Clothing-Storage-Units) |
+| Divara bərkitmə | siyirtməsi, qapısı və rəfi olan bütün mebeli divara bərkitmək məsləhətdir | [Anchor It!](https://www.anchorit.gov/) |
+| Avropa | mebel ya özü aşmamalı, ya divara bərkidilməlidir | EN 14749, [SATRA-nın təsviri](https://www.satra.com/spotlight/article.php?id=544). Standartın mətni pulludur, oxumamışıq |
+| MDB | korpus mebelinin dayanıqlığı, 4-cü cədvəl | [QOST 16371-2014, 5.2.31](https://meganorm.ru/mega_doc/norm/gost_gosudarstvennyj-standart/18/gost_16371-2014_mezhgosudarstvennyy_standart_mebel_obshchie.html). Azərbaycanda tətbiqini yoxlamamışıq |
+
+"Harada mane olur" məsləhətləri təcrübədəndir, sənəddən deyil.
+
+## Evdə kim yaşayır: uşaq, it, pişik, yaşlılar
+
+Bunlar xarici təhlükəsizlik məsləhətləridir, Azərbaycan qanunu deyil. Səhifələr açılıb və oxunub.
+
+| Kim | Nə yazılıb | Mənbə |
+|---|---|---|
+| Kiçik uşaq | mebeli və televizoru bərkitmək; künclərə yumşaq örtük; rozetkalara qapaq; ipsiz pərdə; pəncərə 4 düymdən (10 sm) çox açılmasın; dolablara kilid | [CPSC, 12 Safety Devices](https://www.cpsc.gov/safety-education/safety-guides/kids-and-babies/childproofing-your-home-12-safety-devices-protect) |
+| Kiçik uşaq | pəncərənin yanına alçaq mebel qoymamaq; altı yaşa qədər ikimərtəbəli çarpayının yuxarısı məsləhət deyil | [CAPT, Falls](https://capt.org.uk/falls/) |
+| Kiçik uşaq | ipsiz jalüz, çarpayını ipdən uzaq saxlamaq | [CAPT, Blind cords](https://capt.org.uk/blind-cords/) |
+| Kiçik uşaq | pəncərə 6,5 sm-dən çox açılmasın; aşağıda təhlükəsiz şüşə; künclərə qoruyucu | [NHS](https://www.nhs.uk/baby/first-aid-and-safety/safety/baby-and-toddler-safety/) |
+| İt | bərk döşəmə (taxta, laminat, kafel) it üçün sürüşkəndir, sürüşməyən xalça | [VCA](https://vcahospitals.com/know-your-pet/pet-health-articles/creating-a-comfortable-home-for-your-mobility-compromised-dog) |
+| İt | sakit, quru, yelçəkənsiz istirahət yeri | [RSPCA](https://www.rspca.org.uk/adviceandwelfare/pets/dogs/environment) |
+| Pişik | yuxarıda yer, dırmaqlama dirəkləri, tualet yeməkdən ayrı | [PDSA](https://www.pdsa.org.uk/pet-help-and-advice/looking-after-your-pet/kittens-cats/ideal-environment-for-cats), [Cats Protection](https://cats.org.uk/cats-blog/how-to-create-cat-friendly-home) |
+| İt və pişik | sansevieriya və fikus zəhərlidir; xamedoreya və xlorofitum təhlükəsizdir | ASPCA: [sansevieriya](https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/snake-plant), [fikus](https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/fig), [xamedoreya](https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/parlor-palm), [xlorofitum](https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/spider-plant) |
+| Yaşlılar | kiçik xalçaları yığışdırmaq və ya bərkitmək, naqilləri keçiddən götürmək, yaxşı işıq, vannada tutacaq, alçaq çarpayı | [MedlinePlus](https://medlineplus.gov/ency/patientinstructions/000052.htm), [MyHealthfinder](https://odphp.health.gov/myhealthfinder/healthy-living/safety/lower-your-risk-falling) |
+
+Rotanq və dəri haqqında məsləhət təcrübədəndir. Açılmayan səhifələr: CPSC pəncərə örtükləri (403), NIA yıxılma səhifəsi (405).
+
 ## Müştərinin istəkləri necə yoxlanır
 
 `wishes.js` hər istəyi açar sözlərə görə oxuyur, onu planda yerinə yetirir və nəticəni bu sənəddəki rəqəmlərlə yoxlayır. "Necə görünəcək" haqqında qeydlər (pəncərəni örtən hündür mebel, ekranda parıltı, mebelin döşəmənin 45 %-dən çoxunu tutması) bizim məsləhətimizdir, standart deyil.
