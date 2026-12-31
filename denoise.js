@@ -97,9 +97,9 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
 
   // Одиночные яркие и тёмные точки приводятся к соседям
   const calm = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { src: { value: null }, px: { value: new THREE.Vector2(1 / w, 1 / h) } }, vertexShader: quadVertex,
+    uniforms: { src: { value: null }, px: { value: new THREE.Vector2(1 / w, 1 / h) }, strict: { value: false } }, vertexShader: quadVertex,
     fragmentShader: `
-      uniform sampler2D src; uniform vec2 px; varying vec2 vUv;
+      uniform sampler2D src; uniform vec2 px; uniform bool strict; varying vec2 vUv;
       void main() {
         vec4 c = texture2D(src, vUv);
         vec3 lo = vec3(1e6), hi = vec3(-1.0), lo2 = lo, hi2 = hi; // второй по яркости сосед: пара точек рядом тоже уходит
@@ -108,6 +108,17 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
           if ((x == 0 && y == 0) || q.a < 0.5) continue;
           hi2 = max(hi2, min(hi, q.rgb)); hi = max(hi, q.rgb);
           lo2 = min(lo2, max(lo, q.rgb)); lo = min(lo, q.rgb);
+        }
+        if (strict && c.a > 0.5) { // скопление искр: ярче 2,5 среднего вокруг не бывает
+          float sum = 0.0, n = 0.0;
+          for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+            vec4 q = texture2D(src, vUv + vec2(float(x), float(y)) * px);
+            if (q.a < 0.5) continue;
+            float l = dot(q.rgb, vec3(0.2126, 0.7152, 0.0722));
+            sum += l / (1.0 + l); n += 1.0;
+          }
+          sum = min(sum / max(n, 1.0), 0.95);
+          c.rgb *= min(1.0, 2.5 * sum / (1.0 - sum) / max(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4));
         }
         gl_FragColor = vec4(c.a < 0.5 || hi2.x < 0.0 ? c.rgb : clamp(c.rgb, lo2, hi2), c.a);
       }`,
@@ -196,7 +207,7 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
       draw(gauge, a.texture, meter);
       let from = a, to = b;
       const tidy = () => { draw(calm, from.texture, to); [from, to] = [to, from]; };
-      if (noise > 0.1) { tidy(); tidy(); } // картинка из быстрых проходов и так чистая
+      if (noise > 0.1) { calm.material.uniforms.strict.value = true; tidy(); calm.material.uniforms.strict.value = false; tidy(); } // картинка из быстрых проходов и так чистая
       for (let i = 0; i < 5; i++) {
         smooth.material.uniforms.gap.value = 2 ** i;
         smooth.material.uniforms.sigma.value = noise / 1.5 ** i;

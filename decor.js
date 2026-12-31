@@ -18,7 +18,7 @@ function wash(g, from, to, dir, len, led, k = 1) {
   g.add(light);
 }
 const line = (g, w, h, d, x, y, z, led) => { box(g, w, h, d, x, y, z, led.mat, 0).castShadow = false; };
-/** Свечение для быстрой картинки: далеко от края предмета сходит на нет. near(x, y): расстояние до края в метрах. */
+/** Свечение для быстрой картинки, усиливает свет того, на что падает: далеко от края предмета сходит на нет. near(x, y): расстояние до края в метрах. */
 function halo(g, w, h, reach, near, led, x, y, z, floor) {
   if (led.traced) return;
   const n = 128, c = document.createElement('canvas');
@@ -29,7 +29,8 @@ function halo(g, w, h, reach, near, led, x, y, z, floor) {
     img.data.set([v, v, v, 255], (j * n + i) * 4);
   }
   ctx.putImageData(img, 0, 0);
-  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(led.color).multiplyScalar(led.halo), map: new THREE.CanvasTexture(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(led.color).multiplyScalar(led.halo), map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, userData: { halo: true },
+    blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor });
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   if (floor) p.rotation.x = -Math.PI / 2;
   p.position.set(x, y, z);
@@ -50,7 +51,7 @@ function haloAround(g, oval, w, h, reach, led, x, y, z, floor) {
 export function ledCove(g, len, y, m) {
   if (!m.led) return;
   line(g, len, 0.016, 0.016, 0, y, 0.05, m.led);
-  halo(g, len, 0.75, 0.75, (px, py) => 0.375 - py, m.led, 0, y - 0.375, 0.034);
+  halo(g, len, 0.75, 0.75, (px, py) => 0.375 - py, { ...m.led, halo: m.led.halo * 0.5 }, 0, y - 0.375, 0.034);
   wash(g, [0, y - 0.01, 0.14], [0, y - 0.4, 0], [1, 0, 0], len, m.led);
 }
 /** Подсветка под мебелью: ровный свет на полу вокруг. sides: спереди (f), слева (l), справа (r), сзади (b). */
