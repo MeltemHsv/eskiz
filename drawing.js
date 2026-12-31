@@ -186,7 +186,7 @@ export function drawing(plan, { names = t => t.toUpperCase(), info = [], words =
       for (const z of labels) cost += common(t, z) / k * 14 + (common(o.span, z) ? 4 : 0);
       for (const z of lines) cost += common(t, z) ? 5 : 0;
       for (const z of bodies) cost += common(t, z) / k * 1.5;
-      if (cost < low) { low = cost; best = o; }
+      if (!best || cost < low) { low = cost; best = o; }
     });
     dims.push(best); labels.push(best.label); lines.push(best.span);
   };

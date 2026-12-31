@@ -159,6 +159,7 @@ function template(sample = false) {
   state.plan.openings = base.openings.map(fitOpening);
   state.plan.points = [];
   stepAside();
+  if (checkPlan(state.plan, state.room).issues.some(i => i.zone || i.names)) state.plan.items = conform(state.plan, state.room) || state.plan.items;
   state.sel = state.fit = null;
 }
 const blocked = () => state.plan.items.filter(it => !isBuilt(it) && it.type !== 'rug' && state.plan.items.some(b => isBuilt(b) && collide(b, it)));
@@ -719,7 +720,9 @@ const issueText = it => t('issue.' + wording(it), { names: itemNames(it.names ||
 /** Переставляет мебель на плане так, чтобы замечаний не осталось. Отпечаток плана: чтобы не обещать это второй раз. */
 $('conform').onclick = () => {
   const items = conform(state.plan, state.room, keptTypes());
-  if (items) { state.plan.items = items; state.sel = null; } else state.noFix = planPrint(state.plan);
+  if (items) { state.plan.items = items; state.sel = null; }
+  // Стало лучше, но что-то осталось: второй раз кнопка не поможет, говорим, что делать дальше
+  if (!items || checkPlan(state.plan, state.room).issues.some(i => i.zone || i.names)) state.noFix = planPrint(state.plan);
   drawPlan(); save();
 };
 function drawCheck({ rules, issues }) {
@@ -1448,7 +1451,7 @@ function offerMarkup() {
     <h2>${state.client ? t('offer.for', { client: esc(state.client) }) : t('offer.title')}</h2>
     <div class="offer-look"><img src="${shown(v)}" alt="">
       <div><svg viewBox="${planBox()}">${planMarkup(false)}</svg></div></div>
-    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')], ['check.row', checkSummary()], ['kept.h', keptAsks().map(k => k.text).join('; ')], ['light.row', lightSummary()], ['power.row', powerSummary()]])}
+    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')], ['check.row', checkSummary()], ['kept.h', keptAsks().map(k => k.text).join('; ')], ['light.row', lightSummary()], ['power.row', (pointCount('socket') && pointCount('switch') ? powerSummary() : '')]])}
     <div class="offer-price"><div><h3>${t('pack.' + pack)}</h3><ul>${t(`pack.${pack}.list`).split('; ').map(s => `<li>${s}</li>`).join('')}</ul></div>
       <div><p>${num(area)} ${t('m2')} × ${num(studio.price[pack])} ${studio.currency}</p><strong>${money(area * studio.price[pack])}</strong>
       <p>${t('offer.weeks')}: ${num(studio.weeks[pack])}</p>${studio.sample ? `<p class="error">${t('offer.sample')}</p>` : ''}</div></div>
@@ -1538,6 +1541,8 @@ async function startMeeting() {
     photo: null, quad: null, sel: null, fit: null, open: null, offer: { pack: 'full', area: null, next: '' },
   });
   $('client').value = $('wishes').value = $('notes').value = '';
+  $('briefForm').elements.room.value = 'living'; // размеры чужой комнаты не переходят к новому клиенту
+  roomSize(); $('roomH').value = ROOM_H;
   newPhoto();
 }
 
