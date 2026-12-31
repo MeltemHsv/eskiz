@@ -54,7 +54,7 @@ The tests cover the main flow (example drawing, four options, saved meeting), ho
 ## What does not work yet
 
 - **AI without a server.** AI features need a server that answers the `api/` addresses and holds the AI key. A local copy started as above has none (`api/status` says `{"ai":false}`; setup is in [server/README.md](server/README.md)), so:
-  - The four designs come from built-in selections. With a server, Google Gemini chooses them from the room, the style and key words found in the client's wishes, never their text, and the app checks every choice against its own list.
+  - The four designs come from built-in selections. With a server, Google Gemini chooses them from the room, the style and the client's written wishes, without the client's name, phone numbers and e-mail addresses, and the app checks every choice against its own list.
   - Furniture is not read from your photo. The app places a typical layout for the chosen room, and you move it to match.
   - "Make photorealistic" calculates the light on your device. The app estimates 1 to 3 minutes per picture; without a graphics card it is much slower.
 - **Saving over plain HTTP from another device.** At an address like `http://192.168.1.5:8080` meetings are not saved, because browsers allow `crypto.randomUUID` only on HTTPS and `localhost`. To use a phone, serve the app over HTTPS.

@@ -339,4 +339,16 @@ export function wishWords(wishes, client = '') {
   }
   return [...out].filter(k => !(k.startsWith('no ') && out.has(k.slice(3)))); // просят и то и другое: не угадываем
 }
+/** Текст пожеланий для ИИ: без имени клиента, телефонов, почты и ссылок. Чужие имена и адреса в свободном тексте узнать нельзя, об этом сказано под полем. */
+export function wishText(wishes, client = '') {
+  let out = wishes.replace(/\S+@\S+/g, '').replace(/(?:https?:\/\/|www\.)\S+/gi, '').replace(/\+?\(?\d(?:[\s().-]{0,2}\d){6,}/g, '');
+  const names = (client.match(/\p{L}{2,}/gu) || []).sort((a, b) => b.length - a.length);
+  for (const name of names) { // и с окончанием: «Leylanın», «Анне». i и İ, ı и I считаем одной буквой
+    const russian = /[а-яё]/i.test(name), stem = russian && name.length > 3 ? name.replace(/[аяйь]$/i, '') : name;
+    const any = [...stem].map(c => (/[iİıI]/.test(c) ? '[iİıI]' : c)).join('');
+    const end = russian ? (name.length > 2 ? '[а-яё]{0,3}' : '') : "(?:['’]\\p{L}+|s|[ny]?[ıiuüəea]n?|[dt][əea]n?)?";
+    out = out.replace(new RegExp(`(?<!\\p{L})${any}${end}(?!\\p{L})`, 'giu'), '*');
+  }
+  return out.replace(/\*(?:\s*\*)+/g, '*').replace(/\*/g, 'the client').replace(/[ \t]+/g, ' ').replace(/ *\n\s*/g, '\n').trim().slice(0, 1000);
+}
 export const styleNames = Object.keys(STYLES);
