@@ -5,6 +5,7 @@ const SIZES = {
   living: [[3, 4], [3.5, 5], [4, 3.5], [4, 6], [5, 4], [7, 5], [7, 7]], bedroom: [[2.5, 3.5], [3, 3], [3, 4], [4.2, 4], [5, 4], [5, 3]],
   kitchen: [[2.6, 3], [3, 3], [3, 4.5], [4, 3], [5, 3.8], [6, 4]], office: [[2.5, 3], [3, 3], [3.8, 3.4], [5, 4]],
   hall: [[1.2, 2.5], [1.4, 4], [1.5, 5], [2, 2], [2, 3], [3, 1.4], [3, 3], [4, 1.8], [6, 1.6]],
+  balcony: [[1.5, 1.2], [2.4, 1.2], [3, 0.9], [3.6, 1.3], [3.6, 1.5], [1.5, 4], [6, 1.8]],
   kids: [[2.5, 3.5], [3, 3], [3, 4], [3.4, 3.6], [4, 3], [4, 5], [5, 4]],
   bathroom: [[1.5, 2], [1.7, 1.7], [1.7, 2.4], [2, 2], [2.4, 2.2], [3, 2.5]],
 };
@@ -72,7 +73,7 @@ test('chairs stay around a dining table of another size', async () => {
 
 test('sockets do not pile up along a wall that stays behind furniture', async () => {
   const { typical } = await import('../layouts.js'), { placePower } = await import('../power.js');
-  for (const room of ['living', 'bedroom', 'kids', 'hall', 'kitchen', 'office']) for (const [w, l] of SIZES[room]) {
+  for (const room of ['living', 'bedroom', 'kids', 'hall', 'balcony', 'kitchen', 'office']) for (const [w, l] of SIZES[room]) {
     const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical(room, { w, l }) };
     const count = placePower(plan, room).filter(p => p.type === 'socket').length;
     expect(count, `${room} ${w} x ${l} m`).toBeLessThanOrEqual(Math.ceil((w + l) * 2 / 3) + (room === 'kitchen' ? 6 : 3));
