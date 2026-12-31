@@ -225,6 +225,10 @@ Oxuduğumuz sənədlərdə uşaq otağı üçün ayrıca sahə və ya en rəqəm
 
 Sayt dəhlizin enini və hündürlüyünü yoxlayır, rəqəmlər yuxarıdakı ölkə cədvəllərindəndir: hündürlük AzDTN 2.7-2-də 2,1 m (5.8), en AzDTN 2.7-3-də 1,4 m (5.1). AzDTN 2.7-2-nin mənzildaxili dəhliz üçün en rəqəmini tapmadıq, ona görə orada London bələdçisinin 90 sm-i rahatlıq məsləhəti kimi göstərilir. Pəncərə tələb olunmur (AzDTN 2.7-2, 9.14). Rozetka: hər 10 m²-ə bir (SP 256, 15.28).
 
+## Şüşəli balkon
+
+Oxuduğumuz sənədlərdə balkonun ölçüsü, hündürlüyü, işığı və rozetkası üçün rəqəm tapmadıq, ona görə sayt onları yoxlamır. Qapı, keçid və mebel arası məsafələr seçilmiş ölkənin ümumi qaydaları ilə yoxlanır: məsələn, balkon qapısının yeri ən azı 0,80 m (AzDTN 2.6-5, 7.1.6). Balkonda məhəccər hündürlüyünü də ayrıca yoxlayın, sayt onu ölçmür: bax ölkə cədvəlləri, məsələn AzDTN 2.7-3-də 0,9 m (7.3), Norveçdə 1,0 / 1,2 m.
+
 ## Hamam qapısı hansı tərəfə açılmalıdır
 
 | Ölkə | Nə deyilir | Bənd |

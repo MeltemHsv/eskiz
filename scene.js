@@ -864,10 +864,11 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
       box(g, o.w + bar, bar, 0.07, o.x, y + s * (h - bar), 0.03, m.trim, 0.004);
       box(g, bar, h, 0.07, o.x + (s ? 1 : -1) * (o.w / 2), y, 0.03, m.trim, 0.004);
     }
-    const n = o.w > 1.3 ? 3 : 2;
+    const wide = o.w > len - 0.7; // остекление во всю стену: больше створок, шторам нет места
+    const n = wide ? Math.max(2, Math.round(o.w / 0.8)) : o.w > 1.3 ? 3 : 2;
     for (let k = 1; k < n; k++) box(g, 0.04, h, 0.05, o.x - o.w / 2 + k * o.w / n, y, 0.03, m.trim, 0.004);
     box(g, o.w + 0.16, 0.03, 0.2, o.x, y - 0.03, 0.1, m.trim, 0.006);
-    for (const s of [-1, 1]) {
+    if (!wide) for (const s of [-1, 1]) {
       const cw = 0.42, geo = new THREE.PlaneGeometry(cw, drop, 60, 1), p = geo.attributes.position;
       for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) / cw * Math.PI * 11) * 0.035);
       geo.computeVertexNormals();
@@ -876,7 +877,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
       c.castShadow = c.receiveShadow = true;
       g.add(c);
     }
-    cylRod(g, o.w + 1, o.x, drop + 0.04, 0.13, m.metal);
+    if (!wide) cylRod(g, o.w + 1, o.x, drop + 0.04, 0.13, m.metal);
     g.add(daylight(o.w, h, o.x, y, evening));
   }
   return g;

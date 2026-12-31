@@ -37,7 +37,7 @@ export const isBuilt = it => !!ITEMS[it.type]?.built;
 export const SAMPLE_BUILT = {
   living: (w, l) => ['pier', w, 1.2, 0.5, 0.3], bedroom: (w, l) => ['pier', w, 1.3, 0.5, 0.3], kitchen: (w, l) => ['duct', w - 0.25, 0.2, 0.5, 0.4],
   office: (w, l) => ['pier', 2.4, l, 0.5, 0.3], bathroom: (w, l) => ['duct', 0, 1.1, 0.4, 0.25], kids: (w, l) => ['pier', 0, l - 1.2, 0.4, 0.25],
-  hall: (w, l) => ['duct', w, 0, 0.4, 0.25],
+  hall: (w, l) => ['duct', w, 0, 0.4, 0.25], balcony: (w, l) => ['pier', 0, l, 0.3, 0.2],
 };
 
 export const OPENINGS = {
@@ -91,6 +91,13 @@ export const ROOMS = {
         ['plant', 0.45, l - 0.45, 0],
       ],
       openings: [['window', 3, l / 2, 1.6], ['door', 1, l - 0.8, 0.9]],
+    }),
+  },
+  balcony: { // застеклённый: во всю наружную стену окно, дверь открывается в комнату
+    w: 3.6, l: 1.5,
+    layout: (w, l) => ({
+      items: [['armchair', 0.5, l / 2, 270, 0.75, 0.8], ['coffee', 1.25, 0.32, 0, 0.5, 0.5], ['armchair', w - 0.5, l / 2, 90, 0.75, 0.8], ['plant', w - 1.2, 0.27, 0, 0.4, 0.4]],
+      openings: [['window', 0, w / 2, w - 0.3], ['door', 2, w / 2, 0.9, 'out']],
     }),
   },
   hall: {
