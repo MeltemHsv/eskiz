@@ -1069,7 +1069,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const set = look.set || {}, rugKey = set.rug || style.key, oval = set.rugShape === 'oval' && ['plain', 'border', 'lines', 'blocks', 'scandi'].includes(rugKey); // set: формы и декор этого варианта (design.js)
   Object.assign(m, { key: style.key, look, set, oval, bath: { ...BATHS[style.key], ...set }, rugPlain: m.rug, pattern: rugMaterial(rugKey, look, 0.45, 0.45, true) });
   // Подсветка: цветная у зеркала, экрана и потолка, под мебелью своя, обычно белая
-  const led = (color, k = 1.3) => ({ color, traced: closed === 'traced', halo: evening ? 0.75 : 0.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
+  const led = (color, k = 1.3) => ({ color, traced: closed === 'traced', halo: evening ? 2.4 : 1.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
   const low = { white: '#f2f6ff', warm: '#ffd6a0', same: look.led }[look.ledFurn];
   m.led = look.ledMode === 'on' && look.led ? led(look.led, 2.4) : null;
   m.low = low ? led(low) : null;
@@ -1212,7 +1212,7 @@ function sunbeam(scene, plan, seen, behind) { // behind: камера стоит
   }
   const roof = put(scene, new THREE.PlaneGeometry(W + 2, L + 2));
   roof.rotation.x = Math.PI / 2; roof.position.set(W / 2, H + 0.015, L / 2);
-  return { dir, color: '#ffe3bd', power: 55, windows, masks };
+  return { dir, color: '#ffe3bd', power: 40, windows, masks };
 }
 
 /** plan: {w, l, items:[{type,x,y,rot,w,d}], openings:[{type,wall,t,w}]}

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createDenoiser } from './denoise.js';
 import { seeded } from './scene.js';
 
@@ -96,7 +97,7 @@ const quad = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMa
 /** Настоящее отражение вместо серого градиента. */
 function hangMirrors(scene, width, height) {
   const mirrors = [];
-  scene.traverse(o => { if (o.isMesh && o.material.userData.mirror) mirrors.push(o); });
+  scene.traverse(o => { if (o.isMesh && o.material.userData.mirror && !(o.geometry instanceof RoundedBoxGeometry)) mirrors.push(o); });
   return mirrors.map(o => {
     if (o.geometry.type === 'CylinderGeometry') { // круглое зеркало: диск лежит, его лицо смотрит вдоль оси y
       const { radiusTop, height: thick } = o.geometry.parameters, face = new THREE.CircleGeometry(radiusTop, 48);
@@ -117,7 +118,7 @@ export async function photograph(renderer, scene, camera, room, { width, height,
   const { list, glow, lum, expo } = balance(scene, room), rnd = seeded(913);
   const { w: W, h: H, l: L, sun } = room, middle = new THREE.Vector3(W / 2, H * 0.45, L / 2), reach = Math.hypot(W, H, L) / 2 + 0.3;
   const drop = [];
-  scene.traverse(o => { if (o.isLight) drop.push(o); });
+  scene.traverse(o => { if (o.isLight) drop.push(o); o.receiveShadow = true; }); // иначе солнце светит на картины сквозь стену
   drop.forEach(o => o.removeFromParent());
   lampsOn(scene, expo);
 
@@ -129,6 +130,7 @@ export async function photograph(renderer, scene, camera, room, { width, height,
     scene.add(d, d.target);
     return d;
   }), sunLight = ambient.pop();
+  sunLight.shadow.mapSize.set(2048, 2048);
   const spots = Array.from({ length: SPOTS }, () => {
     const s = new THREE.SpotLight('#fff', 0, 0, 1.5, 1, 2);
     s.angle = 1.5; s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.focus = 0.9;
@@ -249,7 +251,7 @@ export function lampsOn(scene, expo) {
   scene.traverse(o => {
     if (!o.isMesh || done.has(o.material)) return;
     if (o.material.userData.sheer) { done.add(o.material); o.material.emissiveIntensity /= expo.g; }
-    if (!o.material.isMeshBasicMaterial) return;
+    if (!o.material.isMeshBasicMaterial || o.material.userData.halo) return;
     done.add(o.material);
     o.material.color.setRGB(o.material.color.r / expo.r, o.material.color.g / expo.g, o.material.color.b / expo.b);
   });
