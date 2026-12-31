@@ -1021,8 +1021,8 @@ const T = {
   'look.japandi.1': ['Dark cedar', 'Тёмный кедр', 'Tünd sidr'],
   'look.japandi.2': ['Tea garden', 'Чайный сад', 'Çay bağı'],
   'look.japandi.3': ['Clay', 'Глина', 'Gil'],
-  'look.midcentury.0': ['Mustard', 'Горчица', 'Xardal'],
-  'look.midcentury.1': ['Turquoise', 'Бирюза', 'Firuzəyi'],
+  'look.midcentury.0': ['Sea green', 'Морская волна', 'Dəniz dalğası'],
+  'look.midcentury.1': ['Honey', 'Медовый', 'Bal rəngi'],
   'look.midcentury.2': ['Terracotta', 'Терракота', 'Terrakota'],
   'look.midcentury.3': ['Olive', 'Олива', 'Zeytun'],
 };
