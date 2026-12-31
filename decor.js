@@ -222,7 +222,11 @@ function grid(color, kind) {
 export function tile(color, kind = 'medium', second, gold) {
   const p = PATTERNS[kind];
   const map = kind === 'cement' ? floorTexture('concrete', color) : p ? texture(p[1], (g, s, rnd) => p[2](g, s, rnd, color, second, gold), p[0]) : grid(color, kind);
-  return std('#fff', SHINE[kind] ?? 0.2, 0, { map });
+  // Шов чуть утоплен: тот же рисунок, серая плитка и тёмный шов
+  const flat = ['cement', 'terrazzo', 'marble', 'checker', 'pattern'].includes(kind);
+  const bump = flat ? null : p ? texture(p[1], (g, s, rnd) => p[2](g, s, rnd, '#9a9a9a', '#9a9a9a'), p[0]) : grid('#9a9a9a', kind);
+  if (bump) bump.colorSpace = THREE.NoColorSpace;
+  return std('#fff', SHINE[kind] ?? 0.2, 0, { map, ...(bump && { bumpMap: bump, bumpScale: kind === 'zellige' ? 3 : 1.5 }) });
 }
 
 // ---------- картинка на поверхности: одна на весь предмет ----------
@@ -757,7 +761,11 @@ export function towelRail(g, len, key, m, busy) {
   if (!best) return false;
   const { x } = best, y = 1.32;
   if (key === 'japandi' || key === 'scandi' || key === 'boho') { box(g, w, 0.09, 0.018, x, y, 0.02, m.woodPlain, 0.006); for (const s of [-0.18, 0, 0.18]) { const p = cyl(g, 0.011, 0.011, 0.06, 0, 0, 0, m.woodPlain, 12); p.rotation.x = Math.PI / 2; p.position.set(x + s, y + 0.04, 0.055); } } else { const r = cyl(g, 0.009, 0.009, w, 0, 0, 0, m.metal, 12); r.rotation.z = Math.PI / 2; r.position.set(x, y + 0.045, 0.045); for (const s of [-1, 1]) box(g, 0.014, 0.03, 0.07, x + s * (w / 2 - 0.02), y + 0.025, 0.035, m.metal, 0.003); }
-  for (const [dx, tw, h, mat] of [[-0.11, 0.24, 0.62, m.pop], [0.14, 0.2, 0.46, m.linen]]) box(g, tw, h, 0.06, x + dx, y + 0.05 - h, 0.045, mat, 0.016);
+  for (const [dx, tw, h, mat] of [[-0.11, 0.24, 0.62, m.pop], [0.14, 0.2, 0.46, m.linen]]) { // край висит свободно: ткань чуть волнится книзу
+    const cloth = puff(g, tw, h, 0.045, x + dx, y + 0.058 - h, 0.045, mat, { n: 12, dome: 0 }), p = cloth.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { const low = 0.5 - p.getY(i) / h; p.setZ(i, p.getZ(i) * (1 - 0.3 * low) + 0.008 * low * Math.sin(p.getX(i) / tw * 9 + dx * 40)); p.setX(i, p.getX(i) * (1 - 0.05 * low)); }
+    cloth.geometry.computeVertexNormals();
+  }
   return true;
 }
 export function bathMat(g, w, d, key, m, o) {

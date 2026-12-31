@@ -12,7 +12,7 @@ const gltf = new GLTFLoader(manager), images = new THREE.TextureLoader(manager);
 // Размер рисунка в метрах
 const SURFACES = {
   laminate_floor_02: 1.7, herringbone_parquet: 3.4, concrete_floor_02: 2, red_brick_03: 1,
-  whitewashed_brick: 2, painted_plaster_wall: 2, oak_veneer_01: 1.83, rough_linen: 0.27, curly_teddy_natural: 0.33,
+  whitewashed_brick: 2, painted_plaster_wall: 2, oak_veneer_01: 1.83, rough_linen: 0.42, curly_teddy_natural: 0.33,
 };
 
 // Модель для каждого предмета: общая и особые для стиля
@@ -35,6 +35,23 @@ export const fixedItems = (style, look) => Object.keys({ ...MODELS, ...FORMS }).
   const form = formOf(k, look), id = modelId(k, style, look);
   return id && !(form ? form.stain : WOODEN.includes(id));
 });
+
+// Сколько рисунка оставить: пятна бетона издалека выглядят грязью, а шов кирпича не должен краситься в цвет стены
+const CALM = { concrete_floor_02: 0.45, red_brick_03: 0.85 }, NEUTRAL = { red_brick_03: 0.45 };
+function calmer(image, keep, average) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = image.width; c.height = image.height;
+  g.drawImage(image, 0, 0);
+  g.globalAlpha = 1 - keep; g.fillStyle = '#' + average.getHexString(); g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+/** Снимок за окном, день или вечер (Poly Haven, CC0). null, если файл не загрузился. */
+export const windowView = evening => loaded.get(evening ? 'view-evening' : 'view-day') || null;
+async function loadView(name) {
+  const t = await new THREE.TextureLoader().loadAsync(name + '.jpg');
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.anisotropy = 4; t.userData.shared = true;
+  return t;
+}
 
 const loaded = new Map(); // id -> готовый ресурс или null, если не загрузился
 const pending = new Map();
@@ -67,7 +84,9 @@ async function loadSurface(id) {
     t.anisotropy = 8;
     t.userData.shared = true;
   }
-  return { map, normalMap, roughnessMap, average: averageColor(map.image) };
+  const average = averageColor(map.image);
+  if (CALM[id]) map.image = calmer(map.image, CALM[id], average);
+  return { map, normalMap, roughnessMap, average };
 }
 
 async function loadModel(id) {
@@ -90,6 +109,7 @@ const modelId = (type, style, look) => { const form = formOf(type, look); return
 export function loadAssets(plan, style, looks = [null]) {
   const ids = new Set(looks.flatMap(look => plan.items.map(i => modelId(i.type, style, look))).filter(Boolean));
   return Promise.all([
+    ...['view-day', 'view-evening'].map(id => once(id, () => loadView(id))),
     ...Object.keys(SURFACES).map(id => once(id, () => loadSurface(id))),
     ...[...ids].map(id => once(id, () => loadModel(id))),
   ]);
@@ -99,7 +119,7 @@ export function loadAssets(plan, style, looks = [null]) {
 export function surface(id, color, extra = {}) {
   const s = loaded.get(id);
   if (!s) return null;
-  const c = new THREE.Color(color), a = s.average;
+  const a = s.average, c = new THREE.Color(color).lerp(a, NEUTRAL[id] || 0);
   const { relief = 1, ...rest } = extra;
   return new THREE.MeshStandardMaterial({
     color: new THREE.Color(c.r / a.r, c.g / a.g, c.b / a.b),
