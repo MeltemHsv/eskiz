@@ -108,6 +108,28 @@ test('a sofa asked for in a narrow room does not go through the walls', async ()
   expect(sofa.rot % 180 ? sofa.d : sofa.w).toBeLessThanOrEqual(1.5);
 });
 
+test('furniture a client asks for never goes through a wall', async () => {
+  const { typical } = await import('../layouts.js'), { judgeAll, parseAsk } = await import('../wishes.js');
+  const lines = ['Sofa by the window', 'Sofa 3 m', 'Sofa by the door', 'Large dining table for 6 people', 'Bed by the window', 'Wardrobe 240 cm', 'Two sofas', 'Desk in the corner', 'Bookcase', 'Rug', 'Bath', 'Kitchen by the door', 'TV opposite the sofa'];
+  const out = [];
+  for (const [room, w, l] of [['balcony', 3.6, 1.5], ['balcony', 1.5, 1.2], ['balcony', 1, 4], ['hall', 1.2, 2.5], ['living', 2, 2], ['bathroom', 1.4, 1.6]]) {
+    const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical(room, { w, l }) };
+    for (const choice of ['own', 'advice']) for (const list of [...lines.map(x => [x]), ...(choice === 'own' ? [lines] : [])]) {
+      const { plan: done, list: said } = judgeAll(plan, room, list.map(x => ({ ...parseAsk(x, room), choice })));
+      for (const it of done.items) {
+        const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), hw = (it.w * c + it.d * s) / 2 - 0.02, hd = (it.w * s + it.d * c) / 2 - 0.02;
+        if (it.x < hw || it.y < hd || it.x > w - hw || it.y > l - hd) out.push(`${room} ${w} x ${l} ${choice}: ${list.length > 1 ? 'all' : list[0]}: ${it.type} ${it.w}`);
+      }
+      if (list.length === 1 && list[0] === 'Sofa 3 m' && Math.max(w, l) >= 1.7 && Math.max(w, l) < 3) expect(said[0].own.fitted, `${room} ${w} x ${l}`).toBeLessThan(3);
+    }
+  }
+  expect(out).toEqual([]);
+  const tiny = { w: 1.1, l: 1.2, h: 2.75, std: 'az', points: [], ...typical('balcony', { w: 1.1, l: 1.2 }) };
+  const { list, plan } = judgeAll(tiny, 'balcony', [parseAsk('Sofa', 'balcony')]);
+  expect(list[0].own).toMatchObject({ missing: 'sofa', nofit: true });
+  expect(plan.items.some(it => it.type === 'sofa')).toBe(false);
+});
+
 test("a children's room is checked as a bedroom for as many people as sleep there", async () => {
   const { typical } = await import('../layouts.js'), { checkPlan } = await import('../check.js'), { ITEMS } = await import('../catalog.js');
   const plan = { w: 3, l: 3, h: 2.75, std: 'az', points: [], ...typical('kids', { w: 3, l: 3 }) }; // 9 m²: enough for one child (8), not for two (10)

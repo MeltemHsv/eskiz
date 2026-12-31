@@ -255,6 +255,9 @@ function adviceText({ key, vars }) {
   const where = vars.wall < 0 ? t('advice.other') : t('advice.wall.' + vars.wall);
   return t('advice.' + key, { where, size: size(vars.size) });
 }
+/** Что надо сказать о самом предмете: не вошёл, стал короче, вытеснил другой. */
+const absent = ({ missing, nofit }) => t(nofit ? 'talk.nofit' : 'talk.missing', { name: t('item.' + missing) });
+const aside = ({ fitted, swapped }) => (fitted ? ` ${t('talk.fitted', { size: size(fitted) })}` : '') + (swapped ? ` ${t('talk.swapped', { name: t('item.' + swapped) })}` : '');
 const miniPlan = (res, zones) => `<svg viewBox="${planBox(res.plan)}" aria-hidden="true">${planMarkup(false, res.plan, res.kind && { kind: res.kind, i: res.i })}${zoneMarkup(zones, false)}</svg>`;
 /** ask: проверить нельзя, note: только совет, bad: есть замечания, good: можно. */
 function verdictState({ own, ask, issues, looks: views }) {
@@ -264,8 +267,8 @@ function verdictState({ own, ask, issues, looks: views }) {
 }
 function verdictMarkup(v, i) {
   const kind = verdictState(v), { own, ask, advice, choice } = v;
-  const text = kind === 'ask' ? (own.missing ? t('talk.missing', { name: t('item.' + own.missing) }) : t('talk.unknown'))
-    : kind === 'note' ? t('talk.' + ask.what) : t(kind === 'bad' ? 'talk.bad' : own.removed ? 'talk.removed' : 'talk.good') + (own.swapped ? ` ${t('talk.swapped', { name: t('item.' + own.swapped) })}` : '');
+  const text = kind === 'ask' ? (own.missing ? absent(own) : t('talk.unknown'))
+    : kind === 'note' ? t('talk.' + ask.what) : t(kind === 'bad' ? 'talk.bad' : own.removed ? 'talk.removed' : 'talk.good') + aside(own);
   const head = `<header><i>${i + 1}</i><div><strong>${esc(ask.text)}</strong><p class="${kind}">${text}</p></div></header>`;
   if (kind === 'good' && own.kind) {
     const list = own.plan[{ item: 'items', opening: 'openings', point: 'points' }[own.kind]];
@@ -416,6 +419,11 @@ function seat(it) {
   if (it.rot % 90) return;
   const [bw, bd] = it.rot % 180 ? [it.d, it.w] : [it.w, it.d], snap = (v, half, len) => (v - half < 0.15 ? half : len - v - half < 0.15 ? len - half : v);
   it.x = snap(it.x, bw / 2, w); it.y = snap(it.y, bd / 2, l);
+}
+/** Помещается ли предмет в комнату в этом повороте. */
+function roomy(it) {
+  const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  return it.w * c + it.d * s <= state.plan.w + 0.01 && it.w * s + it.d * c <= state.plan.l + 0.01;
 }
 function fit(it) {
   if (isBuilt(it)) seat(it);
@@ -681,7 +689,7 @@ $('selected').onclick = e => {
   if (preset) setSize(o, s.kind, 'w', +preset);
   if (preset && o.type === 'column') setSize(o, s.kind, 'd', +preset); // обычно квадратная
   if (act === 'aside') stepAside();
-  if (act === 'rotate') { o.rot = (o.rot + 45) % 360; fit(o); }
+  if (act === 'rotate') { for (let k = 0; k < 8; k++) { o.rot = (o.rot + 45) % 360; if (roomy(o)) break; } fit(o); } // длинный предмет не разворачиваем сквозь стену
   if (act === 'remove') { list.splice(s.i, 1); state.sel = null; }
   if (['hinge', 'in', 'out', 'slide', 'double', 'glass'].includes(act)) changeDoor(o, act);
   if (act === 'apply') { Object.assign(o, answer.spot, { w: answer.other }); state.fit = { key: 'yes', size: o.w }; }
@@ -919,7 +927,9 @@ $('palette').onclick = e => {
   const type = e.target.closest('[data-add]')?.dataset.add, { w, l, items, openings } = state.plan;
   if (!type) return;
   if (ITEMS[type]) {
-    const it = fit({ type, x: w / 2, y: l / 2, rot: 0, w: ITEMS[type].w, d: ITEMS[type].d });
+    const long = Math.max(w, l) - 0.04, it = { type, x: w / 2, y: l / 2, rot: 0, w: Math.min(ITEMS[type].w, long), d: Math.min(ITEMS[type].d, Math.min(w, l) - 0.04) };
+    if (!roomy(it)) it.rot = 90;
+    fit(it);
     items.push(it);
     state.sel = { kind: 'item', i: items.length - 1 }; state.fit = null;
     if (isBuilt(it)) { const spot = findPlace(state.plan, state.room, it); if (spot) fit(Object.assign(it, { x: spot.x, y: spot.y, rot: spot.rot })); }
@@ -1334,12 +1344,12 @@ const li = (kind, head, text, small) => `<li class="${kind}"><b>${head}</b>${tex
 /** Что стало с каждым пожеланием. */
 function wishMarkup(v) {
   const kind = verdictState(v), head = esc(v.ask.text);
-  if (kind === 'ask' || kind === 'note') return li('info', head, `<em>${t('sum.ask')}</em>`, kind === 'note' ? t('talk.' + v.ask.what) : v.own.missing ? t('talk.missing', { name: t('item.' + v.own.missing) }) : '');
-  if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good') + (v.own.swapped ? ` ${t('talk.swapped', { name: t('item.' + v.own.swapped) })}` : ''));
+  if (kind === 'ask' || kind === 'note') return li('info', head, `<em>${t('sum.ask')}</em>`, kind === 'note' ? t('talk.' + v.ask.what) : v.own.missing ? absent(v.own) : '');
+  if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good') + aside(v.own));
   const taken = v.choice === 'advice', cant = !taken && v.issues.some(it => it.level === 'fact');
   const why = `<ul class="tell">${whyList(v)}</ul>`;
   if (taken) return `<li class="turned"><b>${head}</b> <em>${t('sum.changed')}</em> ${adviceText(v.advice)}.${v.advice.swapped ? ` ${t('talk.swapped', { name: t('item.' + v.advice.swapped) })}` : ''}${v.advice.left ? ` ${t('talk.partly')}` : ''}<p>${t('sum.why')}</p>${why}</li>`;
-  return `<li class="no"><b>${head}</b> <em>${t(cant ? 'sum.cant' : 'sum.kept')}</em>${why}</li>`;
+  return `<li class="no"><b>${head}</b> <em>${t(cant ? 'sum.cant' : 'sum.kept')}</em>${aside(v.own)}${why}</li>`;
 }
 const MADE = ['wall', 'accent', 'sofa', 'wood', 'stone', 'rug', 'pop']; // для них назван и сам материал
 function matsMarkup(v) {
