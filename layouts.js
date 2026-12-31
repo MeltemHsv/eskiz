@@ -63,6 +63,25 @@ function* bedroom(w, l, glass) {
       yield { items, openings: [['window', 3, Math.max(1.1, win / 2 + 0.15), win], gate], less: (1.8 - bed) * 4 + (closet ? (1.8 - closet) * 2 : 5) + at * 0.2 + (gate[1] === 2 ? 0.3 : 0) };
   }
 }
+function* kids(w, l, glass) {
+  // Одна кровать вдоль стены, стол у окна, чтобы свет падал сбоку, середина свободна для игр
+  const win = Math.max(Math.min(1.5, l - 0.9), glass);
+  for (const right of [1, 0]) for (const desk of [1.2, 1, 0]) for (const closet of [1.5, 1.2, 0.9, 0]) for (const where of closet ? ['low', 'side'] : ['no']) for (const extra of [3, 2, 1, 0]) for (const door of [l - 0.65, l - 1.2]) {
+    const bx = right ? w - 0.48 : 0.48, s = right ? -1 : 1, items = [], free = [w - 2.9, l - 2].map(v => Math.min(1.6, v + 1.2));
+    if (Math.min(...free) >= 0.8) items.push(['rug', w / 2, l / 2 + 0.1, 0, free[0], Math.min(1.6, free[1])]);
+    items.push(['bed', bx, 1.05, 0, 0.9, 2]);
+    if (extra) items.push(['night', bx + s * 0.72, 0.25, 0]);
+    const dy = right ? Math.max(1.35, desk / 2 + 0.75) : l - desk / 2 - 0.15;
+    if (desk) items.push(['desk', 0.33, dy, 270, desk, 0.6], ['chair', 0.85, dy, 90]);
+    if (where === 'low') items.push(['wardrobe', (right ? 0 : w - closet) + (right ? 1 : -1) * 0.05 + closet / 2, l - 0.33, 180, closet]);
+    if (where === 'side') items.push(['wardrobe', w - 0.33, right ? l - closet / 2 - 0.05 : closet / 2 + 0.05, 90, closet]);
+    if (extra > 1) items.push(right ? ['toys', 0.55, 0.24, 0] : ['toys', w / 2 + 0.3, 0.24, 0]);
+    if (extra > 2) items.push(right ? ['shelf', Math.min(w - 1.95, 1.5), 0.2, 0, 0.8] : ['shelf', w / 2, l - 0.2, 180, 0.8]);
+    for (const gate of [['door', 1, door, 0.9], ['door', 2, right ? w - 0.6 : 0.6, 0.9]])
+      yield { items, openings: [['window', 3, Math.min(l - win / 2 - 0.1, Math.max(right ? 1.35 : l / 2, win / 2 + 0.1)), win], gate],
+        less: (desk ? (1.2 - desk) * 3 : 4) + (closet ? (1.5 - closet) * 2 : 4) + (3 - extra) * 0.7 + (right ? 0 : 0.4) + (gate[1] === 2 ? 0.2 : 0) + (where === 'side' ? 0.2 : 0) };
+  }
+}
 function* kitchen(w, l, glass) {
   const win = Math.max(Math.min(1.6, l - 1.4), glass);
   for (const run of [2.8, 2.4, 2, 1.8]) for (const [long, deep, seats] of [[1.6, 0.9, 4], [1.4, 0.8, 4], [1.2, 0.8, 4], [1.2, 0.7, 2], [0.8, 0.7, 2], [0.7, 0.6, 1], [0, 0, 0]]) for (const place of long ? ['middle', 'left', 'low'] : ['no']) for (const door of [l - 0.8, l - 0.6]) for (const plant of [1, 0]) {
@@ -116,7 +135,7 @@ function* bathroom(w, l) {
       yield { items: [...items, ...pair], openings: [['door', 2, t, door, 'out']], less: n * 0.8 + (washer ? 0 : 1.2) + (0.6 - basin) * 2 + (door < 0.9 ? 0.1 : 0) };
   }
 }
-const SCHEMES = { living, bedroom, kitchen, office, bathroom };
+const SCHEMES = { living, bedroom, kids, kitchen, office, bathroom };
 
 function cost(plan, room, less) {
   const { issues } = checkPlan(plan, room);
@@ -155,7 +174,7 @@ export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, buil
   return out(thin(best?.next || first, room));
 }
 // В крошечной комнате лишнее убираем, а не ставим друг на друга; главный предмет остаётся
-const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'desk'];
+const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'toys', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'desk'];
 function thin(plan, room) {
   const main = plan.items[0], rank = it => (SPARE.indexOf(it.type) + 1) || 99;
   for (;;) {

@@ -5,6 +5,7 @@ const SP = 'СП 52.13330.2016, Л.1';
 export const LIGHT = {
   living: { lux: 150, at: `${SP}, 187`, kelvin: '2700–3000', layers: ['ambient', 'task', 'accent'] },
   bedroom: { lux: 150, at: `${SP}, 187`, kelvin: '2700–3000', layers: ['ambient', 'task', 'accent'] },
+  kids: { lux: 150, at: `${SP}, 187`, kelvin: '2700–3000', layers: ['ambient', 'task', 'accent'] }, // жилая комната; стол освещают отдельно
   kitchen: { lux: 150, at: `${SP}, 188`, kelvin: '2700–3000', layers: ['ambient', 'task', 'accent'] },
   bathroom: { lux: 50, at: `${SP}, 189`, kelvin: '2700–3000', layers: ['ambient', 'task', 'accent'] },
   office: { lux: 300, at: `${SP}, 1`, kelvin: '3500', layers: ['ambient', 'task', 'accent'] }, // норма для рабочих кабинетов

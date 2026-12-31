@@ -7,12 +7,15 @@ export const ITEMS = {
   coffee:   { w: 1.1, d: 0.6 },
   tv:       { w: 1.8, d: 0.42 },
   bed:      { w: 1.8, d: 2.1 },
+  crib:     { w: 1.25, d: 0.68 },            // спинка вдоль стены, перед ней стоит взрослый
+  bunk:     { w: 0.98, d: 2.05, tall: true }, // двухъярусная кровать
   night:    { w: 0.45, d: 0.4 },
   wardrobe: { w: 1.8, d: 0.6, tall: true },
   shelf:    { w: 1.0, d: 0.35, tall: true },
   dining:   { w: 1.6, d: 0.9 },
   chair:    { w: 0.48, d: 0.5 },
   desk:     { w: 1.4, d: 0.7 },
+  toys:     { w: 0.8, d: 0.4 },
   kitchen:  { w: 2.8, d: 0.62, tall: true },
   rug:      { w: 2.6, d: 1.8 },
   lamp:     { w: 0.4, d: 0.4 },
@@ -31,7 +34,7 @@ export const isBuilt = it => !!ITEMS[it.type]?.built;
 /** В примере комнаты стены не идеально прямые, как и в жизни: [тип, x, y, ширина, глубина]. */
 export const SAMPLE_BUILT = {
   living: (w, l) => ['pier', w, 1.2, 0.5, 0.3], bedroom: (w, l) => ['pier', w, 1.3, 0.5, 0.3], kitchen: (w, l) => ['duct', w - 0.25, 0.2, 0.5, 0.4],
-  office: (w, l) => ['pier', 2.4, l, 0.5, 0.3], bathroom: (w, l) => ['duct', 0, 1.1, 0.4, 0.25],
+  office: (w, l) => ['pier', 2.4, l, 0.5, 0.3], bathroom: (w, l) => ['duct', 0, 1.1, 0.4, 0.25], kids: (w, l) => ['pier', 0, l - 1.2, 0.4, 0.25],
 };
 
 export const OPENINGS = {
@@ -62,6 +65,17 @@ export const ROOMS = {
         ['wardrobe', 0.33, l - 0.95, 270],
       ],
       openings: [['window', 3, 1.1, 1.5], ['door', 1, l - 1.25, 0.9]],
+    }),
+  },
+  kids: {
+    w: 3.4, l: 3.6,
+    layout: (w, l) => ({
+      items: [
+        ['rug', w / 2, l / 2 + 0.1, 0, 1.4, 1.2], ['bed', w - 0.48, 1.05, 0, 0.9, 2], ['night', w - 1.2, 0.25, 0],
+        ['desk', 0.33, 1.35, 270, 1.2, 0.6], ['chair', 0.85, 1.35, 90],
+        ['wardrobe', 0.8, l - 0.33, 180, 1.5], ['toys', 0.55, 0.24, 0],
+      ],
+      openings: [['window', 3, 1.35, 1.5], ['door', 1, l - 0.65, 0.9]],
     }),
   },
   kitchen: {

@@ -119,7 +119,7 @@ function renderTexts() {
 /** Маленький план типовой комнаты для выбора. */
 function roomThumb(k) {
   const { w, l, layout } = ROOMS[k], base = layout(w, l), plan = {
-    w, l, points: [], items: base.items.map(([type, x, y, rot]) => ({ type, x, y, rot, w: ITEMS[type].w, d: ITEMS[type].d })),
+    w, l, points: [], items: base.items.map(([type, x, y, rot, iw, id]) => ({ type, x, y, rot, w: iw ?? ITEMS[type].w, d: id ?? ITEMS[type].d })),
     openings: base.openings.map(([type, wall, at, ow, swing]) => ({ type, wall, t: at, w: ow, swing })),
   };
   return `<svg viewBox="${planBox(plan)}" aria-hidden="true">${planMarkup(false, plan)}</svg>`;
@@ -282,7 +282,7 @@ function drawTalk() {
   $('talkLead').textContent = t(reading ? 'plan.leadReading' : 'talk.lead');
   $('talkCheck').disabled = reading || !askLines().length;
   $('talkStd').value = state.plan.std;
-  $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
+  $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable', kids: 'crib' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
   const count = kind => list.filter(v => verdictState(v) === kind).length, bad = count('bad'), unsure = count('ask');
   $('talkSum').textContent = list.length ? [t(bad ? 'talk.sum' : 'talk.sumOk', { n: bad, all: list.length }), unsure ? t('talk.sumAsk', { n: unsure }) : ''].join(' ').trim() : '';
   $('verdicts').innerHTML = list.map(verdictMarkup).join('');
@@ -460,6 +460,9 @@ function itemSvg(it, i, on, plan) {
   let s = round ? `<circle r="${w / 2}"/>` : `<rect x="${x}" y="${y}" width="${w}" height="${d}" rx=".04"/>`;
   if (['sofa', 'armchair', 'chair'].includes(it.type)) s += line(x, y + d * .22, -x, y + d * .22);
   if (it.type === 'bed') s += line(x, y + .55, -x, y + .55);
+  if (it.type === 'bunk') s += line(x, y + .45, -x, y + .45) + line(x, y + .45, -x, -y); // диагональ: над этим местом есть второе
+  if (it.type === 'crib') s += `<rect x="${x + .07}" y="${y + .07}" width="${w - .14}" height="${d - .14}" rx=".08"/>` + line(x + .35, y + .07, x + .35, -y - .07);
+  if (it.type === 'toys') s += line(-w / 6, y, -w / 6, -y) + line(w / 6, y, w / 6, -y);
   if (['wardrobe', 'shelf', 'kitchen', 'tv', 'desk'].includes(it.type)) s += line(x, -y - .06, -x, -y - .06);
   if (it.type === 'kitchen') { // холодильник, мойка, плита: там же, где в 3D
     const k = kitchenParts(it, plan), sx = k.x + k.at(k.sink), hx = k.x + k.at(k.hob);
@@ -586,7 +589,7 @@ function explain(o, s, plan = state.plan) {
     const flat = o.type === 'rug', area = it => it.w * it.d / (plan.w * plan.l) * 100;
     if (!flat && !has('swing', 'doorway', 'overlap', 'big', 'path')) say(true, 'free');
     if (ITEMS[o.type].tall && plan.openings.some(x => x.type === 'window') && !has('window')) say(true, 'window');
-    if (['sofa', 'armchair', 'bed', 'wardrobe', 'desk', 'kitchen', 'tv', 'shelf', 'toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
+    if (['sofa', 'armchair', 'bed', 'crib', 'bunk', 'wardrobe', 'desk', 'kitchen', 'tv', 'shelf', 'toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
     const seen = flat ? null : seenFromDoor(plan, o);
     if (seen !== null) say(null, seen ? 'seen' : 'aside');
     for (const x of looks(plan, o)) if (x.key !== 'dark') lines.push({ ok: false, text: t('look2.' + x.key, x.vars) }); // про окно уже сказано выше
@@ -970,7 +973,9 @@ const draw = v => renderRoom(planOf(v), STYLES[v.style], v.look, v.corner);
 /** Оформление четырёх вариантов: от ИИ, а если его нет или он не ответил, из подборок. null, пока ждали, всё изменилось. */
 async function designs(run, more) {
   const { room, style, plan, wishes, client } = state, looks = STYLES[style].variants.map((_, i) => lookOf(style, i, isWet(plan)));
-  const words = wishWords(wishes, client), fit = list => list?.map((look, i) => suit(look, words, style, i, isWet(plan)));
+  const words = wishWords(wishes, client);
+  if (state.room === 'kids' && !words.some(k => ['dark', 'black', 'no dark'].includes(k))) words.push('no dark'); // чёрную детскую предлагаем, только если о ней просили
+  const fit = list => list?.map((look, i) => suit(look, words, style, i, isWet(plan)));
   const base = () => looks.map((look, i) => ownDesign(style, i, plan, look, state.seed)), own = () => fit(base());
   const key = JSON.stringify([room, style, wishes, [...new Set(plan.items.map(it => it.type))].sort()]);
   state.noIdeas = false;
@@ -1215,7 +1220,7 @@ const TWEAKS = {
   furniture: [
     ['form.sofa', Object.keys(FORMS.sofa), ['sofa']],
     ['sofa', ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'], ['sofa', 'bed']],
-    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'desk']],
+    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'crib', 'bunk', 'toys', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'desk']],
   ],
   hard: [
     ['stone', ['#d9d6d0', '#f3f2ef', '#b9a88f', '#8c9390', '#3b3c3e', '#5d6f62'], ['kitchen', 'basin']],
@@ -1229,7 +1234,7 @@ const TWEAKS = {
   ],
   textiles: [
     ['rug', ['#e9e6de', '#cfc4b0', '#9aa39b', '#7d8894', '#a56a50', '#3f4347'], ['rug', 'window']],
-    ['pop', ['#d9a441', '#26465a', '#55684b', '#8f2f3a', '#c8b8a4', '#2b2c2e'], ['sofa', 'bed']],
+    ['pop', ['#d9a441', '#26465a', '#55684b', '#8f2f3a', '#c8b8a4', '#2b2c2e'], ['sofa', 'bed', 'crib', 'bunk', 'toys']],
   ],
 };
 const isColor = c => c.startsWith('#');
