@@ -9,7 +9,7 @@ const DQR = 'Welsh DQR 2005', LHDG = 'London Housing Design Guide 2010';
 
 // Порядок полей в таблице и в своих размерах
 export const RULES = ['areaLiving', 'areaBedroom', 'areaBedroom1', 'areaKitchen', 'areaOffice', 'widthLiving', 'widthBedroom', 'widthBedroom1',
-  'widthKitchen', 'widthOffice', 'height', 'glazing', 'door', 'nib', 'path', 'turn', 'bedSide', 'bedFoot', 'wardrobe', 'kitchen', 'coffee', 'chair',
+  'widthKitchen', 'widthOffice', 'height', 'glazing', 'door', 'nib', 'path', 'turn', 'bedSide', 'bedFoot', 'wardrobe', 'chest', 'kitchen', 'coffee', 'chair',
   'areaBathroom', 'areaBathroom1', 'widthBathroom', 'heightBathroom', 'doorBathroom', 'wcFront', 'wcSide', 'basinFront', 'bathFront', 'shower', 'widthHall', 'heightHall'];
 
 // Удобство: в Азербайджане не закон. Действует там, где выбранный документ размера не называет.
@@ -18,7 +18,7 @@ export const COMFORT = {
   widthHall: r(0.9, `${LHDG}, 4.3.1`),
   // low: до невысокой мебели можно меньше. atWall: в ногах односпальной кровати, которая стоит у стены. single: за одним стулом.
   path: r(0.9, `${LHDG}, 4.3.1`), bedSide: r(0.7, `${DQR}, Appendix C, b`, { sides: 2, low: 0.55 }), bedFoot: r(0.7, `${DQR}, Appendix C, b`, { low: 0.55, atWall: 0.25 }),
-  wardrobe: r(0.7, `${DQR}, Appendix C, b`), kitchen: r(1.2, `${DQR}, 1.2.2`), chair: r(0.9, `${DQR}, Appendix C, a`, { single: 0.7 }),
+  wardrobe: r(0.7, `${DQR}, Appendix C, b`), chest: r(0.7, `${DQR}, Appendix C, b`, { low: 0.55 }), kitchen: r(1.2, `${DQR}, 1.2.2`), chair: r(0.9, `${DQR}, Appendix C, a`, { single: 0.7 }),
   wcFront: r(0.533, `${US}, P2705.1`), wcSide: r(0.381, `${US}, P2705.1`), basinFront: r(0.533, `${US}, P2705.1`), bathFront: r(0.7, `${ADM}, Diagram 2.5`), shower: r(0.762, `${US}, P2708.1`),
 };
 
@@ -92,6 +92,9 @@ const DQR_URL = STANDARDS.comfort.url, LINKS = [
   ['Mənzil Məcəlləsi', 'https://www.family.gov.az/store/media/M%C9%99nzil%20M.doc'], ['TBDY 2018', 'https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-2-1.pdf#page=135'],
   ['Tikinti obyektinin sahəsinin', 'https://arxkom.gov.az/qanunvericilik/normativler/binalarin-muhendis-sistemleri/tikinti-obyektlerinin-sahesinin-ve-hecminin-hesablanmasi-qaydalari#page=2'],
   [`${DQR}, Appendix C, a`, `${DQR_URL}#page=50`], [`${DQR}, Appendix C, b`, `${DQR_URL}#page=51`], [`${DQR}, 1.2.2`, `${DQR_URL}#page=9`],
+  [`${DQR}, 1.3.3`, `${DQR_URL}#page=13`], [`${DQR}, 2.3.2`, `${DQR_URL}#page=21`], [`${LHDG}, Appendix 2`, 'https://www.london.gov.uk/media/8395/download#page=95'],
+  ['16 CFR 1261', 'https://www.govinfo.gov/content/pkg/FR-2023-05-04/html/2023-08997.htm'], ['CPSC', 'https://www.cpsc.gov/Business--Manufacturing/Business-Education/Business-Guidance/Clothing-Storage-Units'], ['Anchor It!', 'https://www.anchorit.gov/'],
+  ['EN 14749', 'https://www.satra.com/spotlight/article.php?id=544'], ['ГОСТ 16371-2014', 'https://meganorm.ru/mega_doc/norm/gost_gosudarstvennyj-standart/18/gost_16371-2014_mezhgosudarstvennyy_standart_mebel_obshchie.html'],
   [`${DQR}, 1.2.3`, `${DQR_URL}#page=10`], [`${DQR}, 1.2.6`, `${DQR_URL}#page=11`],
   [`${US}, P27`, 'https://up.codes/viewer/texas/irc-2021/chapter/27/plumbing-fixtures'], [`${ADM}, Diagram 2.5`, `${STANDARDS.uk.url}#page=28`],
   ['СНиП 2.04.01', 'https://meganorm.ru/Data2/1/4294854/4294854704.htm'],
@@ -132,6 +135,14 @@ export const BUILT = {
   law: { column: [`${HOME}, 23.1, 24.1`], pier: [`${HOME}, 23.1, 24.1`], duct: [`${HOME}, 35.1, 39.2`, `${AZ}, 4.4`] },
 };
 
+/** Комоды и тумбы: где нужны, где лишние, как не дать упасть. Строки: [ключ cab.*, документы]; без документа это практика. */
+const TIP = ['tipUs', ['16 CFR 1261', 'CPSC, Clothing Storage Units']], TIP2 = ['anchor', ['Anchor It!, CPSC']], TIP3 = ['tipEu', ['EN 14749 (SATRA)']], TIP4 = ['tipCis', ['ГОСТ 16371-2014, 5.2.31']];
+export const CABINETS = {
+  chest: [['size', [`${DQR}, Appendix C, b`, `${LHDG}, Appendix 2`]], ['need', [`${DQR}, 1.3.3`, `${LHDG}, Appendix 2`]], ['extra', [`${LHDG}, Appendix 2`, `${DQR}, 2.3.2`]], ['bad'], TIP2, TIP, TIP3, TIP4, ['law']],
+  tv: [['size', [`${DQR}, Appendix C, a`, `${LHDG}, Appendix 2`]], ['need', [`${DQR}, 1.3.3`]], ['extra'], ['bad'], TIP2, TIP3],
+  night: [['size', [`${LHDG}, Appendix 2`]], ['need', [`${DQR}, 1.3.3`]], ['extra'], ['bad']],
+};
+
 /** Своя таблица начинается с азербайджанских норм и удобства. */
 export const ownDefaults = () => Object.fromEntries(RULES.map(k => [k, (STANDARDS.az.rules[k] || COMFORT[k])?.v ?? null]));
 
@@ -150,5 +161,5 @@ export function rulesFor(plan) {
 export const SIZES = {
   bath: [1.5, 1.6, 1.7, 1.8], shower: [0.8, 0.9, 1, 1.2], basin: [0.5, 0.6, 0.8, 1, 1.2],
   toys: [0.6, 0.8, 1.2], sofa: [1.6, 1.85, 2.2, 2.5], bed: [0.9, 1.4, 1.6, 1.8, 2], wardrobe: [1.2, 1.8, 2.4], coat: [0.8, 1, 1.2], console: [0.7, 0.9, 1.1], dining: [1.2, 1.4, 1.6, 1.8],
-  desk: [1.2, 1.4, 1.6], coffee: [0.8, 1.1, 1.3], tv: [1.2, 1.5, 1.8], kitchen: [2.4, 3, 3.6], column: [0.3, 0.4, 0.5, 0.6], pier: [0.4, 0.6, 0.8], duct: [0.3, 0.4, 0.6, 0.8, 1], door: [0.7, 0.8, 0.9], window: [0.9, 1.2, 1.5, 1.8],
+  desk: [1.2, 1.4, 1.6], coffee: [0.8, 1.1, 1.3], tv: [1.2, 1.5, 1.8], chest: [0.75, 1.05, 1.5, 2], kitchen: [2.4, 3, 3.6], column: [0.3, 0.4, 0.5, 0.6], pier: [0.4, 0.6, 0.8], duct: [0.3, 0.4, 0.6, 0.8, 1], door: [0.7, 0.8, 0.9], window: [0.9, 1.2, 1.5, 1.8],
 };

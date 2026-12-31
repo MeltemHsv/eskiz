@@ -4,10 +4,10 @@ import { renderRoom, traceRoom, bestCorner, viewCorners } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
-import { cleanDesigns, FORMS, ownDesign, suit, wishText, wishWords } from './design.js';
+import { cleanDesigns, DECOR, FORMS, ownDesign, setEvening, suit, wishText, wishWords } from './design.js';
 import { conform, rearrange } from './arrange.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, toLocal, wallPoint, windowHeight } from './check.js';
-import { BATH_DOOR, BUILT, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
+import { BATH_DOOR, BUILT, CABINETS, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
 import { typical } from './layouts.js';
 import { LIGHT, LIGHT_SOURCES, lumens } from './light.js';
 import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power.js';
@@ -450,7 +450,7 @@ function fitOpening(o) {
 const sourceLink = at => (linkOf(at) ? `<a href="${linkOf(at)}" target="_blank" rel="noopener">${at}</a>` : at || '');
 /** Зачем нужен этот размер, вид требования и откуда он. */
 const basis = it => `${HAS_WHY.includes(it.key) ? `${t('why.' + it.key)} ` : ''}${t('level.' + it.level)}${it.at ? `. ${sourceLink(it.at)}` : ''}`;
-const HAS_WHY = ['path', 'bedSide', 'bedFoot', 'wardrobe', 'kitchen', 'chair', 'nib', 'window', 'wcFront', 'wcSide', 'basinFront', 'bathFront', 'shower', 'bathSocket'];
+const HAS_WHY = ['path', 'bedSide', 'bedFoot', 'wardrobe', 'chest', 'kitchen', 'chair', 'nib', 'window', 'wcFront', 'wcSide', 'basinFront', 'bathFront', 'shower', 'bathSocket'];
 const listOf = kind => state.plan[{ item: 'items', opening: 'openings', point: 'points' }[kind]];
 function fitPoint(p) {
   const len = p.wall % 2 ? state.plan.l : state.plan.w;
@@ -479,7 +479,8 @@ function itemSvg(it, i, on, plan) {
   if (it.type === 'coat') { s += line(x, 0, -x, 0); for (let u = x + .15; u < -x - .05; u += .18) s += `<circle cx="${u}" cy="${y + d * .25}" r=".025"/>`; }
   if (it.type === 'console') s += line(x + .12, y + .06, -x - .12, y + .06);
   if (it.type === 'toys') s += line(-w / 6, y, -w / 6, -y) + line(w / 6, y, w / 6, -y);
-  if (['wardrobe', 'shelf', 'kitchen', 'tv', 'desk'].includes(it.type)) s += line(x, -y - .06, -x, -y - .06);
+  if (it.type === 'chest') { const n = w > .95 ? 3 : 2; for (let k = 1; k < n; k++) s += line(x + w * k / n, -y - .06, x + w * k / n, -y); }
+  if (['wardrobe', 'shelf', 'kitchen', 'tv', 'desk', 'chest'].includes(it.type)) s += line(x, -y - .06, -x, -y - .06);
   if (it.type === 'kitchen') { // холодильник, мойка, плита: там же, где в 3D
     const k = kitchenParts(it, plan), sx = k.x + k.at(k.sink), hx = k.x + k.at(k.hob);
     if (k.fridge) { const [l, r] = [k.fridge.x - k.fridge.w / 2, k.fridge.x + k.fridge.w / 2]; s += line(l, y, l, -y) + line(r, y, r, -y) + line(l, y, r, -y) + line(l, -y, r, y); }
@@ -605,11 +606,12 @@ function explain(o, s, plan = state.plan) {
     const flat = o.type === 'rug', area = it => it.w * it.d / (plan.w * plan.l) * 100;
     if (!flat && !has('swing', 'doorway', 'overlap', 'big', 'path')) say(true, 'free');
     if (ITEMS[o.type].tall && plan.openings.some(x => x.type === 'window') && !has('window')) say(true, 'window');
-    if (['sofa', 'armchair', 'bed', 'crib', 'bunk', 'wardrobe', 'coat', 'console', 'desk', 'kitchen', 'tv', 'shelf', 'toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
+    if (['sofa', 'armchair', 'bed', 'crib', 'bunk', 'wardrobe', 'coat', 'console', 'desk', 'kitchen', 'tv', 'shelf', 'chest', 'toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
     const seen = flat ? null : seenFromDoor(plan, o);
     if (seen !== null) say(null, seen ? 'seen' : 'aside');
     for (const x of looks(plan, o)) if (x.key !== 'dark') lines.push({ ok: false, text: t('look2.' + x.key, x.vars) }); // про окно уже сказано выше
     if (['toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) lines.push(drainLine(plan, o));
+    for (const [key, at] of CABINETS[o.type] || []) lines.push({ ok: null, text: `<b>${t('cab.' + key)}</b> ${t(['size', 'need', 'extra', 'bad'].includes(key) ? `cab.${o.type}.${key}` : `cab.${key}.text`)}<small>${at ? at.map(a => sourceLink(a) || a).join('; ') : t(key === 'law' ? 'cab.law.note' : 'built.practice')}</small>` });
     if (!flat) say(null, 'floor', { n: num(area(o)), all: num(plan.items.filter(it => it.type !== 'rug' && !isBuilt(it)).reduce((a, it) => a + area(it), 0)) });
   } else if (o.type === 'door') {
     if (!has('swing', 'doors', 'doorway')) say(true, 'doorFree');
@@ -624,6 +626,7 @@ function explain(o, s, plan = state.plan) {
     if (!has('window')) say(true, 'windowFree');
     const glass = plan.openings.filter(x => x.type === 'window').reduce((a, x) => a + x.w * windowHeight(plan.h || ROOM_H), 0);
     say(null, 'glass', { n: num(glass / floorArea(plan) * 100) });
+    lines.push({ ok: null, text: `${t('tell.windowForm')}<small>${sourceLink(BUILT.law.pier[0])}</small>` });
   } else {
     if (!caused.length) say(true, 'pointFree');
     say(null, o.type);
@@ -1212,7 +1215,7 @@ $('allLight').onclick = $('allView').onclick = async e => {
   const todo = state.variants.filter(v => (light ? !!v.look.evening !== (light === '1') : v.corner !== +corner));
   $('resultError').textContent = '';
   try {
-    for (const v of todo) { if (light) v.look.evening = light === '1'; else v.corner = +corner; }
+    for (const v of todo) { if (light) setEvening(v.look, light === '1'); else v.corner = +corner; }
     for (const v of todo) {
       if (run !== state.run) return;
       await redraw(v);
@@ -1239,7 +1242,8 @@ const TWEAKS = {
   walls: [
     ['wall', ['#f4f3ef', '#e8e0d2', '#d8dcd6', '#c9d3da', '#cbb9a3', '#8d9089']],
     ['accent', ['#efeeea', '#c9c0b1', '#7f8f86', '#2f5748', '#2d425f', '#a85a3f']],
-    ['feature', ['plain', 'panels', 'slats', 'brick', 'arches'], 'dry'],
+    ['feature', DECOR.feature, 'dry'],
+    ['windows', DECOR.windows, ['window']],
     ['tile', WALL_TILES, 'wet'],
     ['tile2', WALL_TILES, 'wet'],
   ],
@@ -1250,8 +1254,10 @@ const TWEAKS = {
   ],
   furniture: [
     ['form.sofa', Object.keys(FORMS.sofa), ['sofa']],
+    ['form.dining', Object.keys(FORMS.dining), ['dining']],
+    ['form.chest', Object.keys(FORMS.chest), ['chest']],
     ['sofa', ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'], ['sofa', 'bed']],
-    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'crib', 'bunk', 'toys', 'coat', 'console', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'desk']],
+    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'crib', 'bunk', 'toys', 'coat', 'console', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'chest', 'desk']],
   ],
   hard: [
     ['stone', ['#d9d6d0', '#f3f2ef', '#b9a88f', '#8c9390', '#3b3c3e', '#5d6f62'], ['kitchen', 'basin']],
@@ -1260,7 +1266,7 @@ const TWEAKS = {
   lighting: [
     ['ledMode', ['on', 'off']],
     ['led', ['#ffb36b', '#ffffff', '#2f7dff', '#19d3e6', '#8a5cff', '#ff4fa0', '#ff4a3a', '#8be02f']],
-    ['ledFurn', ['white', 'warm', 'same', 'off'], ['bed', 'basin', 'bath', 'kitchen', 'tv', 'wardrobe', 'shelf']],
+    ['ledFurn', ['white', 'warm', 'same', 'off'], ['bed', 'basin', 'bath', 'kitchen', 'tv', 'wardrobe', 'shelf', 'chest']],
     ['mirror', ['round', 'oval', 'rect', 'arch', 'pointed', 'deco', 'grid', 'rattan'], ['basin']],
   ],
   textiles: [
@@ -1323,9 +1329,10 @@ $('tweaks').onclick = async e => {
     if (d.key.startsWith('form.')) v.look.set = { ...v.look.set, [d.key.slice(5)]: d.color };
     else v.look[d.key] = d.color;
     v.look.own = { ...v.look.own, [d.key]: !same };
+    if (v.look.dayLed) delete v.look.dayLed[d.key]; // клиент решил сам: днём не возвращаем прежнее
     if (d.key === 'led') v.look.ledMode = 'on'; // выбрали цвет подсветки: значит, она нужна
   }
-  if (d.light) v.look.evening = d.light === '1';
+  if (d.light) setEvening(v.look, d.light === '1');
   if (d.corner) v.corner = +d.corner;
   try { await redraw(v); } catch (err) { return photoFailed(err); }
   drawDetail();
@@ -1412,7 +1419,7 @@ function normLists(v) {
 /** Под картинкой варианта: из чего он сделан, какие размеры и по каким правилам. */
 function infoMarkup(v) {
   const fixed = [...new Set(state.plan.items.map(it => it.type).filter(k => fixedItems(v.style, v.look).includes(k)))];
-  return `${v.look.why ? `<p class="why">${v.look.why[getLang()]}</p>` : ''}${movedNote(v)}<h3>${t('sum.materials')}</h3>${matsMarkup(v)}${fixed.length ? `<p class="fine">${t('mat.fixed', { names: itemNames(fixed) })}</p>` : ''}
+  return `${v.look.why ? `<p class="why">${v.look.why[getLang()]}</p>` : ''}${movedNote(v)}<h3>${t('sum.materials')}</h3>${matsMarkup(v)}${fixed.length ? `<p class="fine">${t('mat.fixed', { names: itemNames(fixed) })}</p>` : ''}${state.plan.openings.some(o => o.type === 'window') ? `<p class="fine">${t('tell.windowForm')} ${sourceLink(BUILT.law.pier[0])}</p>` : ''}
     <h3>${t('sum.sizes')}</h3>${roomSizes()}
     <h3>${t('sum.items')}</h3>${itemSizes(planOf(v))}
     ${normLists(v)}<p class="fine">${t('sum.note')}</p>`;

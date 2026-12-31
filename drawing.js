@@ -39,6 +39,7 @@ function symbol(it, plan) {
   if (type === 'toys') s.push(l(-a / 3, -b, -a / 3, b), l(a / 3, -b, a / 3, b));
   if (type === 'wardrobe') { s.push(l(-a, 0, a, 0)); for (let x = -a + 100; x < a - 40; x += 120) if (Math.abs(x) > 330) s.push(l(x, -b * 0.6, x, b * 0.6)); }
   if (type === 'shelf' || type === 'tv') s.push(l(-a, -b + 40, a, -b + 40));
+  if (type === 'chest') { s.push(l(-a, -b + 30, a, -b + 30)); const n = w > 0.95 ? 3 : 2; for (let i = 1; i < n; i++) s.push(l(-a + 2 * a * i / n, -b, -a + 2 * a * i / n, b)); }
   if (type === 'chair') s.push(l(-a, b - 70, a, b - 70));
   if (type === 'night') s.push(['arc', F, 0, 0, Math.min(a, b) * 0.5, 0, 360]);
   if (type === 'kitchen') {

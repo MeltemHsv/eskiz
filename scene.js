@@ -11,7 +11,7 @@ import { balance, lampsOn, photograph } from './lighting.js';
 import { FORMS } from './design.js';
 import { drawn, FRONTS, onTable } from './forms.js';
 import { drape, isPlain, loft, padded, pillowGeometry, plainSoft, toCreasedNormals } from './soft.js';
-import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, mirrorShape, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
+import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, mirrorShape, rugMaterial, showerBox, tableDecor, tableLamp, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
 
 let H = ROOM_H;               // высота потолка, своя у каждого плана
 let renderer, env;
@@ -217,8 +217,9 @@ function materials(style, o, wet) {
     leaf: std('#4c6b45', 0.75, 0, { side: THREE.DoubleSide }),
     pot: std(shade(o.accent, 0.08), 0.8),
     stone: std(o.stone || '#d9d6d0', 0.25),
-    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 2.2 : 1.1) }),
-    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(o.evening ? 0.55 : 2.8), map: windowView(o.evening) || viewTexture(o.evening) }),
+    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 3.2 : 1.1) }),
+    dimmed: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffcf98').multiplyScalar(0.7) }), // приглушённая люстра
+    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(o.evening ? 0.4 : 2.8), map: windowView(o.evening) || viewTexture(o.evening) }),
     glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.1 }),
   }; }
 }
@@ -514,9 +515,10 @@ const build = {
     legs(g, w, d, 0.76, m, k === 'plinth' ? 'metal' : k, 0.05);
     box(g, w, 0.035, d, 0, 0.76, 0, m.wood, 0.008); box(g, w - 0.08, 0.1, d - 0.05, 0, 0.66, 0, m.front, 0.006);
     if (!fromBehind) { const r = Math.min(0.72, w - 0.1); mirrorShape(g, m.set.mirror || 'round', r, r * 1.1, 0, 1.06, -d / 2 + 0.02, m, m.metal); }
-    vase(g, m.key, 0.06, 0.26, w / 2 - 0.16, 0.795, 0, m.pop);
-    cyl(g, 0.07, 0.05, 0.03, -w / 2 + 0.2, 0.795, 0.03, m.pot); box(g, 0.16, 0.018, 0.11, -0.02, 0.795, 0.04, m.linen, 0.003);
+    vase(g, m.key, 0.06, 0.26, w / 2 - 0.16, 0.795, 0, m.pop); box(g, 0.16, 0.018, 0.11, 0.02, 0.795, 0.04, m.linen, 0.003);
+    return tableLamp(g, m, -w / 2 + 0.15, 0.795, -0.01);
   },
+  chest: (g, w, d, m) => dress(g, { type: 'chest', w, d }, m, new THREE.Vector3(w, drawn.chest.drawers(g, w, d, m), d))[0],
   toys(g, w, d, m) { // низкий ящик на три корзины: ребёнок достаёт сам
     const h = 0.46, c = w / 3, bins = [m.pop, m.linen, m.fabric];
     box(g, w, 0.02, d, 0, 0, 0, m.wood, 0.004); box(g, w, 0.025, d, 0, h - 0.025, 0, m.wood, 0.006); box(g, w, h, 0.015, 0, 0, -d / 2 + 0.008, m.wood, 0);
@@ -718,7 +720,7 @@ function fridgeColumn(g, x, w, d, m) { // двухкамерный холоди�
 
 // ---------- отсканированные модели ----------
 const HEIGHT = { plant: 1.35 };
-const TALL = { dining: 0.75, desk: 0.75, coffee: 0.42, tv: 0.52, shelf: 1.95 };
+const TALL = { dining: 0.75, desk: 0.75, coffee: 0.42, tv: 0.52, shelf: 1.95, chest: 0.85 };
 
 // Книги и вазы на полках: доски находим лучом сверху вниз
 function fillShelf(g, o, m) {
@@ -800,11 +802,17 @@ function dress(g, it, m, size, fromBehind, o) {
     cyl(g, 0.08, 0.12, 0.17, 0, top + 0.19, 0, m.glow).castShadow = false;
     return [[0, top + 0.32, 0.05, 0.6]];
   }
+  if (type === 'chest') { // лампа с одного края, книги и ваза с другого
+    vase(g, m.key, 0.06, 0.22, w / 2 - 0.17, top, -0.02, m.pop);
+    if (w > 0.8) [m.linen, m.fabric, m.pop].forEach((mat, i) => { box(g, 0.24 - i * 0.02, 0.024, 0.17, w / 2 - 0.42, top + i * 0.024, 0.02, mat, 0.003).rotation.y = i * 0.12; });
+    return [tableLamp(g, m, -w / 2 + 0.17, top, -0.02)];
+  }
   if (type === 'desk' && m.kids) homework(g, Math.min(w, size.x), Math.min(d, size.z), top, m);
   else if (type === 'desk') {
     box(g, 0.6, 0.35, 0.02, 0, top + 0.12, -size.z / 2 + 0.17, m.screen, 0.006);
     box(g, 0.05, 0.14, 0.03, 0, top, -size.z / 2 + 0.15, m.metal, 0);
     box(g, 0.42, 0.015, 0.13, 0, top, 0.06, m.dark, 0.004);
+    return [tableLamp(g, m, Math.min(w, size.x) / 2 - 0.16, top, -Math.min(d, size.z) / 2 + 0.17)];
   }
   if (type === 'dining') {
     tableDecor(g, m.key, size.x, top, m, m.look);
@@ -822,6 +830,36 @@ function plane(w, h, mat) {
   return mesh;
 }
 
+// ---------- форма окна ----------
+// Размер и место проёма берём с плана, меняется только рисунок: переплёт, верх, рама
+const archRise = (w, h) => Math.min(w / 2, h * 0.42);
+/** Контур остекления от нижней середины; у арки верх скруглён. */
+function glassLine(Kind, w, h, kind, k = 0) {
+  const s = new Kind(), a = w / 2 - k, y0 = k, side = h - archRise(w, h);
+  s.moveTo(-a, y0); s.lineTo(a, y0);
+  if (kind === 'arch') { s.lineTo(a, side); s.absellipse(0, side, a, archRise(w, h) - k, 0, Math.PI, false); } else { s.lineTo(a, h - k); s.lineTo(-a, h - k); }
+  s.lineTo(-a, y0);
+  return s;
+}
+/** Рама и переплёт. wide: остекление во всю стену. */
+function sash(g, kind, w, h, x, y, m, wide) {
+  const slim = ['panorama', 'grid'].includes(kind) && ['loft', 'minimal', 'hitech', 'japandi', 'midcentury'].includes(m.key), mat = slim ? m.dark : m.trim, t = kind === 'panorama' ? 0.035 : 0.05;
+  const rim = glassLine(THREE.Shape, w + 0.05, h, kind); rim.holes.push(glassLine(THREE.Path, w + 0.05, h, kind, t));
+  const q = new THREE.Mesh(new THREE.ExtrudeGeometry(rim, { depth: 0.07, bevelEnabled: false, curveSegments: 30 }), mat);
+  q.position.set(x, y, -0.005); q.castShadow = q.receiveShadow = true; g.add(q);
+  const side = h - archRise(w, h), up = (px, from, to, k = 0.04) => box(g, k, to - from, 0.05, x + px, y + from, 0.03, mat, 0.004), across = (at, k = 0.04, half = w / 2) => box(g, half * 2, k, 0.05, x, y + at, 0.03, mat, 0.004);
+  if (kind === 'panorama') { if (wide) for (let k = 1, n = Math.max(2, Math.round(w / 1.6)); k < n; k++) up(-w / 2 + k * w / n, 0, h, 0.035); return; }
+  const n = wide ? Math.max(2, Math.round(w / 0.8)) : w > 1.3 ? 3 : 2, roof = px => side + archRise(w, h) * Math.sqrt(Math.max(0, 1 - (px / (w / 2)) ** 2)) - 0.02;
+  if (kind === 'grid') { // частая расстекловка
+    const nx = Math.max(2, Math.round(w / 0.34)), ny = Math.max(3, Math.round(h / 0.4));
+    for (let k = 1; k < nx; k++) up(-w / 2 + k * w / nx, 0, h, 0.022); for (let k = 1; k < ny; k++) across(k * h / ny, 0.022);
+    return;
+  }
+  for (let k = 1; k < n; k++) { const px = -w / 2 + k * w / n; up(px, 0, kind === 'arch' ? roof(px) : kind === 'transom' ? h * 0.72 : h); }
+  if (kind === 'arch') across(side - 0.02);
+  if (kind === 'transom') { across(h * 0.72, 0.05); for (let k = 1; k < n * 2; k++) up(-w / 2 + k * w / (n * 2), h * 0.72, h, 0.024); }
+}
+
 // Локальные координаты стены: x вдоль, y вверх, z внутрь комнаты.
 function wallFrame(i, W, L) {
   const g = new THREE.Group();
@@ -833,7 +871,7 @@ function wallFrame(i, W, L) {
 }
 
 /** Что занимает стену: отрезок вдоль неё и высота. По этому ищем место для картин и полотенец. */
-const REACH = { wardrobe: 2.35, shelf: 2.1, kitchen: 2.3, tv: 1.75, bed: 1.2, coat: 2.15, console: 2.1, crib: 1, bunk: 1.85, toys: 0.8, sofa: 0.88, desk: 1.3, basin: 2.15, shower: 2.2, bath: 2.15, washer: 0.9, lamp: 1.7, plant: 1.5, toilet: 0.86, rug: 0 };
+const REACH = { chest: 1.28, wardrobe: 2.35, shelf: 2.1, kitchen: 2.3, tv: 1.75, bed: 1.2, coat: 2.15, console: 2.1, crib: 1, bunk: 1.85, toys: 0.8, sofa: 0.88, desk: 1.3, basin: 2.15, shower: 2.2, bath: 2.15, washer: 0.9, lamp: 1.7, plant: 1.5, toilet: 0.86, rug: 0 };
 const pitch = len => Math.max(2, Math.round(len / 1.6)); // сколько молдингов или арок на стене
 function wallUse(i, W, L, items, spots) {
   const len = i % 2 ? L : W, flip = i < 2 ? 1 : -1, near = [];
@@ -846,7 +884,15 @@ function wallUse(i, W, L, items, spots) {
   }
   return near.concat(spots.map(o => ({ a: o.x - o.w / 2 - (o.type === 'door' ? 0.1 : 0.45), b: o.x + o.w / 2 + (o.type === 'door' ? 0.1 : 0.45), top: 9 })));
 }
-function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
+/** Свободные от окон, дверей и кухни отрезки стены. */
+function freeRuns(i, W, L, openings, items) {
+  const len = i % 2 ? L : W, flip = i < 2 ? 1 : -1, spots = openings.filter(o => o.wall === i).map(o => ({ ...o, x: flip * (o.t - len / 2) })), runs = [];
+  let at = -len / 2;
+  for (const q of [...wallUse(i, W, L, items, []).filter(x => x.type === 'kitchen' || x.top === 9), ...spots.map(o => ({ a: o.x - o.w / 2 - (o.type === 'door' ? 0.12 : 0.5), b: o.x + o.w / 2 + (o.type === 'door' ? 0.12 : 0.5) })), { a: len / 2, b: len / 2 }].sort((x, y) => x.a - y.a)) { if (q.a - at > 0.05) runs.push([at, q.a]); at = Math.max(at, q.b); }
+  return runs;
+}
+const longest = runs => runs.reduce((s, r) => (r[1] - r[0] > s[1] - s[0] ? r : s), [0, 0]);
+function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet, isShow) {
   const g = wallFrame(i, W, L);
   const len = i % 2 ? L : W;
   const spots = openings.filter(o => o.wall === i).map(o => {
@@ -900,6 +946,30 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
     }
   }
 
+  if (style.feature === 'wainscot') for (const [a, b] of freeRuns(i, W, L, openings.map(o => (o.type === 'window' ? { ...o, w: Math.max(0.1, o.w - 0.99) } : o)), items)) { // деревянная обшивка до подоконника
+    const n = Math.max(1, Math.round((b - a) / 0.11)), c = (b - a) / n, mat = isAccent ? m.accentWood : m.trim, top = 0.76;
+    for (let k = 0; k < n; k++) box(g, c - 0.006, top, 0.018, a + (k + 0.5) * c, 0, 0.009, mat, 0.003);
+    box(g, b - a, 0.035, 0.034, (a + b) / 2, top, 0.017, mat, 0.008);
+  }
+  if (isShow && style.feature === 'diagonal') { // тонкие рейки углом: рисунок занимает свободную часть стены
+    const [a, b] = longest(freeRuns(i, W, L, openings, items)), w = b - a - 0.12, h = H - 0.24, x0 = a + 0.06, tone = isAccent ? m.look.accent : m.look.wall, mat = new THREE.MeshStandardMaterial({ color: shade(tone, new THREE.Color(tone).getHSL({}).l < 0.5 ? 0.13 : -0.13), roughness: 0.6 }); // чуть темнее или светлее стены, иначе рисунка не видно
+    const strip = (x1, y1, x2, y2) => { const len = Math.hypot(x2 - x1, y2 - y1); if (len < 0.08) return; const q = box(g, len, 0.028, 0.016, 0, 0, 0, mat, 0.003); q.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0.008); q.rotation.z = Math.atan2(y2 - y1, x2 - x1); };
+    if (w > 0.8) { // линии под 45°, обрезанные по краю; в середине направление меняется
+      const mid = x0 + w * 0.42, y0 = 0.12;
+      const fill = (l, r, s) => { for (let c = -h; c < r - l; c += 0.46) { const p = Math.max(0, -c), e = Math.min(h, r - l - c); if (e > p) { const X = v => (s > 0 ? l + c + v : r - c - v); strip(X(p), y0 + p, X(e), y0 + e); } } };
+      fill(x0, mid, 1); fill(mid, x0 + w, -1); strip(mid, y0, mid, y0 + h);
+    }
+  }
+  if (isShow && style.feature === 'painted') { // крашеная арка за мебелью
+    const [a, b] = longest(freeRuns(i, W, L, openings, items)), w = Math.min(2.4, (b - a) * 0.72), h = Math.min(H - 0.3, 2.3), rise = Math.min(w / 2, h * 0.55);
+    if (w > 0.7) {
+      const at = wallUse(i, W, L, items, []).find(q => ['sofa', 'bed', 'desk', 'tv', 'chest', 'dining'].includes(q.type))?.at, x = Math.min(b - w / 2 - 0.05, Math.max(a + w / 2 + 0.05, at ?? (a + b) / 2));
+      const s = new THREE.Shape(); s.moveTo(-w / 2, 0.08); s.lineTo(w / 2, 0.08); s.lineTo(w / 2, h - rise); s.absellipse(0, h - rise, w / 2, rise, 0, Math.PI, false); s.lineTo(-w / 2, 0.08);
+      const q = new THREE.Mesh(new THREE.ShapeGeometry(s, 48), m.painted ||= new THREE.MeshStandardMaterial({ color: shade(isAccent ? m.look.accent : m.look.wall, isAccent && new THREE.Color(m.look.accent).getHSL({}).l < 0.55 ? 0.14 : -0.14), roughness: 0.92 }));
+      q.position.set(x, 0, 0.006); q.receiveShadow = true; g.add(q);
+    }
+  }
+
   // плинтус с разрывом у дверей
   let from = -len / 2;
   const doors = spots.filter(o => o.type === 'door').sort((a, b) => a.x - b.x);
@@ -919,15 +989,10 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
       continue;
     }
     const y = 0.8, h = windowHeight(H), drop = Math.min(2.55, H - 0.18);
-    outside(g, o.w, h, o.x, y, 0.012, m);
-    const bar = 0.05;
-    for (const s of [0, 1]) {
-      box(g, o.w + bar, bar, 0.07, o.x, y + s * (h - bar), 0.03, m.trim, 0.004);
-      box(g, bar, h, 0.07, o.x + (s ? 1 : -1) * (o.w / 2), y, 0.03, m.trim, 0.004);
-    }
     const wide = o.w > len - 0.7; // остекление во всю стену: больше створок, шторам нет места
-    const n = wide ? Math.max(2, Math.round(o.w / 0.8)) : o.w > 1.3 ? 3 : 2;
-    for (let k = 1; k < n; k++) box(g, 0.04, h, 0.05, o.x - o.w / 2 + k * o.w / n, y, 0.03, m.trim, 0.004);
+    const kind = windowKind(m, wide);
+    outside(g, o.w, h, o.x, y, 0.012, m, kind);
+    sash(g, kind, o.w, h, o.x, y, m, wide);
     box(g, o.w + 0.16, 0.03, 0.2, o.x, y - 0.03, 0.1, m.trim, 0.006);
     if (!wide) for (const s of [-1, 1]) {
       const cw = 0.42, geo = new THREE.PlaneGeometry(cw, drop, 72, 8), p = geo.attributes.position, ph = o.x * 3 + s;
@@ -949,8 +1014,11 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
 }
 
 // Вид за стеклом: у всех окон стены один горизонт, на высоте глаз
-function outside(g, w, h, x, y, z, m) {
-  const sky = plane(w, h, m.sky), p = sky.geometry.attributes.position, uv = sky.geometry.attributes.uv;
+const windowKind = (m, wide) => (wide && m.look.windows === 'arch' ? 'transom' : m.look.windows || 'casement');
+function outside(g, w, h, x, y, z, m, kind) {
+  const sky = plane(w, h, m.sky);
+  if (kind === 'arch') { sky.geometry.dispose(); sky.geometry = new THREE.ShapeGeometry(glassLine(THREE.Shape, w, h, kind), 30).translate(0, -h / 2, 0); }
+  const p = sky.geometry.attributes.position, uv = sky.geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + p.getX(i)) / 7 + 0.5, (y + h / 2 + p.getY(i)) / 3);
   sky.position.set(x, y + h / 2, z); sky.userData.wall = true; // солнце проходит насквозь
   g.add(sky);
@@ -1200,7 +1268,7 @@ function dispose(scene) {
   });
 }
 
-const FREE = ['basin', 'sofa', 'armchair', 'chair', 'coffee', 'dining', 'desk', 'shelf', 'plant', 'night', 'lamp', 'bed', 'tv'];
+const FREE = ['basin', 'sofa', 'armchair', 'chair', 'coffee', 'dining', 'desk', 'shelf', 'plant', 'night', 'lamp', 'bed', 'tv', 'chest'];
 /** Границы предмета в его собственных осях. Широкое изголовье и светильник над столом не считаются. */
 function drawnBox(g, it) {
   const box = new THREE.Box3(), part = new THREE.Box3(), back = new THREE.Matrix4();
@@ -1242,7 +1310,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const set = look.set || {}, rugKey = set.rug || style.key, oval = set.rugShape === 'oval' && ['plain', 'border', 'lines', 'blocks', 'scandi'].includes(rugKey); // set: формы и декор этого варианта (design.js)
   Object.assign(m, { key: style.key, look, set, oval, bath: { ...BATHS[style.key], ...set }, rugPlain: m.rug, pattern: rugMaterial(rugKey, look, 0.45, 0.45, true) });
   // Подсветка: цветная у зеркала, экрана и потолка, под мебелью своя, обычно белая
-  const led = (color, k = 1.3) => ({ color, traced: closed === 'traced', halo: evening ? 2.4 : 1.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
+  const led = (color, k = 1.3) => ({ color, traced: closed === 'traced', evening: evening && !!closed, halo: evening ? 2.6 : 1.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
   const low = { white: '#f2f6ff', warm: '#ffd6a0', same: look.led }[look.ledFurn];
   m.led = look.ledMode === 'on' && look.led ? led(look.led, 2.4) : null;
   m.low = low ? led(low) : null;
@@ -1263,13 +1331,15 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const visible = [0, 1, 2, 3].filter(i => seen[i]);
   const windows = i => plan.openings.filter(o => o.wall === i).length;
   const accent = visible.sort((a, b) => windows(a) - windows(b) || (b % 2 ? L : W) - (a % 2 ? L : W))[0];
-  for (const i of [...visible].sort((a, b) => (b === accent) - (a === accent))) scene.add(buildWall(i, W, L, m, style, i === accent, plan.openings, evening, plan.items, wet));
+  const run = i => { const [a, b] = longest(freeRuns(i, W, L, plan.openings, plan.items)); return b - a + (i === accent ? 0.8 : 0); };
+  const show = [...visible].sort((a, b) => run(b) - run(a))[0]; // рисунок на стене виден там, где больше свободного места
+  for (const i of [...visible].sort((a, b) => (b === accent) - (a === accent))) scene.add(buildWall(i, W, L, m, style, i === accent, plan.openings, evening, plan.items, wet, i === show));
   let lampY = H - 0.35;
   if (!wet) ceilingDecor(scene, style.key, W, L, H, m);
   if (!wet && !plan.items.some(it => it.type === 'dining')) {
     const g = new THREE.Group();
     g.position.set(W / 2, 0, L / 2);
-    lampY = ceilingLight(g, m.set.ceiling || style.key, H, m, look);
+    lampY = ceilingLight(g, m.set.ceiling || style.key, H, evening ? { ...m, glow: m.dimmed } : m, look);
     scene.add(g);
   }
 
@@ -1280,7 +1350,9 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     g.add(wall);
     for (const o of plan.openings.filter(q => q.wall === i && (q.type === 'window' || q.glass))) { // окно за спиной тоже светит и видно в зеркале
       const x = (i < 2 ? 1 : -1) * (o.t - len / 2), y = o.type === 'window' ? 0.8 : 0.02, h = o.type === 'window' ? windowHeight(H) : 2.06;
-      outside(g, o.w, h, x, y, 0.012, m);
+      const kind = o.type === 'window' ? windowKind(m, o.w > len - 0.7) : '';
+      outside(g, o.w, h, x, y, 0.012, m, kind);
+      if (kind) sash(g, kind, o.w, h, x, y, m, o.w > len - 0.7);
       g.add(daylight(o.w, h, x, y, evening));
     }
     scene.add(g);
@@ -1309,12 +1381,13 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     scene.add(g);
   }
 
-  if (evening) {
-    const main = new THREE.PointLight('#ffcf98', 9, 0, 1.8);
+  if (evening) { // вечером главные лампы и LED, верхний свет приглушён; без них он остаётся рабочим
+    const cosy = plan.items.some(it => ['lamp', 'night', 'dining', 'chest', 'desk', 'console'].includes(it.type)) || !!m.led || !!m.low;
+    const main = new THREE.PointLight(wet ? '#ffe0b8' : '#ffcf98', wet ? 3 : cosy ? 1.2 : 6, 0, 1.8);
     main.position.set(W / 2, lampY, L / 2);
     scene.add(main);
   }
-  const room = { w: W, h: H, l: L, evening, albedo: [0, 1, 2, 3].map(i => (i === accent ? look.accent : look.wall)).concat(look.floorColor, '#e4e3df'), sun: closed && !evening ? sunbeam(scene, plan, seen, wet) : null };
+  const room = { w: W, h: H, l: L, evening, albedo: [0, 1, 2, 3].map(i => (i === accent ? look.accent : look.wall)).concat(look.floorColor, '#e4e3df'), sun: closed && !evening ? sunbeam(scene, plan, seen, wet, look.windows === 'arch') : null };
   // В комнате нет окон (часто в ванной): днём светит потолочная панель, иначе будет темнота
   if (closed && !evening && !plan.openings.some(o => o.type === 'window' || o.glass)) {
     const side = Math.min(W, L) * 0.5, panel = new THREE.RectAreaLight('#fff1e0', 9, side, side);
@@ -1360,7 +1433,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
 }
 
 /** Солнце через окно: направление, проёмы и невидимые стены с потолком, которые пропускают его только в окна. */
-function sunbeam(scene, plan, seen, behind) { // behind: камера стоит за ближними стенами, маски там закрыли бы вид
+function sunbeam(scene, plan, seen, behind, arched) { // behind: камера стоит за ближними стенами, маски там закрыли бы вид
   const { w: W, l: L } = plan, glazed = plan.openings.filter(o => o.type === 'window' || o.glass);
   const main = glazed.filter(o => o.type === 'window').sort((a, b) => seen[b.wall] - seen[a.wall] || b.w - a.w)[0];
   if (!main || behind && !seen[main.wall]) return null;
@@ -1376,7 +1449,8 @@ function sunbeam(scene, plan, seen, behind) { // behind: камера стоит
     const size = i % 2 ? L : W, s = new THREE.Shape().moveTo(-size / 2 - 1, -0.5).lineTo(size / 2 + 1, -0.5).lineTo(size / 2 + 1, H + 1).lineTo(-size / 2 - 1, H + 1).closePath();
     for (const o of glazed.filter(q => q.wall === i)) {
       const x = (i < 2 ? 1 : -1) * (o.t - size / 2), y = o.type === 'window' ? 0.8 : 0.05, h = o.type === 'window' ? windowHeight(H) : 2, w = o.w;
-      s.holes.push(new THREE.Path().moveTo(x - w / 2, y).lineTo(x - w / 2, y + h).lineTo(x + w / 2, y + h).lineTo(x + w / 2, y).closePath());
+      if (o.type === 'window' && arched && w <= size - 0.7) { const rise = archRise(w, h); s.holes.push(new THREE.Path().moveTo(x - w / 2, y).lineTo(x + w / 2, y).lineTo(x + w / 2, y + h - rise).absellipse(x, y + h - rise, w / 2, rise, 0, Math.PI, false).lineTo(x - w / 2, y)); }
+      else s.holes.push(new THREE.Path().moveTo(x - w / 2, y).lineTo(x - w / 2, y + h).lineTo(x + w / 2, y + h).lineTo(x + w / 2, y).closePath());
       g.updateMatrixWorld();
       const turned = (...v) => new THREE.Vector3(...v).applyQuaternion(g.quaternion);
       windows.push({ at: new THREE.Vector3(x, y + h / 2, 0).applyMatrix4(g.matrixWorld), n: turned(0, 0, 1), u: turned(w, 0, 0), v: turned(0, h, 0), area: w * h });

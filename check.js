@@ -158,7 +158,7 @@ export function passedRules(plan, room) {
     ['glazing', 'glazing', !DIM.includes(room), plan.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w * windowHeight(height), 0) / floorArea(plan)],
     [wet && rules.doorBathroom ? 'doorBathroom' : 'door', 'door', doors.length, Math.min(...doors.map(o => o.w)) - (doorRule?.opening ? 0 : LEAF)],
     ['nib', 'nib', doors.some(o => (o.swing || 'in') === 'in')], ['path', 'path', doors.length], ['turn', 'turn', true],
-    ['bedSide', 'bedSide', has('bed') || has('bunk') || has('crib')], ['bedFoot', 'bedFoot', has('bed') || has('bunk')], ['wardrobe', 'wardrobe', has('wardrobe')], ['kitchen', 'kitchen', has('kitchen')],
+    ['bedSide', 'bedSide', has('bed') || has('bunk') || has('crib')], ['bedFoot', 'bedFoot', has('bed') || has('bunk')], ['wardrobe', 'wardrobe', has('wardrobe')], ['chest', 'chest', has('chest')], ['kitchen', 'kitchen', has('kitchen')],
     ['coffee', 'coffee', has('sofa') && has('coffee')], ['chair', 'chair', has('dining') && has('chair')],
     ['wcFront', 'wcFront', has('toilet')], ['wcSide', 'wcSide', has('toilet')], ['basinFront', 'basinFront', has('basin')], ['bathFront', 'bathFront', has('bath')], ['shower', 'shower', has('shower')],
   ];
@@ -225,7 +225,7 @@ export function checkPlan(plan, room, only, limit = Infinity) {
   /** Свободное место с этой стороны. До невысокой мебели документ может разрешать меньше (rule.low). */
   const space = (it, side, rule, skip = []) => {
     const have = gap(plan, it, side, rule.v, skip);
-    return rule.low && have >= rule.low - 0.015 && gap(plan, it, side, rule.v, LOW) >= rule.v - 0.015 ? rule.v : have;
+    return rule.low && have >= rule.low - 0.015 && gap(plan, it, side, rule.v, rule.only || LOW) >= rule.v - 0.015 ? rule.v : have;
   };
   const room4 = (key, it, side, rule, skip = []) => {
     if (!rule) return true;
@@ -247,6 +247,7 @@ export function checkPlan(plan, room, only, limit = Infinity) {
     }
     if (it.type === 'crib') room4('bedSide', it, 'front', rules.bedSide);
     if (it.type === 'wardrobe') room4('wardrobe', it, 'front', rules.wardrobe);
+    if (it.type === 'chest') room4('chest', it, 'front', rules.chest && { ...rules.chest, only: ['bed', 'bunk'] }); // ближе только к кровати: на её край садятся
     if (it.type === 'kitchen') room4('kitchen', it, 'front', rules.kitchen, ['chair']);
     if (it.type === 'toilet') {
       room4('wcFront', it, 'front', rules.wcFront);
@@ -316,7 +317,7 @@ export function checkPlan(plan, room, only, limit = Infinity) {
   if (rules.path && doors.length && !issues.some(i => i.key === 'doorway')) {
     const half = rules.path.v / 2, cells = walk(map, doors.map(o => wallPoint(plan, o, 0, half)), half);
     const near = test => cells.some(([x, y]) => test(x, y));
-    const lost = items.filter(it => ['sofa', 'bed', 'crib', 'bunk', 'wardrobe', 'desk', 'kitchen', 'dining', 'shelf', 'coat', 'console'].includes(it.type) && !near((x, y) => away(it, x, y) <= half + 0.35)).map(it => it.type);
+    const lost = items.filter(it => ['sofa', 'bed', 'crib', 'bunk', 'wardrobe', 'desk', 'kitchen', 'dining', 'shelf', 'chest', 'coat', 'console'].includes(it.type) && !near((x, y) => away(it, x, y) <= half + 0.35)).map(it => it.type);
     if (rules.path.window) for (const o of windows) {
       const [a, b] = wallPoint(plan, o, 0, 0);
       if (!near((x, y) => Math.hypot(x - a, y - b) <= half + o.w / 2)) lost.push('window');

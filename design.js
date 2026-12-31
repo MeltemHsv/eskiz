@@ -45,7 +45,12 @@ export const FORMS = {
   },
   dining: {
     plain: f('plain table on four legs'), oval: f('oval top on one fluted foot'), trestle: f('thick top on crossed metal legs'), slab: f('top on two solid panels'),
+    boat: f('top with gently curved long sides on two fluted feet'), facet: f('top with cut corners on crossed legs'),
     wood: f('sturdy wooden table', 'wooden_table_02', { stain: true }), painted: f('blue painted farm table', 'painted_wooden_table'),
+  },
+  chest: {
+    drawers: f('chest with six drawers on legs'), doors: f('cabinet with ribbed doors on a plinth'), panelled: f('cabinet with framed doors and small feet'), floating: f('wall-hung cabinet with a light line'),
+    cane: f('cabinet with rattan doors on legs'), round: f('cabinet with rounded ends and a stone top'), commode: f('Chinese commode with brass discs', 'chinese_commode', { tall: 0.85 }),
   },
   chair: {
     plain: f('simple upholstered chair'), round: f('chair with a curved wooden back'), shell: f('moulded shell on thin legs'), cane: f('wooden chair with a rattan back'),
@@ -59,7 +64,8 @@ export const FORMS = {
 };
 /** Отделка и декор. Значения lamp, ceiling, art и rug: чей приём взять, ключи стилей и свои рисунки. */
 export const DECOR = {
-  feature: ['plain', 'panels', 'slats', 'brick', 'arches'],
+  feature: ['plain', 'panels', 'slats', 'brick', 'arches', 'wainscot', 'diagonal', 'painted'],
+  windows: ['casement', 'grid', 'arch', 'panorama', 'transom'],
   floor: ['planks', 'herringbone', 'concrete', 'tile'],
   rug: { plain: 'plain wool', border: 'plain with a border', lines: 'abstract curved lines', blocks: 'large colour blocks', scandi: 'thin diamond grid', boho: 'kilim zigzags', midcentury: 'half circles', artdeco: 'scallops', mediterranean: 'stripes', oriental: 'medallion', hitech: 'broken stripes', provence: 'small flowers' },
   rugShape: ['rect', 'oval'],
@@ -81,66 +87,77 @@ export const FLOOR_TILES = ['large', 'marble', 'checker', 'hex', 'terrazzo', 'pa
 const MIX = {
   scandi: {
     sofa: 'track bench roll curved', armchair: 'oak barrel rocking sling', coffee: 'inlay nest drum slab', tv: 'slatted floating legs fluted', bed: 'plain slats arch cane', night: 'open drum drawers floating',
-    wardrobe: 'flat cane panelled fluted', shelf: 'cube steel white drawers', dining: 'wood oval plain slab', chair: 'round shell white cane', desk: 'plain slab wood trestle', kitchen: 'flat open shaker fluted', plant: 'ficus tree leafy snake',
-    rug: 'scandi border lines plain', rugShape: 'rect oval rect oval', lamp: 'scandi loft classic hitech', ceiling: 'scandi midcentury boho minimal', art: 'scandi minimal provence japandi', feature: 'plain slats panels plain', floor: 'planks planks herringbone planks',
+    wardrobe: 'flat cane panelled fluted', shelf: 'cube steel white drawers', dining: 'wood oval boat slab', chest: 'drawers cane round floating', chair: 'round shell white cane', desk: 'plain slab wood trestle', kitchen: 'flat open shaker fluted', plant: 'ficus tree leafy snake',
+    rug: 'scandi border lines plain', rugShape: 'rect oval rect oval', lamp: 'scandi loft classic hitech', ceiling: 'scandi midcentury boho minimal', art: 'scandi minimal provence japandi', feature: 'plain slats wainscot painted', windows: 'casement grid panorama arch', floor: 'planks planks herringbone planks',
   },
   loft: {
     sofa: 'leather low track tuxedo', armchair: 'oak sling lounge barrel', coffee: 'industrial slab nest farm', tv: 'rack slatted floating fluted', bed: 'metal wide channel plain', night: 'open drum floating drawers',
-    wardrobe: 'flat mirror fluted panelled', shelf: 'steel drawers worn open', dining: 'trestle wood slab plain', chair: 'tufted school shell plain', desk: 'metal trestle wood slab', kitchen: 'open flat fluted shaker', plant: 'tree ficus leafy snake',
-    rug: 'plain oriental blocks lines', lamp: 'loft hitech scandi loft', ceiling: 'loft midcentury hitech boho', art: 'loft hitech minimal midcentury', feature: 'brick plain slats brick', floor: 'concrete herringbone planks concrete',
+    wardrobe: 'flat mirror fluted panelled', shelf: 'steel drawers worn open', dining: 'trestle wood facet slab', chest: 'drawers floating doors round', chair: 'tufted school shell plain', desk: 'metal trestle wood slab', kitchen: 'open flat fluted shaker', plant: 'tree ficus leafy snake',
+    rug: 'plain oriental blocks lines', lamp: 'loft hitech scandi loft', ceiling: 'loft midcentury hitech boho', art: 'loft hitech minimal midcentury', feature: 'brick diagonal slats plain', windows: 'grid panorama transom arch', floor: 'concrete herringbone planks concrete',
   },
   classic: {
     sofa: 'carved tuxedo roll baroque', armchair: 'bergere wing green barrel', coffee: 'marble baroque drum slab', tv: 'panelled fluted legs slatted', bed: 'panelled channel arch plain', night: 'classic drum drawers open',
-    wardrobe: 'panelled mirror fluted flat', shelf: 'worn arch white cube', dining: 'oval wood slab plain', chair: 'tufted round plain cane', desk: 'plain wood slab trestle', kitchen: 'shaker fluted flat open', plant: 'ficus leafy tree snake',
-    rug: 'oriental border artdeco lines', rugShape: 'rect rect rect oval', lamp: 'classic scandi hitech classic', ceiling: 'classic artdeco provence midcentury', art: 'classic artdeco provence minimal', feature: 'panels panels arches slats', floor: 'herringbone planks herringbone planks',
+    wardrobe: 'panelled mirror fluted flat', shelf: 'worn arch white cube', dining: 'oval wood boat slab', chest: 'panelled drawers doors round', chair: 'tufted round plain cane', desk: 'plain wood slab trestle', kitchen: 'shaker fluted flat open', plant: 'ficus leafy tree snake',
+    rug: 'oriental border artdeco lines', rugShape: 'rect rect rect oval', lamp: 'classic scandi hitech classic', ceiling: 'classic artdeco provence midcentury', art: 'classic artdeco provence minimal', feature: 'panels wainscot arches slats', windows: 'transom arch casement grid', floor: 'herringbone planks herringbone planks',
   },
   minimal: {
     sofa: 'low curved chaise track', armchair: 'barrel sling soft oak', coffee: 'slab drum nest marble', tv: 'floating fluted legs slatted', bed: 'wide channel plain slats', night: 'floating drum drawers open',
-    wardrobe: 'flat fluted mirror cane', shelf: 'open arch cube steel', dining: 'slab oval plain trestle', chair: 'shell plain round cane', desk: 'slab trestle plain wood', kitchen: 'flat fluted open flat', plant: 'tree snake ficus leafy',
-    rug: 'plain lines blocks border', rugShape: 'rect oval rect rect', lamp: 'hitech loft scandi hitech', ceiling: 'minimal hitech scandi midcentury', art: 'minimal japandi loft hitech', feature: 'plain slats plain panels', floor: 'concrete planks herringbone concrete',
+    wardrobe: 'flat fluted mirror cane', shelf: 'open arch cube steel', dining: 'slab oval facet trestle', chest: 'floating doors round drawers', chair: 'shell plain round cane', desk: 'slab trestle plain wood', kitchen: 'flat fluted open flat', plant: 'tree snake ficus leafy',
+    rug: 'plain lines blocks border', rugShape: 'rect oval rect rect', lamp: 'hitech loft scandi hitech', ceiling: 'minimal hitech scandi midcentury', art: 'minimal japandi loft hitech', feature: 'plain slats diagonal panels', windows: 'panorama casement arch transom', floor: 'concrete planks herringbone concrete',
   },
   japandi: {
     sofa: 'bench low curved chaise', armchair: 'oak barrel cane sling', coffee: 'nest slab drum inlay', tv: 'slatted floating fluted legs', bed: 'slats wide cane arch', night: 'floating open drum drawers',
-    wardrobe: 'fluted cane flat panelled', shelf: 'cube open arch steel', dining: 'wood slab oval plain', chair: 'round cane plain shell', desk: 'wood slab plain trestle', kitchen: 'flat open fluted shaker', plant: 'tree snake leafy ficus',
-    rug: 'plain border lines blocks', rugShape: 'rect oval rect oval', lamp: 'scandi hitech loft scandi', ceiling: 'scandi minimal boho hitech', art: 'japandi minimal scandi boho', feature: 'slats plain slats plain', floor: 'planks concrete planks herringbone',
+    wardrobe: 'fluted cane flat panelled', shelf: 'cube open arch steel', dining: 'wood slab oval boat', chest: 'drawers floating cane doors', chair: 'round cane plain shell', desk: 'wood slab plain trestle', kitchen: 'flat open fluted shaker', plant: 'tree snake leafy ficus',
+    rug: 'plain border lines blocks', rugShape: 'rect oval rect oval', lamp: 'scandi hitech loft scandi', ceiling: 'scandi minimal boho hitech', art: 'japandi minimal scandi boho', feature: 'slats plain painted wainscot', windows: 'grid panorama transom casement', floor: 'planks concrete planks herringbone',
   },
   midcentury: {
     sofa: 'bench tuxedo track curved', armchair: 'lounge barrel oak sling', coffee: 'inlay nest marble drum', tv: 'slatted legs fluted floating', bed: 'plain slats channel cane', night: 'drawers open drum floating',
-    wardrobe: 'flat cane fluted mirror', shelf: 'steel drawers cube open', dining: 'plain oval wood trestle', chair: 'plain shell round tufted', desk: 'plain wood trestle slab', kitchen: 'flat open fluted shaker', plant: 'ficus tree leafy snake',
-    rug: 'midcentury blocks lines border', rugShape: 'rect rect oval rect', lamp: 'scandi loft classic hitech', ceiling: 'midcentury scandi hitech boho', art: 'midcentury scandi loft minimal', feature: 'plain slats panels plain', floor: 'herringbone planks herringbone planks',
+    wardrobe: 'flat cane fluted mirror', shelf: 'steel drawers cube open', dining: 'boat oval wood trestle', chest: 'drawers cane doors round', chair: 'plain shell round tufted', desk: 'plain wood trestle slab', kitchen: 'flat open fluted shaker', plant: 'ficus tree leafy snake',
+    rug: 'midcentury blocks lines border', rugShape: 'rect rect oval rect', lamp: 'scandi loft classic hitech', ceiling: 'midcentury scandi hitech boho', art: 'midcentury scandi loft minimal', feature: 'diagonal slats painted plain', windows: 'panorama transom casement arch', floor: 'herringbone planks herringbone planks',
   },
   artdeco: {
     sofa: 'curved tuxedo leather carved', armchair: 'barrel wing green bergere', coffee: 'marble drum baroque nest', tv: 'fluted panelled floating legs', bed: 'channel arch panelled plain', night: 'drum drawers classic floating',
-    wardrobe: 'mirror fluted panelled flat', shelf: 'arch open worn steel', dining: 'oval slab plain wood', chair: 'tufted plain round shell', desk: 'plain slab trestle wood', kitchen: 'fluted flat shaker open', plant: 'tree leafy ficus snake',
-    rug: 'artdeco border lines oriental', rugShape: 'rect oval rect rect', lamp: 'classic hitech classic loft', ceiling: 'artdeco classic midcentury hitech', art: 'artdeco classic loft hitech', feature: 'panels slats arches panels', floor: 'herringbone tile herringbone planks',
+    wardrobe: 'mirror fluted panelled flat', shelf: 'arch open worn steel', dining: 'oval facet slab plain', chest: 'round doors panelled floating', chair: 'tufted plain round shell', desk: 'plain slab trestle wood', kitchen: 'fluted flat shaker open', plant: 'tree leafy ficus snake',
+    rug: 'artdeco border lines oriental', rugShape: 'rect oval rect rect', lamp: 'classic hitech classic loft', ceiling: 'artdeco classic midcentury hitech', art: 'artdeco classic loft hitech', feature: 'panels diagonal arches slats', windows: 'transom grid arch panorama', floor: 'herringbone tile herringbone planks',
   },
   mediterranean: {
     sofa: 'cane roll low bench', armchair: 'cane rocking soft oak', coffee: 'farm drum nest slab', tv: 'legs panelled slatted floating', bed: 'arch cane slats plain', night: 'open drawers painted drum',
-    wardrobe: 'cane panelled flat fluted', shelf: 'arch worn cube white', dining: 'wood painted slab oval', chair: 'cane white round blue', desk: 'wood slab plain trestle', kitchen: 'open shaker flat fluted', plant: 'ficus tree leafy snake',
-    rug: 'mediterranean plain boho border', rugShape: 'rect oval rect oval', lamp: 'scandi classic loft scandi', ceiling: 'boho provence loft scandi', art: 'mediterranean boho provence scandi', feature: 'arches plain brick arches', floor: 'concrete tile planks tile',
+    wardrobe: 'cane panelled flat fluted', shelf: 'arch worn cube white', dining: 'wood painted slab oval', chest: 'cane panelled drawers round', chair: 'cane white round blue', desk: 'wood slab plain trestle', kitchen: 'open shaker flat fluted', plant: 'ficus tree leafy snake',
+    rug: 'mediterranean plain boho border', rugShape: 'rect oval rect oval', lamp: 'scandi classic loft scandi', ceiling: 'boho provence loft scandi', art: 'mediterranean boho provence scandi', feature: 'arches plain brick wainscot', windows: 'arch casement grid transom', floor: 'concrete tile planks tile',
   },
   boho: {
     sofa: 'cane divan low roll', armchair: 'cane rocking barrel oak', coffee: 'drum farm nest inlay', tv: 'slatted legs rack fluted', bed: 'cane wide arch slats', night: 'drum open drawers floating',
-    wardrobe: 'cane flat fluted panelled', shelf: 'cube worn steel arch', dining: 'wood oval slab plain', chair: 'cane round white plain', desk: 'wood trestle plain slab', kitchen: 'open flat shaker fluted', plant: 'tree ficus leafy snake',
-    rug: 'boho oriental lines blocks', rugShape: 'rect rect oval rect', lamp: 'scandi loft classic scandi', ceiling: 'boho oriental scandi midcentury', art: 'boho oriental mediterranean japandi', feature: 'plain arches brick slats', floor: 'planks concrete planks herringbone',
+    wardrobe: 'cane flat fluted panelled', shelf: 'cube worn steel arch', dining: 'wood oval slab boat', chest: 'cane drawers doors commode', chair: 'cane round white plain', desk: 'wood trestle plain slab', kitchen: 'open flat shaker fluted', plant: 'tree ficus leafy snake',
+    rug: 'boho oriental lines blocks', rugShape: 'rect rect oval rect', lamp: 'scandi loft classic scandi', ceiling: 'boho oriental scandi midcentury', art: 'boho oriental mediterranean japandi', feature: 'painted arches brick slats', windows: 'arch grid casement panorama', floor: 'planks concrete planks herringbone',
   },
   provence: {
     sofa: 'roll painted carved cane', armchair: 'bergere wing rocking soft', coffee: 'farm drum marble inlay', tv: 'panelled legs slatted fluted', bed: 'panelled arch plain cane', night: 'painted classic drawers open',
-    wardrobe: 'panelled cane mirror fluted', shelf: 'white worn arch cube', dining: 'painted wood oval plain', chair: 'white blue cane round', desk: 'wood plain slab trestle', kitchen: 'shaker open flat fluted', plant: 'ficus leafy tree snake',
-    rug: 'provence border plain mediterranean', rugShape: 'rect oval rect rect', lamp: 'classic scandi classic loft', ceiling: 'provence classic boho scandi', art: 'provence mediterranean classic scandi', feature: 'panels plain panels brick', floor: 'planks herringbone tile planks',
+    wardrobe: 'panelled cane mirror fluted', shelf: 'white worn arch cube', dining: 'painted oval wood boat', chest: 'panelled cane drawers round', chair: 'white blue cane round', desk: 'wood plain slab trestle', kitchen: 'shaker open flat fluted', plant: 'ficus leafy tree snake',
+    rug: 'provence border plain mediterranean', rugShape: 'rect oval rect rect', lamp: 'classic scandi classic loft', ceiling: 'provence classic boho scandi', art: 'provence mediterranean classic scandi', feature: 'panels wainscot plain brick', windows: 'grid casement arch transom', floor: 'planks herringbone tile planks',
   },
   hitech: {
     sofa: 'low chaise curved tuxedo', armchair: 'sling barrel lounge soft', coffee: 'slab marble nest industrial', tv: 'floating fluted rack legs', bed: 'wide channel plain metal', night: 'floating drum drawers open',
-    wardrobe: 'mirror flat fluted panelled', shelf: 'steel open arch drawers', dining: 'slab trestle oval plain', chair: 'shell school plain tufted', desk: 'trestle metal slab plain', kitchen: 'flat fluted open flat', plant: 'snake tree leafy ficus',
-    rug: 'hitech lines plain blocks', rugShape: 'rect oval rect rect', lamp: 'hitech loft hitech loft', ceiling: 'hitech minimal loft midcentury', art: 'hitech minimal loft midcentury', feature: 'plain slats panels plain', floor: 'concrete tile planks concrete',
+    wardrobe: 'mirror flat fluted panelled', shelf: 'steel open arch drawers', dining: 'slab trestle oval facet', chest: 'floating doors round drawers', chair: 'shell school plain tufted', desk: 'trestle metal slab plain', kitchen: 'flat fluted open flat', plant: 'snake tree leafy ficus',
+    rug: 'hitech lines plain blocks', rugShape: 'rect oval rect rect', lamp: 'hitech loft hitech loft', ceiling: 'hitech minimal loft midcentury', art: 'hitech minimal loft midcentury', feature: 'plain slats diagonal panels', windows: 'panorama transom grid arch', floor: 'concrete tile planks concrete',
   },
   oriental: {
     sofa: 'divan chinese roll baroque', armchair: 'green chinese barrel cane', coffee: 'chinese drum baroque slab', tv: 'chinese fluted panelled altar', bed: 'arch panelled channel slats', night: 'classic drum open drawers',
-    wardrobe: 'panelled cane fluted mirror', shelf: 'chinese arch worn cube', dining: 'wood oval slab plain', chair: 'tufted cane round plain', desk: 'wood plain slab trestle', kitchen: 'shaker fluted open flat', plant: 'ficus tree leafy snake',
-    rug: 'oriental boho border artdeco', rugShape: 'rect rect oval rect', lamp: 'classic scandi classic loft', ceiling: 'oriental artdeco boho classic', art: 'oriental boho mediterranean artdeco', feature: 'arches slats panels arches', floor: 'herringbone tile planks herringbone',
+    wardrobe: 'panelled cane fluted mirror', shelf: 'chinese arch worn cube', dining: 'wood oval facet slab', chest: 'commode panelled doors round', chair: 'tufted cane round plain', desk: 'wood plain slab trestle', kitchen: 'shaker fluted open flat', plant: 'ficus tree leafy snake',
+    rug: 'oriental boho border artdeco', rugShape: 'rect rect oval rect', lamp: 'classic scandi classic loft', ceiling: 'oriental artdeco boho classic', art: 'oriental boho mediterranean artdeco', feature: 'arches slats panels wainscot', windows: 'arch transom casement grid', floor: 'herringbone tile planks herringbone',
   },
 };
 const SET_DECOR = ['rug', 'rugShape', 'lamp', 'ceiling', 'art'];
+
+/** Вечер: включаем подсветку, если клиент её не выключал сам. Днём возвращается то, что было. */
+export function setEvening(look, on) {
+  look.evening = on;
+  if (on) {
+    const off = Object.fromEntries(['ledMode', 'ledFurn'].filter(k => look[k] === 'off' && !look.own?.[k]).map(k => [k, 'off']));
+    Object.assign(look, off.ledMode && { ledMode: 'on' }, off.ledFurn && { ledFurn: 'warm' });
+    if (Object.keys(off).length) look.dayLed = off;
+  } else if (look.dayLed) { Object.assign(look, look.dayLed); delete look.dayLed; }
+  return look;
+}
 
 /** Вариант по правилам. look: цвета варианта из каталога; seed: сдвиг подборок, у каждой встречи свой. */
 export function ownDesign(style, i, plan, look, seed = 0) {
@@ -157,6 +174,7 @@ export function ownDesign(style, i, plan, look, seed = 0) {
       (key === 'mirror' ? out : set)[key] = rest[(i + seed) % rest.length]; // зеркало клиент меняет сам, оно лежит рядом с отделкой
     });
   } else { out.feature = pick('feature', 0); out.floor = pick('floor', 1); }
+  out.windows = pick('windows', 2);
   return calm(sound(out), style, isWet(plan));
 }
 // Бетон бывает серым или бежевым: насыщенный коричневый на нём похож на грязный ковёр, это цвет доски или терракоты
@@ -166,6 +184,8 @@ function sound(look) {
   return look;
 }
 
+// Этим четыре варианта должны отличаться всегда: иначе клиент видит одну и ту же комнату в разных цветах
+const UNLIKE = ['sofa', 'bed', 'dining', 'coffee', 'tv', 'chest', 'feature', 'windows'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const light = hex => { const n = parseInt(hex.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255)) / 255; };
@@ -187,19 +207,22 @@ export function cleanDesigns(list, style, plan, looks) {
     }
     if (light(out.wall) < 0.22) out.wall = own.wall; // в почти чёрной комнате ничего не видно
     const choose = (target, key, allowed, free) => { if (allowed.includes(o[key]) && (free || !taken[key]?.has(o[key]))) target[key] = o[key]; (taken[key] ||= new Set()).add(target[key]); };
+    const unlike = (target, key, all) => { // правило тоже попало в занятое
+      if (!i || [...taken[key]].length > i) return;
+      const spare = MIX[style][key].split(' ').concat(all).find(x => !taken[key].has(x));
+      if (spare) { target[key] = spare; taken[key].add(spare); }
+    };
     for (const key of Object.keys(out.set)) {
       if (FORMS[key]) {
         const all = Object.keys(FORMS[key]);
-        choose(out.set, key, all, key !== 'sofa' && key !== 'bed');
-        if ((key === 'sofa' || key === 'bed') && rows.slice(0, i).length && [...taken[key]].length <= i) { // правило тоже попало в занятое
-          const spare = MIX[style][key].split(' ').concat(all).find(x => !taken[key].has(x));
-          if (spare) { out.set[key] = spare; taken[key].add(spare); }
-        }
+        choose(out.set, key, all, !UNLIKE.includes(key));
+        if (UNLIKE.includes(key)) unlike(out.set, key, all);
       } else if (DECOR[key]) choose(out.set, key, names(DECOR[key]), true);
       else if (BATH_FORMS[key]) choose(out.set, key, BATH_FORMS[key], true);
     }
     if (wet) { choose(out, 'mirror', BATH_FORMS.mirror, true); choose(out, 'tile', TILES, true); choose(out, 'tile2', TILES, true); choose(out, 'tileFloor', FLOOR_TILES, true); if (HEX.test(o.stone)) out.stone = o.stone.toLowerCase(); }
-    else { choose(out, 'feature', DECOR.feature, true); choose(out, 'floor', DECOR.floor, true); }
+    else { choose(out, 'feature', DECOR.feature); unlike(out, 'feature', DECOR.feature); choose(out, 'floor', DECOR.floor, true); }
+    choose(out, 'windows', DECOR.windows); unlike(out, 'windows', DECOR.windows);
     if (said.length >= 5) out.floorColor = realFloor(out, style);
     if (said.length >= 5 && pale && i % 2 && light(out.sofa) > 0.82) out.sofa = hex(hsl(out.pop)[0], Math.min(0.13, hsl(out.pop)[1]), 0.58); // в тон мелочам этого же варианта
     for (const [key, max] of [['name', 40], ['why', 200]]) {
@@ -207,6 +230,7 @@ export function cleanDesigns(list, style, plan, looks) {
       const own = key === 'name' ? plainName(said) : said;
       if (Object.values(said).every(Boolean) && rightTongue(own)) out[key] = own;
     }
+    if (!wet && DECOR.feature.includes(o.feature) && out.feature !== o.feature) delete out.why; // пояснение могло быть про стену, которую мы заменили
     return calm(sound(out), style, wet);
   });
 }

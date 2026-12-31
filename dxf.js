@@ -25,6 +25,7 @@ const FURNITURE = [
   ['coat', /coat|вешалк|обувниц|\baskilik|asilqan|portmanto|ayaqqabi/], ['console', /\bconsole|консол|konsol/],
   ['column', /\bcolumn|колонн|\bsutun|\bkolon/], ['pier', /pilaster|пилястр|выступ|cixinti/], ['duct', /\bshaft|\bduct|вент ?(канал|шахт|блок)|шахт|короб(?!к)|\bsaxta|\bsaft/],
   ['night', /night|bedside|тумбоч|прикроват|komodin|\btumba/], ['tv', /\btv\b|телевиз|televiz/], ['coffee', /coffee|журнальн|sehpa|jurnal/],
+  ['chest', /^(?!.*(toy|игруш|oyuncaq)).*(\bchest|commode|dresser|sideboard|комод|\bkomod|буфет|\bbufet|тумб)/],
   ['armchair', /arm ?chair|кресл|berjer|kreslo|koltuk/], ['sofa', /sofa|couch|диван|\bdivan|kanepe/],
   ['wardrobe', /wardrobe|closet|шкаф|гардероб|dolab|dolap|gardirop|skaf|qarderob/],
   ['basin', /basin|lavabo|lavatory|умывальн|раковин|eluzyuyan|rakovina/], ['toilet', /toilet|\bwc\b|унитаз|klozet|unitaz/],

@@ -22,6 +22,7 @@ const NAMES = {
   coat: 'coat (?:rack|stand|hooks?)\\S*|hooks?|(?:shoe) (?:rack|cabinet|bench|storage)\\S*|bench|вешал\\S*|крючк\\S*|обувниц\\S*|банкетк\\S*|скамь\\S*|asılqan\\S*|(?:paltar )?asma\\S*|ayaqqabı\\S*(?: (?:dolab|rəf)\\S*)?|skamya\\S*',
   console: 'console(?: table)?\\S*|консол\\S*|konsol\\S*', crib: 'cribs?|cots?|(?:детск\\S* )?кроватк\\S*|колыбел\\S*|люльк\\S*|beşi[ky]\\S*|(?:körpə|uşaq) çarpayısı\\S*',
   bunk: 'bunk(?: ?beds?)?|двухъярусн\\S*(?: кроват\\S*)?|iki ?(?:mərtəbəli|yaruslu)(?: çarpayı\\S*)?', toys: 'toy (?:box|chest|storage)\\S*|toys|(?:(?:ящик\\S*|комод\\S*|шкафчик\\S*) для )?игруш\\S*|oyuncaq\\S*(?: (?:dolab|qutu)\\S*)?',
+  chest: 'chests?(?: of drawers)?|dresser\\S*|sideboard\\S*|cabinets?|комод\\S*|буфет\\S*|тумб(?!оч)\\S*|komod\\S*|bufet\\S*',
   armchair: 'armchair\\S*|крес\\S*|kreslo\\S*', sofa: 'sofa\\S*|couch\\S*|диван\\S*|divan(?!\\S*bar)\\S*', bed: 'beds?|кроват\\S*|çarpayı\\S*|yataq (?!ota)\\S*',
   wardrobe: 'wardrobe\\S*|closet\\S*|шкаф\\S*|dolab\\S*|şkaf\\S*', shelf: 'bookcase\\S*|shel(?:f|ves)|стеллаж\\S*|пол(?:к\\S*|ок)|rəf\\S*',
   chair: 'chairs?|стул\\S*|stul\\S*', rug: 'rugs?|carpet\\S*|ков[её]р\\S*|ковр\\S*|xalça\\S*', lamp: 'floor lamp\\S*|торшер\\S*|torşer\\S*',
@@ -305,7 +306,7 @@ const bump = i => `${i.key}:${[...(i.names || [])].sort()}`;
 /** Чего не бывает: предмет на предмете или в дверях. known: то, что было на плане ещё до пожелания. */
 const clash = (plan, room, known = new Set()) => checkPlan(plan, room, PHYSICAL).issues.filter(i => PHYSICAL.includes(i.key) && !known.has(bump(i)));
 // Размеры меньше обычных: [ширина, глубина]. Нужны, только когда иначе предмет не войдёт
-const LESS = { dining: [[1, 0.8], [0.8, 0.8], [0.7, 0.6]], coffee: [[0.6, 0.5], [0.45, 0.45]], sofa: [[1.4, 0.85]], armchair: [[0.7, 0.7], [0.6, 0.6]], desk: [[1, 0.6], [0.8, 0.5]], wardrobe: [[0.9, 0.6], [0.6, 0.6]], shelf: [[0.8, 0.35], [0.6, 0.3]], tv: [[0.9, 0.4]], console: [[0.6, 0.3]], coat: [[0.6, 0.35]], plant: [[0.35, 0.35]], toys: [[0.6, 0.35]], washer: [[0.6, 0.45]], basin: [[0.45, 0.35]], shower: [[0.8, 0.8]] };
+const LESS = { dining: [[1, 0.8], [0.8, 0.8], [0.7, 0.6]], coffee: [[0.6, 0.5], [0.45, 0.45]], sofa: [[1.4, 0.85]], armchair: [[0.7, 0.7], [0.6, 0.6]], desk: [[1, 0.6], [0.8, 0.5]], wardrobe: [[0.9, 0.6], [0.6, 0.6]], shelf: [[0.8, 0.35], [0.6, 0.3]], tv: [[0.9, 0.4]], chest: [[0.6, 0.4]], console: [[0.6, 0.3]], coat: [[0.6, 0.35]], plant: [[0.35, 0.35]], toys: [[0.6, 0.35]], washer: [[0.6, 0.45]], basin: [[0.45, 0.35]], shower: [[0.8, 0.8]] };
 const sizesOf = it => [[it.w, it.d], ...(SIZES[it.type] || []).filter(v => v < it.w - 0.01).sort((a, b) => b - a).map(w => [w, it.d]), ...(LESS[it.type] || []).filter(([w, d]) => w < it.w - 0.01 || w < it.w + 0.01 && d < it.d - 0.01).map(([w, d]) => [w, Math.min(d, it.d)])];
 const HOST = { chair: ['dining', 'desk'], night: ['bed'], coffee: ['sofa', 'armchair'] };
 

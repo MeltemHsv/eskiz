@@ -9,10 +9,10 @@ const std = (color, roughness, metalness = 0, extra = {}) => new THREE.MeshStand
 // ---------- LED-подсветка ----------
 /** Лента как в жизни: ровный свет длиной len вдоль dir, от точки from в сторону to. */
 function wash(g, from, to, dir, len, led, k = 1) {
-  if (!led.traced) return; // в быстрой картинке вместо ламп свечение: каждая лампа заметно замедляет расчёт
-  const light = new THREE.RectAreaLight(led.color, led.power * k, len, 0.05), a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+  if (!led.traced && !led.evening) return; // днём в быстрой картинке хватает свечения, вечером лента правда освещает комнату
+  const deep = led.traced ? 0.05 : 0.36, light = new THREE.RectAreaLight(led.color, led.power * k * 0.05 / deep, len, deep), a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
   const back = a.clone().sub(b).normalize(), along = new THREE.Vector3(...dir).normalize();
-  light.position.copy(a);
+  light.position.copy(a); if (!led.traced) light.position.addScaledVector(back, 0.22); // мягче: у самой стены отдельные проходы давали бы пятна
   light.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(a, b, back.clone().cross(along)));
   light.userData.led = true; // расчёт света не путает её с окном
   g.add(light);
@@ -329,6 +329,19 @@ export function rugMaterial(key, o, w, h, cushion, oval) {
   return std('#fff', 1, 0, { map });
 }
 /** Торшер: штатив, цех, классика или световая линия. */
+/** Настольная лампа: основание, ножка и светящийся абажур. Возвращает место для источника света. */
+export function tableLamp(g, m, x, y, z) {
+  const k = m.key;
+  if (['minimal', 'hitech', 'japandi'].includes(k)) { // светящийся шар или гриб
+    cyl(g, 0.055, 0.06, 0.02, x, y, z, m.dark, 28); cyl(g, 0.012, 0.012, 0.14, x, y + 0.02, z, m.metal, 12);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 28, 18), m.glow); b.scale.y = k === 'japandi' ? 0.72 : 1; b.position.set(x, y + 0.23, z); g.add(b);
+  } else if (k === 'loft') {
+    cyl(g, 0.07, 0.075, 0.02, x, y, z, m.dark, 28); cyl(g, 0.008, 0.008, 0.3, x, y + 0.02, z, m.dark, 10); cyl(g, 0.05, 0.11, 0.1, x, y + 0.28, z, m.dark, 28); cyl(g, 0.085, 0.085, 0.006, x, y + 0.278, z, m.glow, 24).castShadow = false;
+  } else {
+    vase(g, k, 0.055, 0.18, x, y, z, m.pot); cyl(g, 0.006, 0.006, 0.08, x, y + 0.17, z, m.metal, 10); cyl(g, 0.075, 0.12, 0.17, x, y + 0.24, z, m.glow, 32).castShadow = false;
+  }
+  return [x, y + (k === 'loft' ? 0.24 : 0.32), z + 0.04, 0.7];
+}
 export function floorLamp(g, key, m) {
   const glow = (r1, r2, h, y) => { cyl(g, r1, r2, h, 0, y, 0, m.glow, 32).castShadow = false; };
   if (['scandi', 'japandi', 'boho', 'mediterranean', 'midcentury'].includes(key)) {

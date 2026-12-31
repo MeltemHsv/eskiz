@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { box, cyl, outline, puff, put, raise } from './scene.js';
 import { isPlain, roundSeat } from './soft.js';
-import { ledBoard, tableDecor, vase } from './decor.js';
+import { ledBoard, ledUnder, tableDecor, vase } from './decor.js';
 
 const each = fn => { for (const s of [-1, 1]) fn(s); };
 const corners = (w, d, fn) => each(sx => each(sz => fn(sx * w / 2, sz * d / 2)));
@@ -12,17 +12,19 @@ const pins = (g, w, d, h, mat, r = 0.018, inset = 0.1) => corners(w - inset * 2,
 const ribs = (g, w, h, x, y, z, mat, step = 0.035) => { const n = Math.max(3, Math.round(w / step)); for (let i = 0; i < n; i++) cyl(g, step * 0.45, step * 0.45, h, x - w / 2 + (i + 0.5) * w / n, y, z, mat, 10); };
 const frame = (g, w, h, x, y, z, mat, t = 0.05) => { each(s => box(g, t, h, 0.014, x + s * (w - t) / 2, y, z, mat, 0.003)); for (const k of [0, 1]) box(g, w - t * 2, t, 0.014, x, y + k * (h - t), z, mat, 0.003); };
 /** Круглая барабанная опора в рёбрах. */
-const drum = (g, r, h, y, mat, sx = 1) => { const q = cyl(g, r * 0.93, r * 0.93, h, 0, y, 0, mat, 40); q.scale.x = sx; const n = Math.round(r * 90); for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n; cyl(g, 0.016, 0.016, h, Math.cos(a) * r * 0.94 * sx, y, Math.sin(a) * r * 0.94, mat, 8); } };
+const drum = (g, r, h, y, mat, sx = 1, x0 = 0) => { const q = cyl(g, r * 0.93, r * 0.93, h, x0, y, 0, mat, 40); q.scale.x = sx; const n = Math.round(r * 90); for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n; cyl(g, 0.016, 0.016, h, x0 + Math.cos(a) * r * 0.94 * sx, y, Math.sin(a) * r * 0.94, mat, 8); } };
 /** Сетка из ротанга в рамке. */
 const weave = (g, w, h, x, y, z, m) => { const n = Math.round(w / 0.045), k = Math.round(h / 0.045); for (let i = 1; i < n; i++) box(g, 0.012, h, 0.006, x - w / 2 + i * w / n, y, z, m.rattan, 0); for (let i = 1; i < k; i++) box(g, w, 0.012, 0.006, x, y + i * h / k, z + 0.004, m.rattan, 0); };
 /** Спинка, которая огибает сиденье. front: сколько не доходит до переднего края. */
 function wrap(g, w, d, r, t, front, h, y, mat) {
-  const s = new THREE.Shape(), W = w / 2 - 0.03, D = d / 2 - 0.03, F = -D + front, q = r - t;
+  const s = new THREE.Shape(), W = w / 2 - 0.03, D = d / 2 - 0.03, F = Math.min(-D + front, D - r - 0.02), q = r - t; // прямой край не заходит за скругление, иначе контур складывается
   s.moveTo(-W, F); s.lineTo(-W, D - r); s.absarc(-W + r, D - r, r, Math.PI, Math.PI / 2, true);
   s.lineTo(W - r, D); s.absarc(W - r, D - r, r, Math.PI / 2, 0, true); s.lineTo(W, F);
   s.absarc(W - t / 2, F, t / 2, 0, -Math.PI, true); s.lineTo(W - t, D - r); s.absarc(W - r, D - r, q, 0, Math.PI / 2);
   s.lineTo(-W + r, D - t); s.absarc(-W + r, D - r, q, Math.PI / 2, Math.PI); s.lineTo(-W + t, F); s.absarc(-W + t / 2, F, t / 2, 0, -Math.PI, true);
-  raise(g, s, h, 0, y, 0, mat, 0.03);
+  // Точки в местах стыка почти совпадают, и скос давал там острые шипы
+  const line = s.getPoints(12).filter((p, i, a) => i === 0 || p.distanceTo(a[i - 1]) > 1e-3); if (line[0].distanceTo(line.at(-1)) < 1e-3) line.pop();
+  raise(g, new THREE.Shape(line), h, 0, y, 0, mat, 0.03);
 }
 const blob = (g, w, d, r, h, x, y, z, mat) => mat.userData.cloth && !isPlain() ? put(g, roundSeat(w, h, d, Math.min(r, w / 2 - 0.01, d / 2 - 0.01), { crown: Math.min(0.014, h * 0.2) }), x, y + h / 2, z, mat, [w, h, d]) : raise(g, outline(THREE.Shape, w / 2 - 0.03, d / 2 - 0.03, Math.min(r, w / 2 - 0.04, d / 2 - 0.04)), h, x, y, z, mat, 0.03);
 const seats = (g, w, d, n, x0, y, z, mat, h = 0.2) => { const c = w / n; for (let i = 0; i < n; i++) puff(g, c - 0.004, h, d, x0 - w / 2 + (i + 0.5) * c, y, z, mat, { n: 8 }); };
@@ -146,6 +148,41 @@ export const drawn = {
     drum(g, w, d, m) { const r = Math.min(w, d) / 2; drum(g, r, 0.46, 0, m.wood); cyl(g, r + 0.005, r + 0.005, 0.02, 0, 0.46, 0, m.stone, 36); return 0.48; },
     floating(g, w, d, m) { box(g, w, 0.2, d - 0.02, 0, 0.3, -0.01, m.wood, 0.004); box(g, w - 0.012, 0.17, 0.014, 0, 0.31, d / 2 - 0.01, m.front, 0.002); return 0.5; },
   },
+  // Комод, тумба, буфет: высота 80–85 см. Возвращают высоту столешницы, лампу и вазу ставит dress
+  chest: {
+    drawers(g, w, d, m) {
+      pins(g, w, d, 0.16, m.wood, 0.02, 0.05); box(g, w, 0.66, d - 0.02, 0, 0.16, -0.01, m.wood, 0.006); ledUnder(g, w - 0.04, d - 0.04, 0.16, m);
+      const n = w > 0.85 ? 2 : 1, c = (w - 0.02) / n;
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const x = -w / 2 + 0.01 + (i + 0.5) * c, y = 0.175 + k * 0.212; box(g, c - 0.012, 0.2, 0.016, x, y, d / 2 - 0.018, m.front, 0.003); bar(g, 0.006, 0.13, x, y + 0.13, d / 2 - 0.006, m.metal); }
+      return 0.82;
+    },
+    doors(g, w, d, m) {
+      box(g, w - 0.08, 0.08, d - 0.08, 0, 0, -0.01, m.dark, 0); box(g, w, 0.72, d - 0.03, 0, 0.08, -0.015, m.wood, 0.005); ledUnder(g, w - 0.04, d - 0.04, 0.08, m);
+      const n = w > 0.95 ? 3 : 2, c = w / n; for (let i = 0; i < n; i++) ribs(g, c - 0.03, 0.66, -w / 2 + (i + 0.5) * c, 0.11, d / 2 - 0.03, m.front, 0.032);
+      box(g, w, 0.025, d, 0, 0.8, 0, m.stone, 0.004); return 0.825;
+    },
+    panelled(g, w, d, m) {
+      corners(w - 0.12, d - 0.12, (x, z) => cyl(g, 0.032, 0.02, 0.1, x, 0, z, m.wood, 16)); box(g, w - 0.04, 0.7, d - 0.05, 0, 0.1, -0.01, m.wood, 0.006); box(g, w, 0.035, d, 0, 0.8, 0, m.wood, 0.012);
+      const n = w > 0.95 ? 3 : 2, c = (w - 0.08) / n;
+      for (let i = 0; i < n; i++) { const x = -w / 2 + 0.04 + (i + 0.5) * c; box(g, c - 0.015, 0.14, 0.014, x, 0.64, d / 2 - 0.032, m.front, 0.003); cyl(g, 0.012, 0.012, 0.02, x, 0.7, d / 2 - 0.015, m.metal, 12).rotation.x = Math.PI / 2; box(g, c - 0.015, 0.5, 0.012, x, 0.12, d / 2 - 0.034, m.front, 0.003); frame(g, c - 0.05, 0.46, x, 0.14, d / 2 - 0.024, m.wood, 0.035); }
+      return 0.835;
+    },
+    floating(g, w, d, m) { // навесная: пол под ней свободен
+      box(g, w, 0.42, d - 0.02, 0, 0.36, -0.01, m.wood, 0.004); ledUnder(g, w - 0.04, d - 0.04, 0.36, m);
+      const n = w > 0.95 ? 3 : 2, c = w / n; for (let i = 0; i < n; i++) box(g, c - 0.006, 0.4, 0.016, -w / 2 + (i + 0.5) * c, 0.37, d / 2 - 0.012, i % 2 ? m.wood : m.front, 0.002);
+      box(g, w, 0.02, d, 0, 0.78, 0, m.stone, 0.003); return 0.8;
+    },
+    cane(g, w, d, m) {
+      pins(g, w, d, 0.2, m.wood, 0.02, 0.06); box(g, w, 0.6, d - 0.03, 0, 0.2, -0.015, m.wood, 0.02); ledUnder(g, w - 0.04, d - 0.04, 0.2, m);
+      const n = w > 0.95 ? 3 : 2, c = (w - 0.04) / n; for (let i = 0; i < n; i++) { const x = -w / 2 + 0.02 + (i + 0.5) * c; box(g, c - 0.07, 0.46, 0.006, x, 0.27, d / 2 - 0.03, m.front, 0); weave(g, c - 0.08, 0.46, x, 0.27, d / 2 - 0.024, m); frame(g, c - 0.01, 0.55, x, 0.225, d / 2 - 0.02, m.wood, 0.04); }
+      return 0.8;
+    },
+    round(g, w, d, m) { // торцы полукруглые
+      const r = d / 2 - 0.02, body = outline(THREE.Shape, w / 2 - 0.02, r, r - 0.004); raise(g, outline(THREE.Shape, w / 2 - 0.05, r - 0.03, r - 0.04), 0.07, 0, 0, 0, m.dark, 0); raise(g, body, 0.72, 0, 0.07, 0, m.wood, 0.004); ledUnder(g, w - 0.1, d - 0.08, 0.07, m);
+      const n = Math.max(2, Math.round((w - d) / 0.34)), c = (w - d) / n; for (let i = 0; i <= n; i++) box(g, 0.004, 0.68, 0.006, -(w - d) / 2 + i * c, 0.09, r + 0.001, m.dark, 0);
+      raise(g, outline(THREE.Shape, w / 2 - 0.004, d / 2 - 0.004, d / 2 - 0.008), 0.025, 0, 0.79, 0, m.stone, 0.004); return 0.815;
+    },
+  },
   wardrobe: {
     door: { // рисунок одной дверцы: центр x, ширина c, высота h
       fluted(g, x, c, h, z, m, side) { box(g, c, h, 0.004, x, 0.07, z - 0.01, m.dark, 0); ribs(g, c - 0.026, h, x, 0.07, z - 0.008, m.wood, 0.04); box(g, 0.014, 0.34, 0.02, x + side * (c / 2 - 0.03), 0.98, z + 0.03, m.metal, 0.004); },
@@ -175,6 +212,16 @@ export const drawn = {
     oval(g, w, d, m) { drum(g, d * 0.24, 0.68, 0.02, m.wood, Math.min(2, w / d)); raise(g, outline(THREE.Shape, w / 2 - 0.006, d / 2 - 0.006, d / 2 - 0.008), 0.04, 0, 0.7, 0, m.wood, 0.008); return 0.74; },
     trestle(g, w, d, m) { crossed(g, w, d, 0.69, m); box(g, w, 0.055, d, 0, 0.69, 0, m.wood, 0.008); return 0.745; },
     slab(g, w, d, m) { each(s => box(g, 0.07, 0.7, d * 0.72, s * (w / 2 - 0.26), 0, 0, m.wood, 0.012)); box(g, w, 0.05, d, 0, 0.7, 0, m.stone, 0.014); return 0.75; },
+    boat(g, w, d, m) { // длинные стороны выгнуты, торцы прямые
+      const a = w / 2 - 0.006, b = d / 2 - 0.006, e = b * 0.72, s = new THREE.Shape();
+      s.moveTo(-a, -e); s.quadraticCurveTo(0, e - 2 * b, a, -e); s.lineTo(a, e); s.quadraticCurveTo(0, 2 * b - e, -a, e); s.closePath();
+      each(q => drum(g, d * 0.17, 0.68, 0.02, m.wood, 1, q * w * 0.27)); raise(g, s, 0.045, 0, 0.7, 0, m.wood, 0.008); return 0.745;
+    },
+    facet(g, w, d, m) { // углы срезаны
+      const a = w / 2 - 0.006, b = d / 2 - 0.006, c = Math.min(a, b) * 0.52, s = new THREE.Shape();
+      s.moveTo(-a + c, -b); s.lineTo(a - c, -b); s.lineTo(a, -b + c); s.lineTo(a, b - c); s.lineTo(a - c, b); s.lineTo(-a + c, b); s.lineTo(-a, b - c); s.lineTo(-a, -b + c); s.closePath();
+      crossed(g, w - 0.24, d * 0.86, 0.69, m); raise(g, s, 0.045, 0, 0.69, 0, m.stone, 0.006); return 0.735;
+    },
   },
   chair: {
     round(g, w, d, m) { pins(g, w, d, 0.44, m.wood, 0.018, 0.05); blob(g, w - 0.02, d - 0.02, 0.12, 0.05, 0, 0.42, 0, m.fabric); const r = w / 2 - 0.02, c = new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return new THREE.Vector3(Math.cos(a) * r, 0.7 + 0.06 * Math.sin(a), 0.04 - Math.sin(a) * (d / 2 - 0.02)); })); const q = new THREE.Mesh(new THREE.TubeGeometry(c, 30, 0.018, 9), m.wood); q.castShadow = true; g.add(q); for (const a of [0.15, 0.5, 0.85]) cyl(g, 0.012, 0.012, 0.28, Math.cos(a * Math.PI) * r * 0.97, 0.45, 0.04 - Math.sin(a * Math.PI) * (d / 2 - 0.02), m.wood, 9); },
