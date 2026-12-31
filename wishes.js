@@ -17,6 +17,8 @@ const NAMES = {
   desk: 'desk|(?:рабоч|письменн|компьютерн)\\S* стол\\S*|(?:iş|yazı|kompüter) masas\\S*',
   night: 'bedside table|nightstand|(?:прикроватн\\S* )?тумбоч\\S*|прикроватн\\S* тумб\\S*|çarpayı yanı dolabça\\S*|tumba\\S*',
   kitchen: 'kitchen (?:units|cabinets)|кухонн\\S* (?:ряд|гарнитур)\\S*|mətbəx mebel\\S*', tv: 'tv|television|телевизор\\S*|тв|televizor\\S*',
+  crib: 'cribs?|cots?|(?:детск\\S* )?кроватк\\S*|колыбел\\S*|люльк\\S*|beşi[ky]\\S*|(?:körpə|uşaq) çarpayısı\\S*',
+  bunk: 'bunk(?: ?beds?)?|двухъярусн\\S*(?: кроват\\S*)?|iki ?(?:mərtəbəli|yaruslu)(?: çarpayı\\S*)?', toys: 'toy (?:box|chest|storage)\\S*|toys|(?:(?:ящик\\S*|комод\\S*|шкафчик\\S*) для )?игруш\\S*|oyuncaq\\S*(?: (?:dolab|qutu)\\S*)?',
   armchair: 'armchair\\S*|крес\\S*|kreslo\\S*', sofa: 'sofa\\S*|couch\\S*|диван\\S*|divan(?!\\S*bar)\\S*', bed: 'beds?|кроват\\S*|çarpayı\\S*|yataq (?!ota)\\S*',
   wardrobe: 'wardrobe\\S*|closet\\S*|шкаф\\S*|dolab\\S*|şkaf\\S*', shelf: 'bookcase\\S*|shel(?:f|ves)|стеллаж\\S*|пол(?:к\\S*|ок)|rəf\\S*',
   chair: 'chairs?|стул\\S*|stul\\S*', rug: 'rugs?|carpet\\S*|ков[её]р\\S*|ковр\\S*|xalça\\S*', lamp: 'floor lamp\\S*|торшер\\S*|torşer\\S*',
@@ -75,6 +77,7 @@ function readAsk(line) {
   if (ask.where === 'auto' && word(MIDDLE).test(s)) ask.where = 'center';
   if (ask.what && ask.where === 'auto' && word(REMOVE).test(s)) ask.where = 'remove';
   if (!['auto', 'remove'].includes(ask.where) && word(NOT).test(s)) return { ...ask, what: '', where: 'auto' };
+  if (ask.what === 'bunk') s = s.replace(word(NAMES.bunk), ' '); // «iki mərtəbəli» это не две кровати
   if (ITEMS[ask.what]) for (const [n, src] of Object.entries(COUNT)) if (word(src).test(s)) ask.n = +n;
   if (!ask.what) {
     const dark = word(DARK).test(s), bright = word(BRIGHT).test(s);
@@ -230,7 +233,8 @@ function literal(plan0, room, ask) {
     return { plan, kind, i: plan.points.indexOf(p) };
   }
   while (list.filter(o => o.type === what).length < ask.n) {
-    const extra = { type: what, w: ITEMS[what].w, d: ITEMS[what].d, x: plan.w / 2, y: plan.l / 2, rot: 0, fresh: true };
+    const twin = list.find(o => o.type === what) || ITEMS[what]; // вторая такая же, как первая
+    const extra = { type: what, w: twin.w, d: twin.d, x: plan.w / 2, y: plan.l / 2, rot: 0, fresh: true };
     list.push(extra);
     if (list.filter(o => o.type === what).length > 1) { const spot = findPlace(plan, room, extra); if (spot) move(plan, extra, spot); }
   }
@@ -280,8 +284,8 @@ const weight = (list, views) => list.reduce((s, i) => s + ({ fact: 5, must: 5, o
  * own: план, как просит клиент. advice: {plan, kind, i, key, vars} или null, если лучшего варианта нет.
  */
 export function judge(plan, room, ask) {
-  const first = judgeOne(plan, room, ask), other = { shower: 'bath', bath: 'shower' }[ask.what];
-  // Ванна и душ редко помещаются вместе: просят одно, значит, вместо другого
+  const first = judgeOne(plan, room, ask), other = { shower: 'bath', bath: 'shower', ...(room === 'kids' && { crib: 'bed', bunk: 'bed' }) }[ask.what];
+  // Ванна и душ редко помещаются вместе: просят одно, значит, вместо другого. Так же с кроватями в детской
   if (!other || ask.where === 'remove' || first.own.missing || !first.issues.length || !plan.items.some(it => it.type === other && !it.asked) || plan.items.some(it => it.type === ask.what)) return first;
   const second = judgeOne({ ...plan, items: plan.items.filter(it => it.type !== other) }, room, ask);
   const left = v => (v.advice ? v.advice.left : weight(v.issues, v.looks));

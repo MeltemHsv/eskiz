@@ -134,12 +134,21 @@ function walk({ nx, ny, field }, starts, half) {
   return queue.map(at);
 }
 
+/** Чем считать комнату в нормах: ванная без унитаза может быть меньше, спальня на одного тоже.
+ *  Отдельной строки для детской в прочитанных документах нет, поэтому это спальня на столько человек, сколько в ней спальных мест. */
+const SLEEPS = { bed: it => (it.w >= 1.3 ? 2 : 1), crib: () => 1, bunk: () => 2 };
+function normName(room, items) {
+  const kids = room === 'kids', base = kids ? 'bedroom' : room, plain = base[0].toUpperCase() + base.slice(1);
+  const beds = items.reduce((s, it) => s + (SLEEPS[it.type]?.(it) || 0), 0), wide = items.some(it => SLEEPS[it.type]?.(it) === 2);
+  const small = kids ? beds < 2 : room === 'bedroom' ? beds && !wide : room === 'bathroom' && !items.some(it => it.type === 'toilet');
+  return { plain, name: plain + (small ? '1' : '') };
+}
+
 /** Нормы, которые для этого плана проверялись и выполнены: [{key, rule, have}]. have есть только там, где оно одно на комнату. */
 export function passedRules(plan, room) {
   const { rules, issues } = checkPlan(plan, room), wet = room === 'bathroom', has = type => plan.items.some(it => it.type === type);
   const failed = new Set(issues.map(it => it.key)), doors = plan.openings.filter(o => o.type === 'door'), height = plan.h || ROOM_H;
-  const single = has('bed') && !plan.items.some(it => it.type === 'bed' && it.w >= 1.3);
-  const plain = room[0].toUpperCase() + room.slice(1), name = plain + ((room === 'bedroom' && single) || (wet && !has('toilet')) ? '1' : '');
+  const { plain, name } = normName(room, plan.items);
   const doorRule = (wet && rules.doorBathroom) || rules.door;
   const list = [
     ['area' + name, 'area', true, floorArea(plan)], ['width' + (wet ? plain : name), 'width', true, Math.min(plan.w, plan.l)],
@@ -147,7 +156,7 @@ export function passedRules(plan, room) {
     ['glazing', 'glazing', !wet, plan.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w * windowHeight(height), 0) / floorArea(plan)],
     [wet && rules.doorBathroom ? 'doorBathroom' : 'door', 'door', doors.length, Math.min(...doors.map(o => o.w)) - (doorRule?.opening ? 0 : LEAF)],
     ['nib', 'nib', doors.some(o => (o.swing || 'in') === 'in')], ['path', 'path', doors.length], ['turn', 'turn', true],
-    ['bedSide', 'bedSide', has('bed')], ['bedFoot', 'bedFoot', has('bed')], ['wardrobe', 'wardrobe', has('wardrobe')], ['kitchen', 'kitchen', has('kitchen')],
+    ['bedSide', 'bedSide', has('bed') || has('bunk') || has('crib')], ['bedFoot', 'bedFoot', has('bed') || has('bunk')], ['wardrobe', 'wardrobe', has('wardrobe')], ['kitchen', 'kitchen', has('kitchen')],
     ['coffee', 'coffee', has('sofa') && has('coffee')], ['chair', 'chair', has('dining') && has('chair')],
     ['wcFront', 'wcFront', has('toilet')], ['wcSide', 'wcSide', has('toilet')], ['basinFront', 'basinFront', has('basin')], ['bathFront', 'bathFront', has('bath')], ['shower', 'shower', has('shower')],
   ];
@@ -163,9 +172,7 @@ export function checkPlan(plan, room, only, limit = Infinity) {
   const solid = items.filter(it => it.type !== 'rug');
 
   // ---------- комната ----------
-  const single = room === 'bedroom' && items.some(it => it.type === 'bed') && !items.some(it => it.type === 'bed' && it.w >= 1.3);
-  const wet = room === 'bathroom', plain = room[0].toUpperCase() + room.slice(1);
-  const name = plain + (single || (wet && !items.some(it => it.type === 'toilet')) ? '1' : ''); // ванная без унитаза может быть меньше
+  const wet = room === 'bathroom', { plain, name } = normName(room, items);
   const area = rules['area' + name], width = rules['width' + (wet ? plain : name)], height = plan.h || ROOM_H;
   const low = wet ? rules.heightBathroom : rules.height, doorRule = (wet && rules.doorBathroom) || rules.door;
   const floor = floorArea(plan);
@@ -226,16 +233,17 @@ export function checkPlan(plan, room, only, limit = Infinity) {
     return false;
   };
   for (const it of items) {
-    if (it.type === 'bed' && rules.bedSide) {
+    if (['bed', 'bunk'].includes(it.type) && rules.bedSide) {
       const { v, sides } = rules.bedSide, need = it.w < 1.3 ? 1 : sides;
       const free = ['left', 'right'].map(side => ({ side, have: space(it, side, rules.bedSide, ['night', 'lamp']) })).sort((a, b) => b.have - a.have);
       const short = free.slice(0, need).filter(s => s.have < v - 0.015);
       if (short.length) add('bedSide', rules.bedSide, { have: short.at(-1).have, need: v }, { zone: strip(it, short.at(-1).side, v) });
     }
-    if (it.type === 'bed' && rules.bedFoot) {
+    if (['bed', 'bunk'].includes(it.type) && rules.bedFoot) {
       const { atWall } = rules.bedFoot, byWall = atWall && it.w < 1.3 && ['left', 'right'].some(side => gap({ ...plan, items: [it] }, it, side, 0.1, []) < 0.1);
       room4('bedFoot', it, 'front', byWall ? { ...rules.bedFoot, v: atWall, low: 0 } : rules.bedFoot);
     }
+    if (it.type === 'crib') room4('bedSide', it, 'front', rules.bedSide);
     if (it.type === 'wardrobe') room4('wardrobe', it, 'front', rules.wardrobe);
     if (it.type === 'kitchen') room4('kitchen', it, 'front', rules.kitchen, ['chair']);
     if (it.type === 'toilet') {
@@ -306,7 +314,7 @@ export function checkPlan(plan, room, only, limit = Infinity) {
   if (rules.path && doors.length && !issues.some(i => i.key === 'doorway')) {
     const half = rules.path.v / 2, cells = walk(map, doors.map(o => wallPoint(plan, o, 0, half)), half);
     const near = test => cells.some(([x, y]) => test(x, y));
-    const lost = items.filter(it => ['sofa', 'bed', 'wardrobe', 'desk', 'kitchen', 'dining', 'shelf'].includes(it.type) && !near((x, y) => away(it, x, y) <= half + 0.35)).map(it => it.type);
+    const lost = items.filter(it => ['sofa', 'bed', 'crib', 'bunk', 'wardrobe', 'desk', 'kitchen', 'dining', 'shelf'].includes(it.type) && !near((x, y) => away(it, x, y) <= half + 0.35)).map(it => it.type);
     if (rules.path.window) for (const o of windows) {
       const [a, b] = wallPoint(plan, o, 0, 0);
       if (!near((x, y) => Math.hypot(x - a, y - b) <= half + o.w / 2)) lost.push('window');

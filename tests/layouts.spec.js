@@ -4,6 +4,7 @@ const { test, expect } = require('@playwright/test');
 const SIZES = {
   living: [[3, 4], [3.5, 5], [4, 3.5], [4, 6], [5, 4], [7, 5], [7, 7]], bedroom: [[2.5, 3.5], [3, 3], [3, 4], [4.2, 4], [5, 4], [5, 3]],
   kitchen: [[2.6, 3], [3, 3], [3, 4.5], [4, 3], [5, 3.8], [6, 4]], office: [[2.5, 3], [3, 3], [3.8, 3.4], [5, 4]],
+  kids: [[2.5, 3.5], [3, 3], [3, 4], [3.4, 3.6], [4, 3], [4, 5], [5, 4]],
   bathroom: [[1.5, 2], [1.7, 1.7], [1.7, 2.4], [2, 2], [2.4, 2.2], [3, 2.5]],
 };
 const ROOM_ONLY = ['area', 'width', 'height']; // furniture can't change these
@@ -70,7 +71,7 @@ test('chairs stay around a dining table of another size', async () => {
 
 test('sockets do not pile up along a wall that stays behind furniture', async () => {
   const { typical } = await import('../layouts.js'), { placePower } = await import('../power.js');
-  for (const room of ['living', 'bedroom', 'kitchen', 'office']) for (const [w, l] of SIZES[room]) {
+  for (const room of ['living', 'bedroom', 'kids', 'kitchen', 'office']) for (const [w, l] of SIZES[room]) {
     const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical(room, { w, l }) };
     const count = placePower(plan, room).filter(p => p.type === 'socket').length;
     expect(count, `${room} ${w} x ${l} m`).toBeLessThanOrEqual(Math.ceil((w + l) * 2 / 3) + (room === 'kitchen' ? 6 : 3));
@@ -103,4 +104,23 @@ test('a sofa asked for in a narrow room does not go through the walls', async ()
   const plan = { w: 1.5, l: 6, h: 2.75, std: 'az', points: [], ...typical('office', { w: 1.5, l: 6 }) };
   const sofa = judgeAll(plan, 'office', [parseAsk('Sofa by the window', 'office')]).plan.items.find(it => it.type === 'sofa');
   expect(sofa.rot % 180 ? sofa.d : sofa.w).toBeLessThanOrEqual(1.5);
+});
+
+test("a children's room is checked as a bedroom for as many people as sleep there", async () => {
+  const { typical } = await import('../layouts.js'), { checkPlan } = await import('../check.js'), { ITEMS } = await import('../catalog.js');
+  const plan = { w: 3, l: 3, h: 2.75, std: 'az', points: [], ...typical('kids', { w: 3, l: 3 }) }; // 9 m²: enough for one child (8), not for two (10)
+  const area = p => checkPlan(p, 'kids').issues.filter(i => i.key === 'area').map(i => i.vars.need);
+  expect(area(plan)).toEqual([]);
+  expect(area({ ...plan, items: plan.items.map(it => (it.type === 'bed' ? { ...it, ...ITEMS.bunk, type: 'bunk' } : it)) })).toEqual([10]);
+});
+
+test('a crib or a bunk bed takes the place of the bed in a small room for a child', async () => {
+  const { typical } = await import('../layouts.js'), { judgeAll, parseAsk } = await import('../wishes.js'), { checkPlan } = await import('../check.js');
+  const plan = { w: 3.4, l: 3.6, h: 2.75, std: 'az', points: [], ...typical('kids', { w: 3.4, l: 3.6 }) };
+  for (const [line, type] of [['Baby crib in the corner', 'crib'], ['Место для колыбели', 'crib'], ['Beşik lazımdır', 'crib'], ['Двухъярусная кровать', 'bunk'], ['İki mərtəbəli çarpayı', 'bunk']]) {
+    const result = judgeAll(plan, 'kids', [parseAsk(line, 'kids')]).plan;
+    expect(result.items.filter(it => ['bed', 'crib', 'bunk'].includes(it.type)).map(it => it.type), line).toEqual([type]);
+    expect(checkPlan(result, 'kids').issues, line).toEqual([]);
+  }
+  expect(parseAsk('Two beds', 'kids')).toMatchObject({ what: 'bed', n: 2 });
 });

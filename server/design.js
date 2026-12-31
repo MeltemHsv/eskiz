@@ -17,13 +17,13 @@ export function choices(types) {
   return { ...out, ...DECOR };
 }
 
-const prompt = ({ room, w, l, style, wishes, avoid }, types, fields, wet) => `You are an experienced interior designer. Propose four clearly different designs for one ${room === 'living' ? 'living room' : room}, ${w} by ${l} m, in ${STYLE_HINTS[style] || style} style. The furniture plan is fixed: ${types.join(', ')}. You choose the models, colours and finishes.
+const prompt = ({ room, w, l, style, wishes, avoid }, types, fields, wet) => `You are an experienced interior designer. Propose four clearly different designs for one ${{ living: 'living room', kids: "children's room", office: 'home office' }[room] || room}, ${w} by ${l} m, in ${STYLE_HINTS[style] || style} style. The furniture plan is fixed: ${types.join(', ')}. You choose the models, colours and finishes.
 
 The client's wishes, in key words: ${wishes.join(', ') || 'none'}
 Follow every one of them in all four designs. "no" before a word means the client does not want it. For pets, children and washable choose hard-wearing, easy-care materials.
 ${avoid.length ? `Already shown, propose something else: ${JSON.stringify(avoid)}\n` : ''}
 Rules:
-- The four designs must differ in mood, palette, wall finish and furniture shapes, not only in colour. Use a different ${types.includes('sofa') ? 'sofa' : types.includes('bed') ? 'bed' : 'main piece'} in each.
+${room === 'kids' ? "- A child lives here for years: calm walls, hard-wearing fabrics, one or two gentle colours in textiles. No cartoon themes, and no pink-for-girls or blue-for-boys pairs.\n" : ''}- The four designs must differ in mood, palette, wall finish and furniture shapes, not only in colour. Use a different ${types.includes('sofa') ? 'sofa' : types.includes('bed') ? 'bed' : 'main piece'} in each.
 - All four stay recognisable as the style, but avoid its most obvious clichés in at least two of them. Every design needs one clear idea.
 - These are real rooms that will be built, not illustrations. Use muted, slightly greyed colours like on a paint or fabric chart, never pure or bright ones. Each room has neutrals, one timber tone and at most one other colour, about 60, 30 and 10 percent. pop appears only in small textiles and stays in harmony with accent.
 - Sofa, rug and walls of a room with a coloured accent stay neutral or in the same colour family.
