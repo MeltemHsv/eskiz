@@ -39,6 +39,8 @@ Open <http://localhost:8080>. To try it without a drawing, press "Start a meetin
 - With Python instead of Node.js, skip both `npm` commands, run `python3 -m http.server 8080` and open the same address.
 - Opening `index.html` by double-clicking does not work: browsers block the app's modules on `file://` pages.
 - The app loads three.js from jsDelivr, and furniture models and materials from [Poly Haven](https://polyhaven.com) (CC0). If Poly Haven is unavailable, furniture is drawn as simple shapes.
+- `view-day.jpg` and `view-evening.jpg`, the view behind the windows, are crops of the Poly Haven panoramas `urban_street_01` and `neuer_zollhof` (CC0).
+- `lighting.js` lights the quick pictures: it draws the room many times with the light sources slightly moved and takes the average, which gives soft shadows, sun from the window and light bounced off walls. It stops after about 6 seconds, so slow graphics get fewer passes.
 
 ## Test
 
