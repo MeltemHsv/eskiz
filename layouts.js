@@ -137,6 +137,19 @@ function* office(w, l, glass) {
     yield { items, openings: [['window', 3, l / 2, win], ['door', 1, door, 0.9]], less: (1.4 - desk) * 3 + (3 - extra) * 0.8 };
   }
 }
+function* balcony(w, l) {
+  // Сидят у торцов, у окна столик и растения, у стены комнаты ничего: там дверь
+  const glazing = Math.max(0.6, w - 0.3), deep = l - 0.06;
+  for (const [cw, cd] of [[0.75, 0.8], [0.7, 0.7], [0.6, 0.6]]) for (const seats of [2, 1]) for (const table of [0.5, 0.4, 0]) for (const plants of [2, 1, 0]) for (const y of [l / 2, cw / 2 + 0.04]) for (const door of [w / 2, w - 0.6]) {
+    if (cw > deep || w < seats * (cd + 0.1)) continue;
+    const items = [['armchair', cd / 2 + 0.06, y, 270, cw, cd]];
+    if (seats > 1) items.push(['armchair', w - cd / 2 - 0.06, y, 90, cw, cd]);
+    if (table) items.push(['coffee', cd + 0.12 + table / 2, table / 2 + 0.05, 0, table, table]);
+    if (plants) items.push(['plant', seats > 1 ? w - cd - 0.36 : w - 0.26, 0.26, 0, 0.4, 0.4]);
+    if (plants > 1) items.push(['plant', seats > 1 ? w - cd - 0.8 : w - 0.72, 0.24, 0, 0.35, 0.35]);
+    yield { items, openings: [['window', 0, w / 2, glazing], ['door', 2, door, 0.9, 'out']], less: (0.8 - cd) * 3 + (2 - seats) * 1.5 + (0.5 - table) * 2 + (2 - plants) * 0.4 + (door === w / 2 ? 0 : 0.1) };
+  }
+}
 function* bathroom(w, l) {
   // Мокрая зона у дальней стены, унитаз сбоку, раковина напротив двери или рядом с ней
   const wet = [['bath', 1.7, 0.75], ['bath', 1.6, 0.7], ['bath', 1.5, 0.7], ['shower', 1.2, 0.8], ['shower', 0.9, 0.9], ['shower', 0.8, 0.8]];
@@ -154,7 +167,7 @@ function* bathroom(w, l) {
       yield { items: [...items, ...pair], openings: [['door', 2, t, door, 'out']], less: n * 0.8 + (washer ? 0 : 1.2) + (0.6 - basin) * 2 + (door < 0.9 ? 0.1 : 0) };
   }
 }
-const SCHEMES = { living, bedroom, kids, hall, kitchen, office, bathroom };
+const SCHEMES = { living, bedroom, kids, hall, balcony, kitchen, office, bathroom };
 
 function cost(plan, room, less) {
   const { issues } = checkPlan(plan, room);
@@ -173,7 +186,7 @@ const real = issues => issues.filter(i => !ROOM_ONLY.includes(i.key));
 export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, built = []) {
   const plan = p => ({ w, l, h, std, own, points: [], openings: p.openings.map(o => insideWall({ w, l }, o)), items: [...p.items.filter(it => it.type !== 'rug' || Math.min(it.w, it.d) >= 0.8).map(it => inside({ w, l }, it)), ...built] }); // ковёр уже 80 см не ковёр
   const out = p => ({ items: p.items.filter(it => !built.includes(it)), openings: p.openings });
-  const glass = ['bathroom', 'hall'].includes(room) ? 0 : daylight(w, l, h), base = ROOMS[room].layout(w, l), first = plan({ items: base.items.map(thing), openings: base.openings.map(hole) });
+  const glass = ['bathroom', 'hall', 'balcony'].includes(room) ? 0 : daylight(w, l, h), base = ROOMS[room].layout(w, l), first = plan({ items: base.items.map(thing), openings: base.openings.map(hole) });
   const lit = first.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w, 0) >= glass - 0.005;
   if (lit && Math.max(w, l) <= 1.35 * Math.max(ROOMS[room].w, ROOMS[room].l) && !(room === 'living' && (l > 4.7 || w >= 6)) && !real(checkPlan(first, room).issues).length) return out(first);
   let best = null;

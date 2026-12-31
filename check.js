@@ -134,8 +134,8 @@ function walk({ nx, ny, field }, starts, half) {
   return queue.map(at);
 }
 
-const DIM = ['bathroom', 'hall']; // окно не обязательно
-const lowKey = (rules, room) => (room === 'bathroom' ? 'heightBathroom' : room === 'hall' && rules.heightHall ? 'heightHall' : 'height');
+const DIM = ['bathroom', 'hall', 'balcony']; // света по норме не требуется
+const lowKey = (rules, room) => (room === 'balcony' ? '' : room === 'bathroom' ? 'heightBathroom' : room === 'hall' && rules.heightHall ? 'heightHall' : 'height');
 /** Чем считать комнату в нормах: ванная без унитаза может быть меньше, спальня на одного тоже.
  *  Отдельной строки для детской в прочитанных документах нет, поэтому это спальня на столько человек, сколько в ней спальных мест. */
 const SLEEPS = { bed: it => (it.w >= 1.3 ? 2 : 1), crib: () => 1, bunk: () => 2 };

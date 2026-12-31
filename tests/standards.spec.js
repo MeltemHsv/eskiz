@@ -5,7 +5,7 @@ const cdn = `https://cdn.jsdelivr.net/npm/three@${threeVersion}/`;
 
 const SIZES = {
   living: [[3.5, 5], [5, 4], [6, 5]], bedroom: [[3, 4], [3.5, 4], [5, 4]], kitchen: [[3, 3], [5, 3.8], [3, 4.5]],
-  hall: [[2, 3], [4, 1.8]], kids: [[3, 3], [3.4, 3.6], [4, 5]], office: [[3, 3], [3.8, 3.4]], bathroom: [[1.7, 2.4], [2.4, 2.2], [3, 2.5]],
+  balcony: [[3.6, 1.5], [1.5, 4]], hall: [[2, 3], [4, 1.8]], kids: [[3, 3], [3.4, 3.6], [4, 5]], office: [[3, 3], [3.8, 3.4]], bathroom: [[1.7, 2.4], [2.4, 2.2], [3, 2.5]],
 };
 const load = async () => ({ ...await import('../layouts.js'), ...await import('../arrange.js'), ...await import('../check.js') });
 const room = (typical, type, w, l) => ({ w, l, h: 2.75, std: 'az', points: [], ...typical(type, { w, l }) });

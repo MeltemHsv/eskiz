@@ -7,7 +7,7 @@ import { askTwice } from './retry.js';
 const ITEMS = Object.keys(CATALOG), OPENINGS = Object.keys(GAPS);
 const FACING = ['up', 'right', 'down', 'left'];
 // Пояснения для ИИ там, где одного ключа каталога мало
-const ROOM_HINTS = { living: 'living room', office: 'home office', kids: "children's room", hall: 'entrance hall or corridor' };
+const ROOM_HINTS = { living: 'living room', office: 'home office', kids: "children's room", hall: 'entrance hall or corridor', balcony: 'glazed balcony' };
 const ITEM_HINTS = {
   coat: 'coat rack with hooks, often with a shoe bench', console: 'narrow console table, often under a mirror', bed: 'single or double bed', crib: 'baby cot with bars', bunk: 'bunk bed, two beds one above the other', toys: 'low toy chest or toy storage', coffee: 'coffee table', tv: 'TV or TV unit', night: 'bedside table', wardrobe: 'closet', shelf: 'bookcase', dining: 'dining table',
   kitchen: 'kitchen units', lamp: 'floor lamp', toilet: 'WC, often an oval with a cistern', basin: 'washbasin, with or without a cabinet',

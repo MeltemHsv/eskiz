@@ -50,7 +50,7 @@ function uncovered(plan) {
 /** Сколько розеток нужно по правилам разных стран и хватает ли их на плане. */
 export function socketNeeds(plan, room) {
   const have = (plan.points || []).filter(p => p.type === 'socket').length, area = plan.w * plan.l, kitchen = room === 'kitchen';
-  if (room === 'bathroom') return { have, rows: [{ key: 'az', ok: null }] }; // числа для ванной в прочитанных документах нет
+  if (room === 'bathroom' || room === 'balcony') return { have, rows: [{ key: 'az', ok: null }] }; // числа для ванной и балкона в прочитанных документах нет
   if (room === 'hall') return { have, rows: [{ key: 'az', ok: null }, { key: 'ru', n: Math.max(1, Math.ceil(area / 10 - 0.001)), ok: have >= Math.max(1, Math.ceil(area / 10 - 0.001)) }] }; // SP 256, 15.28: одна на каждые 10 м²
   const ru = kitchen ? 4 : Math.ceil(loop(plan) / 3 - 0.001);
   const fr = { kitchen: area > 4 ? 6 : 3, bedroom: 3, kids: 3, office: 1, living: area > 28 ? 7 : Math.max(5, Math.ceil(area / 4 - 0.001)) }[room];

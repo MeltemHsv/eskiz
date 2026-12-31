@@ -282,7 +282,7 @@ function drawTalk() {
   $('talkLead').textContent = t(reading ? 'plan.leadReading' : 'talk.lead');
   $('talkCheck').disabled = reading || !askLines().length;
   $('talkStd').value = state.plan.std;
-  $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable', kids: 'crib', hall: 'mirror' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
+  $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable', kids: 'crib', hall: 'mirror', balcony: 'plant' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
   const count = kind => list.filter(v => verdictState(v) === kind).length, bad = count('bad'), unsure = count('ask');
   $('talkSum').textContent = list.length ? [t(bad ? 'talk.sum' : 'talk.sumOk', { n: bad, all: list.length }), unsure ? t('talk.sumAsk', { n: unsure }) : ''].join(' ').trim() : '';
   $('verdicts').innerHTML = list.map(verdictMarkup).join('');
@@ -753,11 +753,11 @@ function drawCheck({ rules, issues }) {
     return `<label for="${id}">${t('rule.' + k)}, ${unit}</label><input id="${id}" type="number" min="0" step="any" inputmode="decimal" data-own="${k}" value="${v ? Math.round(v * (area ? 1 : 100) * 10) / 10 : ''}">`;
   }).join('');
 }
-const lightSummary = () => t('light.sum', { lux: LIGHT[state.room].lux, lm: num(lumens(state.room, roomArea())), k: LIGHT[state.room].kelvin });
+const lightSummary = () => t(LIGHT[state.room].lux ? 'light.sum' : 'light.tone', { lux: LIGHT[state.room].lux, lm: LIGHT[state.room].lux && num(lumens(state.room, roomArea())), k: LIGHT[state.room].kelvin });
 function drawLight() {
   const { layers, at } = LIGHT[state.room];
   $('lightTitle').textContent = t('light.h', { room: roomName() });
-  $('lightSum').textContent = `${lightSummary()} (${at})`;
+  $('lightSum').textContent = lightSummary() + (at ? ` (${at})` : '');
   $('lightLayers').innerHTML = layers.map(k => `<div><dt>${t('light.' + k)}</dt><dd>${t(`light.${state.room}.${k}`)}</dd></div>`).join('');
   $('lightSources').innerHTML = LIGHT_SOURCES.map(([name, url]) => `<a href="${url}" target="_blank" rel="noopener">${name}</a>`).join(' ');
 }

@@ -37,7 +37,7 @@ const FURNITURE = [
 ];
 const furnitureOf = name => FURNITURE.find(([, re]) => re.test(plain(name)))?.[0];
 const LABELS = [
-  ['bathroom', /bath|\bwc\b|ванн|сануз|hamam|banyo|\bvanna|sanitar/], ['kitchen', /kitchen|кух[он]|mutfak|metbex/], ['hall', /\bhall(way)?\b|corridor|entrance|entry|прихож|коридор|холл|dehliz|koridor|\bantre|\bgiris|\bhol\b/], ['kids', /kids|child|nursery|детск|\busaq|\bcocuk/], ['bedroom', /bed ?room|спальн|yatak|yataq/],
+  ['bathroom', /bath|\bwc\b|ванн|сануз|hamam|banyo|\bvanna|sanitar/], ['kitchen', /kitchen|кух[он]|mutfak|metbex/], ['hall', /\bhall(way)?\b|corridor|entrance|entry|прихож|коридор|холл|dehliz|koridor|\bantre|\bgiris|\bhol\b/], ['balcony', /balcon|loggia|балкон|лоджи|\bbalkon|lociya|eyvan/], ['kids', /kids|child|nursery|детск|\busaq|\bcocuk/], ['bedroom', /bed ?room|спальн|yatak|yataq/],
   ['office', /office|study|кабинет|\bofis|calisma|kabinet|\bis otagi/], ['living', /living|lounge|гостин|(^| )зал( |$)|salon|oturma|qonaq/],
 ];
 
