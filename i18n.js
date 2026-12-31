@@ -47,6 +47,7 @@ const T = {
   'brief.size': ['Dimensions, m', 'Размеры, м', 'Ölçülər, m'],
   'brief.w': ['Width', 'Ширина', 'En'],
   'brief.l': ['Length', 'Длина', 'Uzunluq'],
+  'brief.range': ['Enter a size from {min} to {max} m.', 'Введите размер от {min} до {max} м.', '{min} ilə {max} m arasında ölçü yazın.'],
   'brief.h': ['Ceiling height', 'Высота потолка', 'Tavanın hündürlüyü'],
   'brief.style': ['Style', 'Стиль', 'Üslub'],
   'brief.about': ['About the meeting', 'О встрече', 'Görüş haqqında'],

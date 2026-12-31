@@ -344,9 +344,9 @@ textarea { width: 100%; resize: vertical; }
 .check h3 { font-size: 1rem; margin: 16px 0 2px; }
 .lands button { min-height: 40px; padding: 6px 11px; font-size: .9rem; }
 .lands button[aria-pressed=true] { border-color: var(--pencil); box-shadow: 0 0 0 1px var(--pencil); }
-.lands li { padding-left: 26px; }
+.lands li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding-left: 26px; }
 .lands li::before { top: 14px; }
-.lands span { display: block; margin-top: 4px; }
+.lands span { flex: 0 1 auto; color: var(--soft); }
 
 /* ---------- пожелания клиента ---------- */
 .talk-label { display: block; font-weight: 600; margin-bottom: 8px; }
@@ -547,7 +547,6 @@ input[type=range] { accent-color: var(--accent); }
   #steps button:not([aria-current]) { padding: 4px; }
   .paper { overflow-x: auto; }
   #sheetSvg { width: 860px; max-height: none; touch-action: auto; }
-  #sheetScroll { --l: 0px; --r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); } /* бледный край: чертёж листается вбок */
   #steps button[aria-current] { flex: 0 1 auto; gap: 6px; padding: 4px 10px 4px 4px; font-size: .9rem; }
   .pitch h1 { font-size: 2.3rem; }
   .first .pitch { padding-block: clamp(8px, 2vh, 28px) 18px; }
@@ -559,6 +558,11 @@ input[type=range] { accent-color: var(--accent); }
   .planner aside { display: contents; }
   .styles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .talk-std { min-width: 0; }
+  .lands .clean span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* галочки достаточно, текст читает экранный диктор */
+  .sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .sizes input { width: 100%; }
+  .sizes label { align-content: end; }
+  .sum-doc dl, .offer-doc dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
   .talk-std select { flex: 1 1 100%; width: 100%; }
   .planner aside > * { order: 3; }
   .planner .board { order: 0; min-width: 0; }
@@ -592,10 +596,13 @@ input[type=range] { accent-color: var(--accent); }
 @media (max-width: 820px) { #detail .detail > div:first-child { display: contents; } #tweaks { order: 1; } #detailInfo { order: 2; margin-top: 0; } }
 .sum-doc > h3 { margin: 32px 0 8px; font-size: 1.25rem; }
 .sum-doc h2 { margin-top: 0; }
+.empty { grid-column: 1 / -1; margin: 0; padding: clamp(28px, 6vw, 64px) 24px; border-radius: var(--r); background: var(--paper); color: var(--soft); text-align: center; }
 .sum-top { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
 .sum-top img { display: block; width: 100%; border-radius: var(--r2); }
 .sum-doc .mats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 0; }
 .mats i { display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; border: 1px solid var(--edge); background: var(--c); vertical-align: -3px; print-color-adjust: exact; }
+.swipe { --l: 0px; --r: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l) calc(100% - var(--r)), transparent); } /* бледный край: чертёж листается вбок */
+@media print { .swipe { -webkit-mask-image: none; mask-image: none; } .sum-busy { display: none; } }
 .sum-draw { overflow-x: auto; background: #fff; border-radius: var(--r2); }
 .sum-draw svg { display: block; width: 100%; min-width: 760px; }
 .sum-doc .tell li { max-width: 80ch; }
@@ -605,6 +612,13 @@ input[type=range] { accent-color: var(--accent); }
 #summary > .actions { flex-direction: row; }
 #sumNotes { margin-top: 24px; }
 @container (max-width: 620px) { .sum-top { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  .sum-doc h3 { break-after: avoid; }
+  #sheet .sum-doc dl { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; }
+  #sheet .sum-doc .mats { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 12px; }
+  #sheet .sum-top { gap: 18px; margin-top: 16px; }
+  #sheet .offer-doc:not(.sum-doc) dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media print { .sum-draw svg { min-width: 0; } .sum-doc li, .sum-draw { break-inside: avoid; } #sheet .sum-top img { width: 100%; } }
 
 /* ---------- новый вид: крупный текст, картинка главная, одна синяя краска ---------- */
