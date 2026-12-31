@@ -1047,7 +1047,11 @@ const CORNERS = [[1, 1], [0, 1], [0, 0], [1, 0]]; // доли W и L
 const ACROSS = 72 * Math.PI / 180; // угол зрения по горизонтали
 
 // Направление взгляда: по диагонали комнаты, но так, чтобы ближние стены не попадали в кадр
-function lookTurn(w, l) {
+// Узкую комнату снимают вдоль: у диагонального кадра полкартинки занимала бы одна стена
+const narrow = plan => !isWet(plan) && Math.min(plan.w, plan.l) <= 2.2 && Math.max(plan.w, plan.l) >= 1.7 * Math.min(plan.w, plan.l);
+function lookTurn(plan) {
+  const { w, l } = plan;
+  if (narrow(plan)) return w > l ? 0.2 : Math.PI / 2 - 0.2;
   return Math.min(Math.PI / 4 + 0.05, Math.max(Math.PI / 4 - 0.05, Math.atan2(l, w)));
 }
 
@@ -1068,7 +1072,7 @@ function hitItem(it, x, z, dx, dz) {
 /** Место камеры для угла: если мебель закрывает вид, камера отходит вдоль одной из ближних стен.
  *  blocked: какая доля кадра закрыта вплотную стоящей мебелью. */
 function cameraSpot(plan, corner) {
-  const { w, l } = plan, [cx, cz] = CORNERS[corner], turn = lookTurn(w, l), rays = 36;
+  const { w, l } = plan, [cx, cz] = CORNERS[corner], turn = lookTurn(plan), rays = 36;
   let best = null;
   const attempt = (sx, sz) => {
     const x = cx ? w - 0.03 - sx : 0.03 + sx, z = cz ? l - 0.03 - sz : 0.03 + sz;
@@ -1078,7 +1082,7 @@ function cameraSpot(plan, corner) {
       let worst = 0;
       for (const it of plan.items) {
         if (it.type === 'rug') continue;
-        const reach = ITEMS[it.type].tall ? 2.2 : it.type === 'lamp' || it.type === 'plant' ? 1.2 : 0.7;
+        const reach = ITEMS[it.type].tall ? (narrow(plan) ? 1.2 : 2.2) : it.type === 'lamp' || it.type === 'plant' ? 1.2 : 0.7;
         worst = Math.max(worst, 1 - hitItem(it, x, z, dx, dz) / reach);
       }
       blocked += worst / rays;
@@ -1086,8 +1090,10 @@ function cameraSpot(plan, corner) {
     const cost = blocked + 0.06 * (sx + sz);
     if (!best || cost < best.cost - 1e-6) best = { x, z, blocked, cost };
   };
-  attempt(0, 0);
-  for (let s = 0.15; s <= 0.65 * Math.max(w, l); s += 0.15) {
+  const thin = narrow(plan);
+  if (thin) for (let s = 0; s <= 0.3 * Math.max(w, l); s += 0.15) for (const k of [0.3, 0.4, 0.5]) w > l ? attempt(s, k * l) : attempt(k * w, s); // у торца, не вплотную к стене
+  else attempt(0, 0);
+  if (!thin) for (let s = 0.15; s <= 0.65 * Math.max(w, l); s += 0.15) {
     if (s <= 0.65 * w) attempt(s, 0);
     if (s <= 0.65 * l) attempt(0, s);
   }
@@ -1098,17 +1104,20 @@ function cameraSpot(plan, corner) {
     let share = 0;
     for (let i = 0; i < rays; i++) {
       const a = turn + ((i + 0.5) / rays - 0.5) * ACROSS;
-      if (hitItem(it, best.x, best.z, (cx ? -1 : 1) * Math.cos(a), (cz ? -1 : 1) * Math.sin(a)) < (slim ? 1.45 : 1.6)) share += 1 / rays;
+      if (hitItem(it, best.x, best.z, (cx ? -1 : 1) * Math.cos(a), (cz ? -1 : 1) * Math.sin(a)) < (thin ? 0.75 : slim ? 1.45 : 1.6)) share += 1 / rays;
     }
     return share > (isBuilt(it) ? 0.25 : 0.07); // колонну прячем, только если она закрывает четверть кадра
   });
   return best;
 }
 // Угол, из которого высокие предметы меньше всего закрывают комнату, а окна видны.
-export const bestCorner = plan => cornerScores(plan).reduce((best, s, i, all) => (s > all[best] ? i : best), 0);
+export const bestCorner = plan => cornerScores(plan).map((s, i) => s + childish(plan, i) + (narrow(plan) ? 8 * framed(plan, i) : 0)).reduce((best, s, i, all) => (s > all[best] ? i : best), 0);
+// Детскую узнают по столу, игрушкам и кроватке: без них на картинке обычная спальня
+const CHILD = ['toys', 'crib', 'bunk'];
+const childish = (plan, i) => (plan.items.some(it => CHILD.includes(it.type)) ? 5 * framed({ ...plan, items: plan.items.filter(it => [...CHILD, 'desk'].includes(it.type)) }, i, cameraSpot(plan, i)) : 0);
 /** Углы от лучшего к худшему; здесь важно ещё и то, сколько мебели попадает в кадр. Явно неудачных углов в списке нет. */
 export function viewCorners(plan) {
-  const scores = cornerScores(plan).map((s, i) => s + 4 * framed(plan, i) + facing(plan, i)), order = [0, 1, 2, 3].sort((a, b) => scores[b] - scores[a]);
+  const scores = cornerScores(plan).map((s, i) => s + 4 * framed(plan, i) + facing(plan, i) + childish(plan, i)), order = [0, 1, 2, 3].sort((a, b) => scores[b] - scores[a]);
   return order.filter(i => scores[i] > scores[order[0]] - 2.5);
 }
 // Зеркало над умывальником видно, только если он повёрнут к камере
@@ -1119,8 +1128,8 @@ function facing(plan, corner) {
   return -Math.sin(a) * (x - it.x) + Math.cos(a) * (z - it.y) > 0.3 ? 1.5 : 0;
 }
 // Доля мебели, которая видна из угла: крупные предметы весят больше
-function framed(plan, corner) {
-  const { x, z } = cameraSpot(plan, corner), [cx, cz] = CORNERS[corner], turn = lookTurn(plan.w, plan.l);
+function framed(plan, corner, { x, z, hidden } = cameraSpot(plan, corner)) {
+  const [cx, cz] = CORNERS[corner], turn = lookTurn(plan);
   let seen = 0, all = 0;
   for (const it of plan.items) {
     if (it.type === 'rug') continue;
@@ -1128,7 +1137,7 @@ function framed(plan, corner) {
     for (const [u, v] of [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) {
       const px = it.x + u * it.w * c - v * it.d * s - x, pz = it.y + u * it.w * s + v * it.d * c - z;
       all += k;
-      if (Math.abs(Math.atan2(pz * (cz ? -1 : 1), px * (cx ? -1 : 1)) - turn) < ACROSS / 2) seen += k;
+      if (Math.abs(Math.atan2(pz * (cz ? -1 : 1), px * (cx ? -1 : 1)) - turn) < ACROSS / 2 && !hidden.includes(it)) seen += k;
     }
   }
   return all ? seen / all : 0;
@@ -1249,6 +1258,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
 
   const [cx, cz] = CORNERS[corner], spot = cameraSpot(plan, corner);
   const seen = [cz === 1, cx === 0, cz === 0, cx === 1]; // стены напротив камеры
+  if (narrow(plan)) seen[W > L ? (cz ? 2 : 0) : cx ? 1 : 3] = true; // при взгляде вдоль видна и ближняя длинная стена
   // акцентная стена: видимая, предпочтительно без окон
   const visible = [0, 1, 2, 3].filter(i => seen[i]);
   const windows = i => plan.openings.filter(o => o.wall === i).length;
@@ -1284,7 +1294,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     if (it.type === 'bed') g.userData.side = Math.min(...(it.rot % 180 ? [it.y, L - it.y] : [it.x, W - it.x]));
     if (it.type === 'kitchen') g.userData.parts = kitchenParts(it, plan);
     const a = it.rot * Math.PI / 180;
-    const fromBehind = -Math.sin(a) * (cx * W - it.x) + Math.cos(a) * (cz * L - it.y) < 0;
+    const fromBehind = -Math.sin(a) * ((narrow(plan) ? spot.x : cx * W) - it.x) + Math.cos(a) * ((narrow(plan) ? spot.z : cz * L) - it.y) < 0;
     const real = placeForm(g, it, m, style, fromBehind) || placeReal(g, it, m, style.key, fromBehind);
     const lamp = real ? real[0] : build[it.type](g, it.w, it.d, m, style.legs, fromBehind);
     g.position.set(it.x, 0, it.y);
@@ -1316,7 +1326,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   }
 
   // Камера стоит внутри комнаты. Угол зрения уже угла комнаты, поэтому ближние стены не попадают в кадр.
-  const aspect = width / height, turn = lookTurn(W, L);
+  const aspect = width / height, turn = lookTurn(plan);
   const camera = new THREE.PerspectiveCamera(2 * Math.atan(Math.tan(ACROSS / 2) / Math.max(aspect, 1.5)) * 180 / Math.PI, aspect, 0.05, 40);
   const vx = (cx ? -1 : 1) * Math.cos(turn), vz = (cz ? -1 : 1) * Math.sin(turn);
   // Как на снимках интерьеров: камера смотрит ровно, поэтому стены и двери не заваливаются. Чтобы был виден пол, кадр сдвинут вниз
