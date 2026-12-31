@@ -15,13 +15,14 @@ const GRADE = `
   vec3 filmGrain(vec3 c, vec2 px) { return c + (fract(52.9829189 * fract(dot(px + fract(sin(floor(px.y)) * 91.7) * 37.0, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.012; }`;
 const quadVertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-function guideMaterial(source, kind) {
+function guideMaterial(source, kind, i = 0) { // i: номер предмета, для него свой цвет
   const map = source.map ?? null;
   return new THREE.ShaderMaterial({
     side: source.side,
     defines: { [kind]: 1 },
     uniforms: {
       map: { value: map }, hasMap: { value: !!map }, uvT: { value: map ? map.matrix : new THREE.Matrix3() },
+      own: { value: new THREE.Vector3(i * 0.754878 % 1, i * 0.56984 % 1, i * 0.43016 % 1) },
       color: { value: source.color || new THREE.Color('#fff') }, cut: { value: source.alphaTest || 0 },
       light: { value: source.isShaderMaterial || source.isMeshBasicMaterial || !source.userData.sheer && source.emissive && source.emissive.r + source.emissive.g + source.emissive.b > 0 && (!source.emissiveMap || !source.color.getHex()) }, // лампы, экран и вид из окна не трогаем
     },
@@ -34,12 +35,14 @@ function guideMaterial(source, kind) {
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: `
-      uniform sampler2D map; uniform bool hasMap, light; uniform vec3 color; uniform float cut;
+      uniform sampler2D map; uniform bool hasMap, light; uniform vec3 color, own; uniform float cut;
       varying vec2 vUv; varying vec3 vN; varying float vD;
       void main() {
         vec4 t = hasMap ? texture2D(map, vUv) : vec4(1.0);
         if (t.a < cut) discard;
-        #ifdef SHAPE
+        #ifdef EDGES
+          gl_FragColor = vec4(own * 0.6 + normalize(vN) * (gl_FrontFacing ? 0.25 : -0.25) + 0.25, 1.0);
+        #elif defined(SHAPE)
           gl_FragColor = vec4(normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0), vD);
         #else
           gl_FragColor = light ? vec4(0.0) : vec4(t.rgb * color + 0.06, 1.0);
@@ -52,9 +55,9 @@ const target = (w, h, samples = 0) => new THREE.WebGLRenderTarget(w, h, {
   type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples,
 });
 
-export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n = 16) { // n: проходов сглаживания
-  const albedo = target(w, h), shape = target(w, h), a = target(w, h), b = target(w, h);
-  for (const [kind, rt] of [['ALBEDO', albedo], ['SHAPE', shape]]) {
+export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n = 16, traced = false) { // n: проходов сглаживания
+  const albedo = target(w, h), shape = target(w, h), a = target(w, h), b = target(w, h), edges = traced ? target(w, h) : null;
+  for (const [kind, rt] of [['ALBEDO', albedo], ['SHAPE', shape], ...(traced ? [['EDGES', edges]] : [])]) {
     const before = [], background = scene.background;
     scene.background = null;
     scene.traverse(o => {
@@ -62,7 +65,7 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
       before.push([o, o.material, o.visible]);
       if (o.material.transparent || o.material.colorWrite === false) { o.visible = false; return; } // стекло не мешает видеть рисунок за ним
       if (o.material.map?.matrixAutoUpdate) o.material.map.updateMatrix();
-      o.material = guideMaterial(o.material, kind);
+      o.material = guideMaterial(o.material, kind, before.length);
     });
     renderer.setClearColor(0, 0);
     if (kind === 'SHAPE') { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); } else {
@@ -192,34 +195,37 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
       }`,
   }));
 
-  // Край предмета зернится дольше всего: в точке смешаны две поверхности. Направление края берём из чистого рисунка материалов
-  // и усредняем картинку вдоль него: линия становится ровной, а поперёк остаётся резкой
-  const line = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { src: { value: null }, albedo: { value: albedo.texture }, px: { value: new THREE.Vector2(1 / w, 1 / h) } }, vertexShader: quadVertex,
+  // Край предмета зернится дольше всего: в точке смешаны две поверхности. Направление края берём из чистой карты предметов,
+  // а для границы солнца из самой картинки, и усредняем вдоль него: линия становится ровной, а поперёк остаётся резкой
+  const line = traced && new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { src: { value: null }, edges: { value: edges.texture }, px: { value: new THREE.Vector2(1 / w, 1 / h) }, self: { value: false } }, vertexShader: quadVertex,
     fragmentShader: `
-      uniform sampler2D src, albedo; uniform vec2 px; varying vec2 vUv;
-      vec4 look(vec2 at) { vec4 k = texture2D(albedo, vUv + at * px); return vec4(sqrt(k.rgb), k.a); }
+      uniform sampler2D src, edges; uniform vec2 px; uniform bool self; varying vec2 vUv;
+      vec3 look(vec2 at) { return self ? sqrt(max(texture2D(src, vUv + at * px).rgb, 0.0)) : texture2D(edges, vUv + at * px).rgb; }
       void main() {
-        vec4 c = texture2D(src, vUv), me = look(vec2(0.0)), gx = vec4(0.0), gy = vec4(0.0);
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          vec4 q = look(vec2(float(x), float(y)));
-          gx += q * float(x) * (y == 0 ? 2.0 : 1.0); gy += q * float(y) * (x == 0 ? 2.0 : 1.0);
+        vec4 c = texture2D(src, vUv); vec3 me = look(vec2(0.0)), q[25];
+        for (int i = 0; i < 25; i++) q[i] = look(vec2(float(i % 5 - 2), float(i / 5 - 2)));
+        float xx = 0.0, yy = 0.0, xy = 0.0; // главное направление перепадов вокруг точки
+        for (int y = 1; y < 4; y++) for (int x = 1; x < 4; x++) {
+          int i = y * 5 + x; vec3 gx = q[i + 1] - q[i - 1], gy = q[i + 5] - q[i - 5];
+          float k = x == 2 && y == 2 ? 2.0 : 1.0; xx += k * dot(gx, gx); yy += k * dot(gy, gy); xy += k * dot(gx, gy);
         }
-        float xx = dot(gx, gx), yy = dot(gy, gy), xy = dot(gx, gy), force = sqrt(xx + yy); // главное направление по всем каналам
-        if (force < 0.12) { gl_FragColor = c; return; }
+        float force = sqrt(xx + yy), clear = length(vec2(xx - yy, 2.0 * xy)) / max(xx + yy, 1e-6);
+        float use = self ? smoothstep(0.35, 0.7, force) * smoothstep(0.5, 0.8, clear) : smoothstep(0.08, 0.2, force) * smoothstep(0.35, 0.7, clear);
+        if (use <= 0.0) { gl_FragColor = c; return; }
         float turn = 0.5 * atan(2.0 * xy, xx - yy);
         vec2 along = vec2(-sin(turn), cos(turn));
         vec3 sum = c.rgb; float total = 1.0;
-        for (int i = -5; i <= 5; i++) {
+        for (int i = -7; i <= 7; i++) {
           if (i == 0) continue;
-          vec2 at = along * float(i); vec4 d = look(at) - me;
-          float k = exp(-float(i * i) / 14.0) * exp(-dot(d, d) * 60.0);
+          vec2 at = along * float(i); vec3 d = look(at) - me;
+          float k = exp(-float(i * i) / (self ? 8.0 : 24.0)) * (self ? 1.0 : exp(-dot(d, d) * 40.0));
           sum += texture2D(src, vUv + at * px).rgb * k; total += k;
         }
-        gl_FragColor = vec4(mix(c.rgb, sum / total, smoothstep(0.12, 0.3, force)), c.a);
+        gl_FragColor = vec4(mix(c.rgb, sum / total, use), c.a);
       }`,
   }));
-  const flat = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+  const flat = traced && [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }));
 
   const draw = (quad, src, to) => {
     quad.material.uniforms.src.value = src;
@@ -236,7 +242,7 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
       draw(gauge, a.texture, meter);
       let from = a, to = b;
       const tidy = () => { draw(calm, from.texture, to); [from, to] = [to, from]; };
-      if (noise > 0.1) { calm.material.uniforms.strict.value = true; tidy(); calm.material.uniforms.wide.value = 2.3; tidy(); calm.material.uniforms.wide.value = 1; calm.material.uniforms.strict.value = false; tidy(); } // картинка из быстрых проходов и так чистая
+      if (traced) { calm.material.uniforms.strict.value = true; tidy(); calm.material.uniforms.wide.value = 2.3; tidy(); calm.material.uniforms.wide.value = 1; calm.material.uniforms.strict.value = false; tidy(); } // картинка из быстрых проходов и так чистая
       for (let i = 0; i < 5; i++) {
         smooth.material.uniforms.gap.value = 2 ** i;
         smooth.material.uniforms.sigma.value = noise / 1.5 ** i;
@@ -244,12 +250,16 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
         [from, to] = [to, from];
       }
       tidy();
-      if (noise > 0.1) { draw(join, from.texture, flat); draw(line, flat.texture, null); } else draw(join, from.texture, null);
+      if (traced) {
+        draw(join, from.texture, flat[0]);
+        line.material.uniforms.self.value = false; draw(line, flat[0].texture, flat[1]);
+        line.material.uniforms.self.value = true; draw(line, flat[1].texture, null);
+      } else draw(join, from.texture, null);
       renderer.autoClear = auto;
     },
     dispose() {
-      [albedo, shape, soft, meter, flat, a, b].forEach(t => t.dispose());
-      [blur, calm, gauge, split, smooth, join, line].forEach(q => { q.material.dispose(); q.dispose(); });
+      [albedo, shape, soft, meter, a, b, ...(traced ? [edges, ...flat] : [])].forEach(t => t.dispose());
+      [blur, calm, gauge, split, smooth, join, ...(traced ? [line] : [])].forEach(q => { q.material.dispose(); q.dispose(); });
     },
   };
 }

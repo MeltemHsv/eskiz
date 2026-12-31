@@ -1418,7 +1418,7 @@ async function settle(gl) {
 
 /** Честный расчёт света (path tracing), как в Corona и V-Ray. Долго, но бесплатно и на самом устройстве.
  *  onProgress(доля, картинка); signal останавливает расчёт. */
-export async function traceRoom(plan, style, look, corner, { width = 1200, height = 800, samples = 64, onProgress, signal } = {}) {
+export async function traceRoom(plan, style, look, corner, { width = 1200, height = 800, samples = 48, onProgress, signal } = {}) {
   init();
   const { WebGLPathTracer, GradientEquirectTexture, PhysicalSpotLight } = await import('three-gpu-pathtracer');
   const evening = !!look.evening;
@@ -1458,7 +1458,7 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   tracer.renderDelay = 0; tracer.fadeDuration = 0; tracer.minSamples = 1;
   tracer.dynamicLowRes = false;
   tracer.renderToCanvas = false;
-  const denoiser = createDenoiser(own, scene, camera, width, height, expo, evening);
+  const denoiser = createDenoiser(own, scene, camera, width, height, expo, evening, 16, true);
   const picture = quality => {
     denoiser.show(tracer.target.texture, tracer.samples);
     return own.domElement.toDataURL('image/jpeg', quality);

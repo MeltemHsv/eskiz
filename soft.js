@@ -28,7 +28,7 @@ export function padded(w, h, d, { r = 0.05, crown = 0.012, seam = true, seed = 1
   const thin = [w, h, d].indexOf(Math.min(w, h, d)), side = Math.min(0.008, Math.min(w, h, d) * 0.05);
   const half = [w, h, d].map((v, i) => v / 2 - (i === thin ? crown : side)), top = [w, h, d].map((v, i) => (i === thin ? crown : side));
   r = Math.min(r, ...half.map(v => v * 0.96));
-  const cells = [w, h, d].map(v => clamp(Math.round(v / (plain ? 0.08 : 0.032)), 4, 48) + 6);
+  const cells = [w, h, d].map(v => clamp(Math.round(v / (plain ? 0.08 : 0.042)), 4, 40) + 6);
   const geo = new THREE.BoxGeometry(2, 2, 2, ...cells), p = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
   // Три ряда сетки по каждому краю уходят на скругление
   const grid = (v, i) => { const n = cells[i], s = (v + 1) / 2 * n, c = Math.min(s, n - s), sign = v < 0 ? -1 : 1, flat = half[i] - r; return c < 3 ? sign * (flat + r * (1 - c / 3)) : (s - 3) / (n - 6) * 2 * flat - flat; };
@@ -40,7 +40,7 @@ export function padded(w, h, d, { r = 0.05, crown = 0.012, seam = true, seed = 1
     if (!soft || edge <= 0) return body;
     const inside = Math.min(1, edge / 0.03), wide = 0.0022 * Math.sin(a * 13 + b * 6 + ph) * Math.sin(b * 15 - a * 5 + ph * 2);
     const run = ea < eb ? b : a, amount = Math.max(0, Math.sin(run * 11 + ph * 3 + face)) ** 2;
-    const pinch = 0.0021 * amount * Math.sin(run * 105 + 2 * Math.sin(run * 23 + ph)) * Math.exp(-edge / 0.045);
+    const pinch = 0.0021 * amount * Math.sin(run * 72 + 2 * Math.sin(run * 23 + ph)) * Math.exp(-edge / 0.045);
     return body + inside * (wide + pinch) * (face === thin ? 1 : 0.6);
   };
   const q = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3();
@@ -72,7 +72,7 @@ export function padded(w, h, d, { r = 0.05, crown = 0.012, seam = true, seed = 1
 /** Сиденье со скруглёнными в плане углами: край мягко завален, верх выпуклый, по краю кант. */
 export function roundSeat(w, h, d, r, { crown = 0.012, soft = 0.03 } = {}) {
   soft = Math.min(soft, h * 0.42); r = Math.max(r, soft + 0.01);
-  const N = 64, rows = [], pos = [], idx = [], uv = [], y1 = h / 2 - crown;
+  const N = 48, rows = [], pos = [], idx = [], uv = [], y1 = h / 2 - crown;
   for (let i = 0; i <= 5; i++) { const t = i / 5 * Math.PI / 2; rows.push([soft * (1 - Math.sin(t)), -h / 2 + soft * (1 - Math.cos(t))]); }
   for (let i = 0; i <= 5; i++) { const t = i / 5 * Math.PI / 2; rows.push([soft * (1 - Math.cos(t)), y1 - soft * (1 - Math.sin(t))]); }
   const deep = Math.min(w, d) / 2 - 0.002;
@@ -90,7 +90,7 @@ export function roundSeat(w, h, d, r, { crown = 0.012, soft = 0.03 } = {}) {
 
 /** Диванная подушка: полная в середине, к шву сходит на нет, углы вытянуты, от углов идут складки. */
 export function pillowGeometry(w, h, d, seed = 1) {
-  const n = plain ? 12 : 24, sheets = [], ph = seed * 2.3;
+  const n = plain ? 12 : 18, sheets = [], ph = seed * 2.3;
   const place = (u, v, sign) => {
     const x = u * w / 2 * (1 - 0.07 * (1 - v * v) * u * u), z = v * d / 2 * (1 - 0.07 * (1 - u * u) * v * v);
     const full = ((1 - u ** 2) * (1 - v ** 2)) ** 0.42, corner = Math.abs(u * v);
@@ -130,7 +130,7 @@ export { toCreasedNormals };
 
 /** Одеяло или покрывало поверх матраса w × d: свисает с боков и, если foot, с изножья. Начало в центре верха. */
 export function drape(w, d, drop, { foot = true, seed = 1, calm = 1, r = 0.06 } = {}) {
-  const arc = Math.PI * r / 2, hang = drop - r, side = w / 2 - r + arc + hang, end = foot ? d - r + arc + hang : d, step = plain ? 0.12 : 0.034;
+  const arc = Math.PI * r / 2, hang = drop - r, side = w / 2 - r + arc + hang, end = foot ? d - r + arc + hang : d, step = plain ? 0.12 : 0.042;
   const nx = Math.round(side * 2 / step), nz = Math.round(end / step), geo = new THREE.PlaneGeometry(1, 1, nx, nz), p = geo.attributes.position, uv = geo.attributes.uv, soft = plain ? 0 : calm;
   // Путь по ткани s от середины: сколько прошли вбок и сколько опустились
   const over = (s, flat) => { const e = s - flat; return e <= 0 ? [s, 0] : e < arc ? [flat + r * Math.sin(e / r), r * (1 - Math.cos(e / r))] : [flat + r, r + e - arc]; };
