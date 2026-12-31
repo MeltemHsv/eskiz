@@ -206,7 +206,7 @@ export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, buil
   return out(thin(best?.next || first, room));
 }
 // В крошечной комнате лишнее убираем, а не ставим друг на друга; главный предмет остаётся
-const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'toys', 'console', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'coat', 'desk'];
+export const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'toys', 'console', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'coat', 'desk'];
 function thin(plan, room) {
   const main = plan.items[0], rank = it => (SPARE.indexOf(it.type) + 1) || 99;
   for (;;) {
