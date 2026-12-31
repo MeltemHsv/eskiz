@@ -9,7 +9,7 @@ const FACING = ['up', 'right', 'down', 'left'];
 // Пояснения для ИИ там, где одного ключа каталога мало
 const ROOM_HINTS = { living: 'living room', office: 'home office', kids: "children's room", hall: 'entrance hall or corridor', balcony: 'glazed balcony' };
 const ITEM_HINTS = {
-  coat: 'coat rack with hooks, often with a shoe bench', console: 'narrow console table, often under a mirror', bed: 'single or double bed', crib: 'baby cot with bars', bunk: 'bunk bed, two beds one above the other', toys: 'low toy chest or toy storage', coffee: 'coffee table', tv: 'TV or TV unit', night: 'bedside table', wardrobe: 'closet', shelf: 'bookcase', dining: 'dining table',
+  coat: 'coat rack with hooks, often with a shoe bench', console: 'narrow console table, often under a mirror', bed: 'single or double bed', crib: 'baby cot with bars', bunk: 'bunk bed, two beds one above the other', toys: 'low toy chest or toy storage', coffee: 'coffee table', tv: 'TV or TV unit', night: 'bedside table', wardrobe: 'closet', shelf: 'bookcase', chest: 'chest of drawers, sideboard or other low cabinet', dining: 'dining table',
   kitchen: 'kitchen units', lamp: 'floor lamp', toilet: 'WC, often an oval with a cistern', basin: 'washbasin, with or without a cabinet',
   bath: 'bathtub', shower: 'shower tray or cabin', washer: 'washing machine',
   column: 'structural column, a small solid or hatched square or circle', pier: 'part of the wall that projects into the room, solid or hatched', duct: 'boxed shaft for pipes or ventilation, usually a small empty, crossed or hatched rectangle by a wall',
