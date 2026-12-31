@@ -202,7 +202,7 @@ function materials(style, o, wet) {
     pot: std(shade(o.accent, 0.08), 0.8),
     stone: std(o.stone || '#d9d6d0', 0.25),
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 2.2 : 1.1) }),
-    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(o.evening ? 0.55 : 4), map: windowView(o.evening) || viewTexture(o.evening) }),
+    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(o.evening ? 0.55 : 2.8), map: windowView(o.evening) || viewTexture(o.evening) }),
     glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.1 }),
   }; }
 }

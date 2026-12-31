@@ -100,8 +100,8 @@ function hangMirrors(scene, width, height) {
   return mirrors.map(o => {
     if (o.geometry.type === 'CylinderGeometry') { // круглое зеркало: диск лежит, его лицо смотрит вдоль оси y
       const { radiusTop, height: thick } = o.geometry.parameters, face = new THREE.CircleGeometry(radiusTop, 48);
-      face.rotateX(-Math.PI / 2).translate(0, thick / 2, 0).applyQuaternion(o.quaternion).translate(0, 0, o.position.z);
-      o.geometry = face; o.rotation.set(0, 0, 0); o.position.z = 0;
+      face.rotateX(-Math.PI / 2).translate(0, thick / 2, 0).applyQuaternion(o.quaternion).translate(0, 0, -thick / 2);
+      o.geometry = face; o.rotation.set(0, 0, 0); o.position.z += thick / 2;
     }
     const r = new Reflector(o.geometry, { textureWidth: Math.round(width / 1.5), textureHeight: Math.round(height / 1.5), multisample: 0, color: '#e9eeee' });
     r.material.fragmentShader = 'uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; void main() { gl_FragColor = vec4(texture2DProj(tDiffuse, vUv).rgb * color, 1.0); }';
