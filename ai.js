@@ -10,16 +10,25 @@ export async function aiStatus() {
   } catch { return { photo: false, layout: false, design: false }; }
 }
 
+/** Предел ожидания в секундах, пока страница жива. Рендер может заморозить её надолго, и готовый ответ отменять нельзя. */
+function patience(seconds) {
+  const stop = new AbortController(), timer = setInterval(() => { if (--seconds <= 0) { clearInterval(timer); stop.abort(new DOMException('AI is too slow', 'TimeoutError')); } }, 1000);
+  return { signal: stop.signal, done: () => clearInterval(timer) };
+}
+
 /** Четыре идеи оформления. Уходят размеры, стиль, список предметов и известные темы пожеланий, но не их текст. */
-export async function askDesigns({ room, style, plan, wishes, client, avoid }) {
-  const r = await fetch('api/design', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ room, style, w: plan.w, l: plan.l, items: [...new Set(plan.items.map(it => it.type))], wishes: wishWords(wishes, client), avoid }),
-    signal: AbortSignal.timeout(28_000),
-  });
-  if (!r.ok) throw new Error(`AI ${r.status}`);
-  return (await r.json()).designs;
+export async function askDesigns({ room, style, plan, wishes, client, avoid }, seconds = 28) {
+  const wait = patience(seconds);
+  try {
+    const r = await fetch('api/design', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room, style, w: plan.w, l: plan.l, items: [...new Set(plan.items.map(it => it.type))], wishes: wishWords(wishes, client), avoid }),
+      signal: wait.signal,
+    });
+    if (!r.ok) throw new Error(`AI ${r.status}`);
+    return (await r.json()).designs;
+  } finally { wait.done(); }
 }
 
 /** image: data URL распрямлённой комнаты с полем margin метров вокруг. Возвращает { items, openings } в метрах. */
