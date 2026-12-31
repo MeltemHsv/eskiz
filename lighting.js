@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { createDenoiser } from './denoise.js';
 import { seeded } from './scene.js';
 
-const PASSES = 80, LEAST = 20, AMBIENT = 3, SPOTS = 2, PERIOD = 5; // каждый пятый проход: солнце
+const PASSES = 80, LEAST = 15, AMBIENT = 3, SPOTS = 2, PERIOD = 5; // каждый пятый проход: солнце
 const BUDGET = 7000; // мс: на слабой видеокарте проходов меньше
 
 /** Правки в шейдерах three: источники здесь изображают поверхности, а блики даёт отражение самой комнаты. */
@@ -37,6 +38,8 @@ const around = (n, rnd) => { // направление с плотностью c
   return v.lengthSq() < 1e-8 ? n.clone() : v.normalize();
 };
 
+// Экспозиция как у фотографа, день и вечер: белая стена при средней освещённости выходит светлой, но не выбитой
+const EXPOSURE = [3.7, 2.4];
 /** Источники сцены: окна и ленты светят в одну сторону, лампы во все. */
 function emitters(scene) {
   const list = [];
@@ -53,7 +56,7 @@ function emitters(scene) {
 
 /** Яркость каждой стены от всего отражённого света и средняя освещённость. room: размеры и цвета из buildScene. */
 export function balance(scene, room) {
-  const { w: W, h: H, l: L, albedo, sun } = room, rnd = seeded(77), list = emitters(scene), tints = albedo.map(c => new THREE.Color(c));
+  const { w: W, h: H, l: L, albedo, sun } = room, rnd = seeded(77), list = emitters(scene), tints = albedo.map((c, i) => new THREE.Color(c).multiplyScalar(i === 4 ? 0.7 : 0.88)); // часть света гасит мебель
   const areas = [W * H, L * H, W * H, L * H, W * L, W * L], got = FACES.map(() => new THREE.Color(0, 0, 0));
   const lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   const run = (n, start, total) => {
@@ -81,28 +84,12 @@ export function balance(scene, room) {
   }, new THREE.Color(sun.color).multiplyScalar(sun.power * o.area * Math.max(0, o.n.dot(sun.dir))));
   const glow = got.map((c, i) => c.clone().multiply(tints[i]).multiplyScalar(1 / (Math.PI * areas[i])));
   const mean = got.slice(0, 4).concat(got[5]).reduce((s, c) => s + lum(c), 0) / (areas[0] * 2 + areas[1] * 2 + areas[5]);
-  return { list, glow, mean, lum };
+  // Глаз и камера привыкают к цвету света: дерево и цветные стены не должны красить всю комнату
+  const cast = got.slice(0, 4).concat(got[5]).reduce((s, c) => s.add(c), new THREE.Color(0, 0, 0)), l = lum(cast) || 1, k = room.evening ? 0.5 : 0.65;
+  const white = new THREE.Color((l / (cast.r || 1)) ** k, (l / (cast.g || 1)) ** k, (l / (cast.b || 1)) ** k);
+  return { list, glow, lum, expo: white.multiplyScalar(EXPOSURE[room.evening ? 1 : 0] / (mean || 1)) };
 }
 
-/** Экспозиция как у фотографа: белая стена при средней освещённости выходит светлой, но не выбитой. */
-export const exposure = (mean, evening) => (evening ? 2.3 : 3.1) / mean;
-
-// ---------- печать снимка ----------
-/** Проявка: плёночная кривая, мягкое свечение ярких мест, едва заметные зерно и затемнение к краям. */
-export const GRADE = `
-  vec3 develop(vec3 c, vec2 uv) {
-    c *= 1.0 - 0.16 * smoothstep(0.35, 0.85, length(uv - 0.5));
-    c = AgXToneMapping(c);
-    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = max(mix(vec3(l), c, 1.12), 0.0);
-    c = pow(c, vec3(1.16)) * 1.1;
-    c = min(c, vec3(1.0));
-    return c;
-  }
-  vec3 filmGrain(vec3 c, vec2 px) {
-    float n = fract(sin(dot(px, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    return c + n * 0.012;
-  }`;
 const quadVertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const quad = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: quadVertex, fragmentShader, depthTest: false, depthWrite: false }));
 
@@ -111,6 +98,11 @@ function hangMirrors(scene, width, height) {
   const mirrors = [];
   scene.traverse(o => { if (o.isMesh && o.material.userData.mirror) mirrors.push(o); });
   return mirrors.map(o => {
+    if (o.geometry.type === 'CylinderGeometry') { // круглое зеркало: диск лежит, его лицо смотрит вдоль оси y
+      const { radiusTop, height: thick } = o.geometry.parameters, face = new THREE.CircleGeometry(radiusTop, 48);
+      face.rotateX(-Math.PI / 2).translate(0, thick / 2, 0).applyQuaternion(o.quaternion).translate(0, 0, o.position.z);
+      o.geometry = face; o.rotation.set(0, 0, 0); o.position.z = 0;
+    }
     const r = new Reflector(o.geometry, { textureWidth: Math.round(width / 1.5), textureHeight: Math.round(height / 1.5), multisample: 0, color: '#e9eeee' });
     r.material.fragmentShader = 'uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; void main() { gl_FragColor = vec4(texture2DProj(tDiffuse, vUv).rgb * color, 1.0); }';
     r.position.copy(o.position); r.quaternion.copy(o.quaternion); r.scale.copy(o.scale);
@@ -120,9 +112,9 @@ function hangMirrors(scene, width, height) {
 }
 
 /** Готовая быстрая картинка. idle: дождаться видеокарты, чтобы страница отзывалась на нажатия. */
-export async function photograph(renderer, scene, camera, room, { width, height, evening, idle }) {
+export async function photograph(renderer, scene, camera, room, { width, height, idle, budget = BUDGET }) {
   patchShaders();
-  const { list, glow, mean, lum } = balance(scene, room), expo = exposure(mean, evening), rnd = seeded(913);
+  const { list, glow, lum, expo } = balance(scene, room), rnd = seeded(913);
   const { w: W, h: H, l: L, sun } = room, middle = new THREE.Vector3(W / 2, H * 0.45, L / 2), reach = Math.hypot(W, H, L) / 2 + 0.3;
   const drop = [];
   scene.traverse(o => { if (o.isLight) drop.push(o); });
@@ -206,13 +198,13 @@ export async function photograph(renderer, scene, camera, room, { width, height,
   const rt = (type, extra) => new THREE.WebGLRenderTarget(width, height, { type, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, ...extra });
   const shot = rt(THREE.HalfFloatType, { depthBuffer: true });
   let sums = rt(THREE.FloatType), next = rt(THREE.FloatType);
-  const add = quad({ a: { value: null }, b: { value: shot.texture }, k: { value: 1 }, top: { value: 14 / expo } },
+  const add = quad({ a: { value: null }, b: { value: shot.texture }, k: { value: 1 }, top: { value: 14 / expo.g } },
     'uniform sampler2D a, b; uniform float k, top; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(texture2D(a, vUv).rgb, min(texture2D(b, vUv).rgb, vec3(top)), k), 1.0); }');
   const tone = renderer.toneMapping, shift = camera.view ? { ...camera.view } : null, began = performance.now();
   renderer.toneMapping = THREE.NoToneMapping;
-  let n = 0;
+  let n = 0, denoiser;
   try {
-    while (n < PASSES && (n < LEAST || n % PERIOD || performance.now() - began < BUDGET)) {
+    while (n < PASSES && (n < LEAST || n % PERIOD || performance.now() - began < budget)) {
       const sunny = sun && n % PERIOD === PERIOD - 1, k = sun ? PERIOD / (PERIOD - 1) : 1;
       if (sunny) {
         for (const l of [...ambient, ...spots]) l.color.setRGB(0, 0, 0);
@@ -234,30 +226,14 @@ export async function photograph(renderer, scene, camera, room, { width, height,
       n++;
       if (n % 4 === 0) await idle();
     }
-    // Проявка
-    const bright = new THREE.WebGLRenderTarget(width >> 1, height >> 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false });
-    const copy = quad({ a: { value: sums.texture }, top: { value: 6 / expo } }, 'uniform sampler2D a; uniform float top; varying vec2 vUv; void main() { gl_FragColor = vec4(min(texture2D(a, vUv).rgb, vec3(top)), 1.0); }');
-    renderer.setRenderTarget(bright);
-    copy.render(renderer);
-    const print = quad({ a: { value: sums.texture }, soft: { value: bright.texture } }, `
-      uniform sampler2D a, soft; varying vec2 vUv;
-${THREE.ShaderChunk.tonemapping_pars_fragment}
-      ${GRADE}
-      void main() {
-        vec3 c = texture2D(a, vUv).rgb, h = (textureLod(soft, vUv, 2.0).rgb + textureLod(soft, vUv, 4.0).rgb + textureLod(soft, vUv, 5.0).rgb) / 3.0;
-        c = develop(mix(c, h, 0.055), vUv);
-        gl_FragColor = vec4(filmGrain(sRGBTransferOETF(vec4(c, 1.0)).rgb, gl_FragCoord.xy), 1.0);
-      }`);
-    print.material.toneMapped = false;
-    print.material.uniforms.toneMappingExposure = { value: expo };
-    renderer.setRenderTarget(null);
-    print.render(renderer);
+    camera.setViewOffset(width, height, shift?.offsetX || 0, shift?.offsetY || 0, width, height);
+    denoiser = createDenoiser(renderer, scene, camera, width, height, expo);
+    denoiser.show(sums.texture, n, 0.3 / Math.sqrt(n)); // ступеньки от теней сглаживаются, края и рисунок остаются
     const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
-    [copy, print].forEach(q => { q.material.dispose(); q.dispose(); });
-    bright.dispose();
     return url;
   } finally {
     renderer.toneMapping = tone;
+    denoiser?.dispose();
     renderer.setRenderTarget(null);
     [shot, sums, next, env].forEach(t => t.dispose());
     mirrors.forEach(m => m.dispose());
@@ -266,12 +242,14 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
   }
 }
 
-/** Лампы, экраны и вид из окна заданы яркостью на снимке, поэтому следуют за экспозицией. */
+/** Лампы, шторы, экраны и вид из окна заданы яркостью на снимке, поэтому следуют за экспозицией. */
 export function lampsOn(scene, expo) {
   const done = new Set();
   scene.traverse(o => {
-    if (!o.isMesh || !o.material.isMeshBasicMaterial || done.has(o.material)) return;
+    if (!o.isMesh || done.has(o.material)) return;
+    if (o.material.userData.sheer) { done.add(o.material); o.material.emissiveIntensity /= expo.g; }
+    if (!o.material.isMeshBasicMaterial) return;
     done.add(o.material);
-    o.material.color.multiplyScalar(1 / expo);
+    o.material.color.setRGB(o.material.color.r / expo.r, o.material.color.g / expo.g, o.material.color.b / expo.b);
   });
 }

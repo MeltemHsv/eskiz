@@ -5,9 +5,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { BATHS, ITEMS, isBuilt, isWet, kitchenParts } from './catalog.js';
 import { ROOM_H, windowHeight } from './check.js';
-import { itemModel, surface } from './assets.js';
+import { itemModel, surface, windowView } from './assets.js';
 import { createDenoiser } from './denoise.js';
-import { balance, exposure, lampsOn, photograph } from './lighting.js';
+import { balance, lampsOn, photograph } from './lighting.js';
 import { FORMS } from './design.js';
 import { drawn, FRONTS, onTable } from './forms.js';
 import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
@@ -124,6 +124,23 @@ function brickTexture(color) {
   }, 1.12);
 }
 
+// Крашеная стена не бывает идеально ровной: едва заметные переходы тона
+function paintTexture(color) {
+  return texture(512, (g, s, rnd) => {
+    g.fillStyle = color; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * s, y = rnd() * s, r = 40 + rnd() * 110, tone = shade(color, (rnd() - 0.5) * 0.05);
+      for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, tone + '55'); gr.addColorStop(1, tone + '00');
+        g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+      }
+    }
+  }, 3.2);
+}
+// Днём штора у окна просвечивает
+const sheer = o => ({ side: THREE.DoubleSide, ...(!o.evening && { emissive: shade(o.rug, 0.04), emissiveIntensity: 0.16, userData: { sheer: true } }) });
+
 function weaveTexture(color) {
   return texture(512, (g, s, rnd) => {
     g.fillStyle = color; g.fillRect(0, 0, s, s);
@@ -157,11 +174,11 @@ function materials(style, o, wet) {
   function rest() { return {
     white: std(wet && o.ceramic || '#f7f7f4', 0.12),
     mirror: std('#eef2f3', 0.02, 1, { userData: { mirror: true } }),
-    water: std('#d9ecf0', 0.04),
-    wall: real('painted_plaster_wall', o.wall, { map: null, color: o.wall, relief: 0.35 }, () => std(o.wall, 0.94)),
+    water: std('#cfe6ea', 0.03, 0, { transparent: true, opacity: 0.4 }),
+    wall: real('painted_plaster_wall', o.wall, { map: paintTexture(o.wall), color: '#fff', relief: 0.6 }, () => std('#fff', 0.94, 0, { map: paintTexture(o.wall) })),
     accent: style.feature === 'brick'
       ? real('red_brick_03', o.accent, { relief: 1.4 }, () => std('#fff', 0.95, 0, { map: brickTexture(o.accent) }))
-      : real('painted_plaster_wall', o.accent, { map: null, color: o.accent, relief: 0.35 }, () => std(o.accent, 0.92)),
+      : real('painted_plaster_wall', o.accent, { map: paintTexture(o.accent), color: '#fff', relief: 0.6 }, () => std('#fff', 0.92, 0, { map: paintTexture(o.accent) })),
     accentWood: style.feature === 'slats' ? oak(o.accent) : std(o.accent, 0.6),
     niche: std(shade(o.accent, 0.1), 0.9),
     ceiling: std('#f6f5f2', 1),
@@ -171,21 +188,21 @@ function materials(style, o, wet) {
     splash: SPLASH[style.key] ? tile(o.accent, SPLASH[style.key], '#efe6d2') : std(o.stone || '#d9d6d0', 0.25),
     wood: oak(o.wood),
     front: oak(style.legs === 'plinth' ? o.wood : shade(o.wood, 0.03)),
-    metal: std(style.metal, 0.32, 0.75),
+    metal: std(style.metal, 0.24, 1),
     dark: std('#17181a', 0.35, 0.3),
-    steel: std('#c3c7ca', 0.38, 0.55),
+    steel: std('#c3c7ca', 0.34, 0.9),
     sinkIn: std('#8d9296', 0.3, 0.6),
     screen: std('#08090b', 0.12, 0.4),
-    fabric: real('rough_linen', o.sofa, { relief: 1.2 }, () => std('#fff', 0.96, 0, { map: weaveTexture(o.sofa) })),
-    pop: real('rough_linen', o.pop, { relief: 1.2 }, () => std(o.pop, 0.9)),
-    linen: real('rough_linen', '#efece6', { relief: 0.8 }, () => std('#f3f0ea', 0.95)),
+    fabric: real('rough_linen', o.sofa, { relief: 2.2 }, () => std('#fff', 0.96, 0, { map: weaveTexture(o.sofa) })),
+    pop: real('rough_linen', o.pop, { relief: 2 }, () => std(o.pop, 0.9)),
+    linen: real('rough_linen', '#efece6', { relief: 1.6 }, () => std('#f3f0ea', 0.95)),
     rug: real('curly_teddy_natural', o.rug, { relief: 1.5 }, () => std(o.rug, 1)),
-    curtain: real('rough_linen', shade(o.rug, 0.04), { side: THREE.DoubleSide }, () => std(shade(o.rug, 0.04), 1, 0, { side: THREE.DoubleSide })),
+    curtain: real('rough_linen', shade(o.rug, 0.04), sheer(o), () => std(shade(o.rug, 0.04), 1, 0, sheer(o))),
     leaf: std('#4c6b45', 0.75, 0, { side: THREE.DoubleSide }),
     pot: std(shade(o.accent, 0.08), 0.8),
     stone: std(o.stone || '#d9d6d0', 0.25),
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? '#ffd9a0' : '#fff6e6').multiplyScalar(o.evening ? 2.2 : 1.1) }),
-    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color(o.evening ? 0.8 : 1.9, o.evening ? 0.8 : 1.9, o.evening ? 0.8 : 1.9), map: viewTexture(o.evening) }),
+    sky: new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(o.evening ? 0.55 : 4), map: windowView(o.evening) || viewTexture(o.evening) }),
     glass: std('#ffffff', 0.05, 0, { transparent: true, opacity: 0.1 }),
   }; }
 }
@@ -773,7 +790,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
 // Вид за стеклом: у всех окон стены один горизонт, на высоте глаз
 function outside(g, w, h, x, y, z, m) {
   const sky = plane(w, h, m.sky), p = sky.geometry.attributes.position, uv = sky.geometry.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + p.getX(i)) / 6 + 0.1, (y + h / 2 + p.getY(i)) / 3);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + p.getX(i)) / 7 + 0.5, (y + h / 2 + p.getY(i)) / 3);
   sky.position.set(x, y + h / 2, z); sky.userData.wall = true; // солнце проходит насквозь
   g.add(sky);
 }
@@ -1008,11 +1025,12 @@ function dispose(scene) {
   scene.traverse(o => {
     if (o.userData.shared) return; // модели и материалы библиотеки живут до закрытия страницы
     o.geometry?.dispose();
-    if (o.material) { if (!o.material.map?.userData.shared) o.material.map?.dispose(); o.material.dispose(); }
+    if (o.material) { if (!o.material.map?.userData.shared) o.material.map?.dispose(); o.material.bumpMap?.dispose(); o.material.dispose(); }
     o.shadow?.map?.dispose();
   });
 }
 
+// closed: false для карандаша, 'quick' для быстрой картинки, 'traced' для честного расчёта света
 function buildScene(plan, style, look, corner, width, height, closed) {
   const { w: W, l: L } = plan, evening = !!look.evening;
   H = plan.h || ROOM_H;
@@ -1025,7 +1043,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const set = look.set || {}, rugKey = set.rug || style.key, oval = set.rugShape === 'oval' && ['plain', 'border', 'lines', 'blocks', 'scandi'].includes(rugKey); // set: формы и декор этого варианта (design.js)
   Object.assign(m, { key: style.key, look, set, oval, bath: { ...BATHS[style.key], ...set }, rugPlain: m.rug, pattern: rugMaterial(rugKey, look, 0.45, 0.45, true) });
   // Подсветка: цветная у зеркала, экрана и потолка, под мебелью своя, обычно белая
-  const led = (color, k = 1.3) => ({ color, traced: closed, halo: evening ? 0.75 : 0.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
+  const led = (color, k = 1.3) => ({ color, traced: closed === 'traced', halo: evening ? 0.75 : 0.9, power: (evening ? 9 : 16) * k, mat: new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5) }) });
   const low = { white: '#f2f6ff', warm: '#ffd6a0', same: look.led }[look.ledFurn];
   m.led = look.ledMode === 'on' && look.led ? led(look.led, 2.4) : null;
   m.low = low ? led(low) : null;
@@ -1093,13 +1111,15 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     main.position.set(W / 2, lampY, L / 2);
     scene.add(main);
   }
-  const room = { w: W, h: H, l: L, albedo: [0, 1, 2, 3].map(i => (i === accent ? look.accent : look.wall)).concat(look.floorColor, '#e4e3df'), sun: closed && !evening ? sunbeam(scene, plan, seen, wet) : null };
+  const room = { w: W, h: H, l: L, evening, albedo: [0, 1, 2, 3].map(i => (i === accent ? look.accent : look.wall)).concat(look.floorColor, '#e4e3df'), sun: closed && !evening ? sunbeam(scene, plan, seen, wet) : null };
   // В комнате нет окон (часто в ванной): днём светит потолочная панель, иначе будет темнота
   if (closed && !evening && !plan.openings.some(o => o.type === 'window' || o.glass)) {
     const side = Math.min(W, L) * 0.5, panel = new THREE.RectAreaLight('#fff1e0', 9, side, side);
     panel.position.set(W / 2, H - 0.03, L / 2);
     panel.rotation.x = -Math.PI / 2;
-    scene.add(panel);
+    const lens = plane(side, side, new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.6, 8) }));
+    lens.position.set(W / 2, H - 0.02, L / 2); lens.rotation.x = Math.PI / 2;
+    scene.add(panel, lens);
   }
 
   // Камера стоит внутри комнаты. Угол зрения уже угла комнаты, поэтому ближние стены не попадают в кадр.
@@ -1174,10 +1194,10 @@ export const renderRoom = (...args) => {
   return job;
 };
 let turn = Promise.resolve();
-async function drawRoom(plan, style, look, corner, { width = 1200, height = 800, pencil = false } = {}) {
+async function drawRoom(plan, style, look, corner, { width = 1200, height = 800, pencil = false, budget } = {}) {
   init();
   renderer.setSize(width, height, false);
-  const { scene, camera, room } = buildScene(plan, style, look, corner, width, height, !pencil);
+  const { scene, camera, room } = buildScene(plan, style, look, corner, width, height, pencil ? false : 'quick');
   if (pencil) {
     toPencil(scene);
     scene.background = new THREE.Color('#fbfaf6');
@@ -1189,7 +1209,7 @@ async function drawRoom(plan, style, look, corner, { width = 1200, height = 800,
   }
 
   try {
-    const url = await photograph(renderer, scene, camera, room, { width, height, evening: !!look.evening, idle: () => settle(renderer.getContext()) });
+    const url = await photograph(renderer, scene, camera, room, { width, height, budget, idle: () => settle(renderer.getContext()) });
     if (renderer.getContext().isContextLost()) throw graphicsLost(); // иначе сохранилась бы чёрная картинка
     return url;
   } finally { dispose(scene); }
@@ -1209,8 +1229,8 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   init();
   const { WebGLPathTracer, GradientEquirectTexture, PhysicalSpotLight } = await import('three-gpu-pathtracer');
   const evening = !!look.evening;
-  const { scene, camera, room } = buildScene(plan, style, look, corner, width, height, true);
-  const expo = exposure(balance(scene, room).mean, evening);
+  const { scene, camera, room } = buildScene(plan, style, look, corner, width, height, 'traced');
+  const { expo } = balance(scene, room);
   lampsOn(scene, expo);
   scene.traverse(o => {
     if (o.isMesh && o.material.isMeshBasicMaterial && !o.userData.mask)
