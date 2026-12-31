@@ -98,6 +98,11 @@ function against(plan, it, wall, t) {
   const [x, y] = [[at, d], [plan.w - d, at], [at, plan.l - d], [d, at]][wall];
   return { x, y, rot: TURN[wall] };
 }
+/** Предмет целиком в комнате, а не сквозь стену. Сантиметр прощаем. */
+const inRoom = (plan, it, { x, y, rot } = it) => {
+  const a = rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), hw = (it.w * c + it.d * s) / 2 - 0.01, hd = (it.w * s + it.d * c) / 2 - 0.01;
+  return x >= hw && y >= hd && x <= plan.w - hw && y <= plan.l - hd;
+};
 const nearWall = (plan, it) => { const d = [it.y, plan.w - it.x, plan.l - it.y, it.x]; return d.indexOf(Math.min(...d)); };
 const FRIENDS = { bed: ['night', 'rug'], desk: ['chair'], dining: ['chair', 'rug'], sofa: ['coffee', 'rug'] };
 const friendsOf = (plan, it) => it.fresh ? [] : plan.items.filter(o => o !== it && FRIENDS[it.type]?.includes(o.type) && Math.hypot(o.x - it.x, o.y - it.y) < 2);
@@ -243,17 +248,28 @@ function literal(plan0, room, ask) {
   const it = list.find(o => o.type === what && !o.asked) || list.find(o => o.type === what);
   if (ask.size) it.w = ask.size;
   if (what === 'dining' && where === 'auto' && !it.fresh && it.rot % 90 === 0 && placeTable(plan, room, it)) { it.asked = true; return { plan, kind, i: list.indexOf(it) }; }
-  let to = where === 'auto' ? search(plan, room, it) : target(plan, it, where);
-  // Диван длиннее стены сквозь неё не ставим: берём самый длинный, какой войдёт. Размер, названный клиентом, не меняем
-  const wall = to && (to.rot % 180 ? plan.l : plan.w) - 0.04;
-  if (to && !ask.size && it.w > wall && wall >= ITEMS[what].w * 0.6) { it.w = Math.floor(wall * 20) / 20; to = where === 'auto' ? search(plan, room, it) : target(plan, it, where); }
-  if (!to) return where === 'auto' ? { plan, kind, i: list.indexOf(it) } : { plan: plan0, missing: where.split(':')[1] || where.replace('facingDoor', 'door') };
+  const spot = () => (where === 'auto' ? search(plan, room, it) : target(plan, it, where)), wanted = it.w;
+  let to = spot();
+  if (!to && where !== 'auto') return { plan: plan0, missing: where.split(':')[1] || where.replace('facingDoor', 'door') };
+  // Сквозь стену ничего не ставим: берём самый длинный размер, какой войдёт на этом месте или у другой стены
+  if (!to || !inRoom(plan, it, to)) {
+    const least = Math.min(ITEMS[what].w, wanted) * 0.6, span = rot => (rot % 180 ? plan.l : plan.w) - 0.04;
+    const tries = [...(to ? [span(to.rot)] : []), Math.min(wanted, Math.max(plan.w, plan.l) - 0.04)];
+    to = null;
+    for (const w of tries) {
+      if (to || w < least) continue;
+      it.w = Math.min(wanted, w === wanted ? w : Math.floor(w * 20 + 0.001) / 20);
+      to = [spot(), search(plan, room, it), ...[0, 1, 2, 3].map(wall => against(plan, it, wall, lengthOf(plan, wall) / 2))].find(p => p && inRoom(plan, it, p));
+    }
+    if (!to) return { plan: plan0, missing: what, nofit: true };
+  }
   const chairs = what === 'dining' ? plan.items.filter(o => o.type === 'chair' && friendsOf(plan, it).includes(o)) : [];
   move(plan, it, to);
   if (chairs.length) seatChairs(plan, it, chairs); // у стены и у окна стул не прячется под стол
   it.asked = true;
   makeRoom(plan, room, it);
-  return { plan, kind, i: plan.items.indexOf(it) };
+  plan.items = plan.items.filter(o => o === it || !o.fresh || inRoom(plan, o)); // второй такой же может и не войти
+  return { plan, kind, i: plan.items.indexOf(it), ...(it.w < wanted - 0.01 && { fitted: it.w }) };
 }
 
 // ---------- оценка ----------
@@ -339,6 +355,7 @@ function judgeOne(plan, room, ask) {
       for (let wall = 0; wall < 4; wall++) for (const k of [0.5, 0.25, 0.75, 0, 1]) spots.push(against(base, o, wall, k * lengthOf(base, wall)));
       for (const to of spots) {
         if (options.some(x => !x.cost)) break;
+        if (!inRoom(base, o, to)) continue;
         const p = structuredClone(base), q = p.items[own.i];
         move(p, q, to);
         makeRoom(p, room, q);
