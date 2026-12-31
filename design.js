@@ -204,7 +204,7 @@ export function cleanDesigns(list, style, plan, looks) {
     if (said.length >= 5 && pale && i % 2 && light(out.sofa) > 0.82) out.sofa = hex(hsl(out.pop)[0], Math.min(0.13, hsl(out.pop)[1]), 0.58); // в тон мелочам этого же варианта
     for (const [key, max] of [['name', 40], ['why', 200]]) {
       const said = Object.fromEntries(['en', 'ru', 'az'].map(l => [l, text(o[key]?.[l], max)]));
-      if (Object.values(said).every(Boolean)) out[key] = said;
+      if (Object.values(said).every(Boolean)) out[key] = key === 'name' ? plainName(said) : said;
     }
     return calm(sound(out), style, wet);
   });
@@ -230,6 +230,18 @@ export function calm(look, style, wet) {
     for (const k of ['tile2', 'tileFloor', 'tile']) if (BUSY.includes(out[k])) { if (busy) out[k] = 'large'; busy = true; }
   } else if (['brick', 'arches'].includes(out.feature) && LOUD.includes(out.set.rug) && out.set.rug !== style) out.set.rug = 'border';
   return out;
+}
+
+// ИИ иногда портит перевод короткого названия, поэтому «Sage and oak» переводим сами; незнакомые слова оставляем ему
+const GLOSSARY = Object.fromEntries(`sage шалфей adaçayı|oak дуб palıd|walnut орех qoz|birch берёза tozağacı|ash ясень göyrüş|pine сосна şam|beech бук fıstıq|cherry вишня albalı|teak тик tik|bamboo бамбук bambuk
+clay глина gil|terracotta терракота terrakota|moss мох mamır|stone камень daş|slate сланец şifer|sand песок qum|linen лён kətan|wool шерсть yun|cotton хлопок pambıq|concrete бетон beton|marble мрамор mərmər|brick кирпич kərpic
+rust ржавчина pas|olive олива zeytun|mint мята nanə|emerald изумруд zümrüd|jade нефрит nefrit|navy тёмно-синий tünd göy|cream сливки krem|charcoal уголь kömür|leather кожа dəri|honey мёд bal|plum слива gavalı|indigo индиго indiqo|chalk мел təbaşir|graphite графит qrafit`
+  .split(/[|\n]/).map(row => { const [en, ru, ...az] = row.trim().split(' '); return [en, [ru, az.join(' ')]]; }));
+export function plainName(name) {
+  const pair = name.en.toLowerCase().match(/^(\p{L}+) (?:and|&) (\p{L}+)$/u)?.slice(1).map(w => GLOSSARY[w]);
+  if (!pair?.every(Boolean)) return name;
+  const up = (s, lang) => s[0].toLocaleUpperCase(lang) + s.slice(1);
+  return { en: name.en, ru: up(`${pair[0][0]} и ${pair[1][0]}`, 'ru'), az: up(`${pair[0][1]} və ${pair[1][1]}`, 'az') };
 }
 
 /** ИИ любит почти белые полы: комната сливается в одно пятно. Дерево делаем древесным, камень и бетон чуть темнее стен. */
