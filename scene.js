@@ -10,6 +10,7 @@ import { createDenoiser } from './denoise.js';
 import { balance, lampsOn, photograph } from './lighting.js';
 import { FORMS } from './design.js';
 import { drawn, FRONTS, onTable } from './forms.js';
+import { drape, isPlain, loft, padded, pillowGeometry, plainSoft, toCreasedNormals } from './soft.js';
 import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, mirrorShape, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
 
 let H = ROOM_H;               // высота потолка, своя у каждого плана
@@ -141,6 +142,19 @@ function paintTexture(color) {
 // Днём штора у окна просвечивает
 const sheer = o => ({ side: THREE.DoubleSide, ...(!o.evening && { emissive: shade(o.rug, 0.04), emissiveIntensity: 0.16, userData: { sheer: true } }) });
 
+// Шлифованная сталь: тонкие вертикальные штрихи и широкие плавные переходы
+let brush;
+function brushed() {
+  if (brush) return brush;
+  brush = texture(512, (g, s, rnd) => {
+    g.fillStyle = '#ececec'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 26; i++) { const x = rnd() * s, r = 40 + rnd() * 110, v = rnd() > 0.5 ? 255 : 150; for (const dx of [-s, 0, s]) { const q = g.createLinearGradient(x + dx - r, 0, x + dx + r, 0); q.addColorStop(0, `rgba(${v},${v},${v},0)`); q.addColorStop(0.5, `rgba(${v},${v},${v},.05)`); q.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = q; g.fillRect(0, 0, s, s); } }
+    for (let i = 0; i < 1400; i++) { g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,.018)' : 'rgba(90,90,90,.014)'; g.fillRect(rnd() * s, 0, 0.6 + rnd(), s); }
+  }, 0.9);
+  brush.userData.shared = true;
+  return brush;
+}
+
 function weaveTexture(color) {
   return texture(512, (g, s, rnd) => {
     g.fillStyle = color; g.fillRect(0, 0, s, s);
@@ -162,6 +176,8 @@ function materials(style, o, wet) {
   const oak = (color, extra = {}) => real('oak_veneer_01', color, extra, () => std(color, 0.55));
   const FLOORS = { planks: 'laminate_floor_02', herringbone: 'herringbone_parquet', concrete: 'concrete_floor_02' };
   const main = rest();
+  for (const k of ['fabric', 'pop', 'linen']) main[k].userData.cloth = true;
+  for (const k of ['wood', 'front', 'accentWood']) main[k].userData.grain = !!main[k].map;
   return {
     ...main, ...extraMaterials(style.key, o, style),
     ...(wet && { // в ванной плитка и камень
@@ -190,7 +206,7 @@ function materials(style, o, wet) {
     front: oak(style.legs === 'plinth' ? o.wood : shade(o.wood, 0.03)),
     metal: std(style.metal, 0.24, 1),
     dark: std('#17181a', 0.35, 0.3),
-    steel: std('#c3c7ca', 0.34, 0.9),
+    steel: std('#c9cac8', 0.36, 0.88, { map: brushed() }),
     sinkIn: std('#8d9296', 0.3, 0.6),
     screen: std('#08090b', 0.12, 0.4),
     fabric: real('rough_linen', o.sofa, { relief: 2.2 }, () => std('#fff', 0.96, 0, { map: weaveTexture(o.sofa) })),
@@ -209,19 +225,32 @@ function materials(style, o, wet) {
 
 // ---------- геометрия ----------
 // Развёртка в метрах: рисунок материала одного масштаба на всех предметах, волокна вдоль длинной стороны
-function metricUV(geo, size) {
+function metricUV(geo, size, shift = 0) {
   const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
   const at = [p.getX.bind(p), p.getY.bind(p), p.getZ.bind(p)];
   for (let i = 0; i < p.count; i++) {
     const a = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
     const face = a.indexOf(Math.max(...a));
     const [s, l] = [0, 1, 2].filter(k => k !== face).sort((x, y) => size[x] - size[y]);
-    uv.setXY(i, at[s](i), at[l](i)); // у oak_veneer волокна идут по вертикали картинки
+    uv.setXY(i, at[s](i) + shift * 0.37, at[l](i) + shift * 0.61); // у oak_veneer волокна идут по вертикали картинки
   }
 }
 
-// Мягкая подушка: скруглённая форма, чуть выпуклая сверху
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export function put(parent, geo, x, y, z, mat, size) {
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.userData.size = size;
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+/** Мягкая деталь. n: 2 шар, 3-4 диванная подушка со швом, от 5 обитый блок с кантом. */
 export function puff(parent, w, h, d, x, y, z, mat, { n = 5, dome = 0.14 } = {}) {
+  const seed = x * 7 + z * 5 + y;
+  if (n >= 5 && n < 12 && Math.min(w, h, d) > 0.1 && mat.userData.cloth) return put(parent, padded(w, h, d, { r: Math.min(w, h, d) * (n > 7 ? 0.24 : 0.32), crown: h * clamp(dome * 0.55, 0.03, 0.12), seed }), x, y + h / 2, z, mat, [w, h, d]);
+  if (n > 3 && n < 5 && dome >= 0.4 && Math.min(w, d) > 0.3 && mat.userData.cloth !== false) return put(parent, pillowGeometry(w, h * 1.1, d, seed), x, y + h / 2, z, mat, [w, h, d]);
   const geo = new THREE.BoxGeometry(2, 2, 2, 22, 10, 22), p = geo.attributes.position, nor = geo.attributes.normal;
   const pow = v => Math.sign(v) * Math.abs(v) ** (n - 1), v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -243,11 +272,15 @@ export function puff(parent, w, h, d, x, y, z, mat, { n = 5, dome = 0.14 } = {})
   return mesh;
 }
 
+const grainShift = (parent, x, y, z) => { const p = parent.position, v = Math.sin((x + p.x) * 127.1 + y * 311.7 + (z + p.z) * 74.7) * 43758.5; return (v - Math.floor(v)) * 10; };
 export function box(parent, w, h, d, x, y, z, mat, r = 0.012) {
+  // Обитые детали: скруглённый блок из ткани выглядит надутым пластиком
+  if (r >= 0.028 && mat.userData.cloth) return put(parent, padded(w, h, d, { r, crown: Math.min(0.012, Math.min(w, h, d) * 0.06), seed: x * 7 + z * 5 + y }), x, y + h / 2, z, mat, [w, h, d]);
   const geo = r > 0
     ? new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01))
     : new THREE.BoxGeometry(w, h, d);
-  metricUV(geo, [w, h, d]);
+  // Каждая доска выпилена из своего места: иначе рисунок дерева повторялся бы на всех дверцах и рейках
+  metricUV(geo, [w, h, d], mat.userData.grain ? grainShift(parent, x, y, z) : 0);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y + h / 2, z); // y: низ предмета
   mesh.userData.size = [w, h, d];
@@ -280,8 +313,12 @@ export function tub(g, w, h, d, x, y, z, rim, deep, mat) {
   raise(g, shape, h, x, y, z, mat);
   box(g, w - rim * 1.2, 0.02, d - rim * 1.2, x, y + h - deep, z, mat, 0);
 }
+// Точка, записанная дважды там, где прямая переходит в дугу, ломает фаску: деталь выходит с рваным краем
+const tidy = (path, Kind) => new Kind(path.getPoints(20).filter((p, i, all) => p.distanceTo(all[(i + all.length - 1) % all.length]) > 1e-5));
 export function raise(g, shape, h, x, y, z, mat, bevel = 0.006) {
-  const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: h - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 20 }), mat);
+  const clean = tidy(shape, THREE.Shape); clean.holes = shape.holes.map(q => tidy(q, THREE.Path));
+  bevel = Math.min(bevel, h * 0.4); // тонкую деталь толстая фаска вывернула бы наизнанку
+  const mesh = new THREE.Mesh(toCreasedNormals(new THREE.ExtrudeGeometry(clean, { depth: h - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4, curveSegments: 20 }), 0.6), mat);
   mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, y + bevel, z);
   mesh.castShadow = mesh.receiveShadow = true;
   g.add(mesh);
@@ -328,16 +365,32 @@ function structure(g, w, d, m) {
   box(g, w, H, d, 0, 0, 0, m.wall, 0.004);
   box(g, w + 0.036, 0.08, d + 0.036, 0, 0, 0, m.trim, 0);
 }
+// Сгиб отвёрнутого края одеяла
+const bend = (g, len, r, y, z, mat) => { const q = cyl(g, r, r, len, 0, 0, 0, mat, 14); q.rotation.z = Math.PI / 2; q.position.set(0, y, z); };
 const THROW = ['scandi', 'boho', 'mediterranean', 'provence', 'japandi', 'midcentury', 'oriental'];
 const build = {
   column: structure, pier: structure, duct: structure,
   toilet(g, w, d, m) {
-    box(g, w, 0.4, 0.17, 0, 0.4, -d / 2 + 0.085, m.white, 0.03);
-    cyl(g, 0.022, 0.022, 0.01, 0, 0.8, -d / 2 + 0.085, m.metal);
-    const part = (k, long, h, y, bevel) => raise(g, outline(THREE.Shape, w * k / 2, long / 2, w * k * 0.46), h, 0, y, d / 2 - long / 2 - (1 - k) * 0.2, m.white, bevel);
-    part(0.86, d - 0.06, 0.39, 0, 0.02);
-    part(0.96, d - 0.19, 0.022, 0.392, 0.008);
-    part(0.97, d - 0.185, 0.024, 0.418, 0.01);
+    if (isPlain()) { // карандашу хватает силуэта
+      box(g, w, 0.4, 0.17, 0, 0.4, -d / 2 + 0.085, m.white, 0.03); cyl(g, 0.022, 0.022, 0.01, 0, 0.8, -d / 2 + 0.085, m.metal);
+      const part = (k, long, h, y) => raise(g, outline(THREE.Shape, w * k / 2, long / 2, w * k * 0.46), h, 0, y, d / 2 - long / 2 - (1 - k) * 0.2, m.white, 0.008);
+      part(0.86, d - 0.06, 0.39, 0); part(0.96, d - 0.19, 0.022, 0.392); part(0.97, d - 0.185, 0.024, 0.418); return;
+    }
+    const back = -d / 2, front = d / 2, a = w / 2, china = (rings, cap) => put(g, loft(rings, cap), 0, 0, 0, m.white);
+    // Чаша: узкая у пола, расходится к ободу, сзади доходит до стены
+    const bowl = (y, k, z1, n = 5) => ({ y, a: a * k, z0: back + 0.012, z1: front - z1, n, mid: 0.5 });
+    china([bowl(0, 0.62, 0.15), bowl(0.012, 0.64, 0.142), bowl(0.12, 0.63, 0.142), bowl(0.2, 0.66, 0.125), bowl(0.28, 0.76, 0.08), bowl(0.335, 0.87, 0.035), bowl(0.37, 0.925, 0.014), bowl(0.39, 0.935, 0.01), bowl(0.398, 0.92, 0.016)]);
+    // Сиденье и крышка с зазором между ними
+    const ring = (y, k, crown) => ({ y, a: a * 0.95 * k, z0: back + 0.185, z1: front - 0.004 - a * (1 - k), n: 3.4, mid: 0.44, crown });
+    china([ring(0.401, 0.97), ring(0.405, 0.99), ring(0.416, 0.99), ring(0.42, 0.97)]);
+    china([ring(0.424, 0.965), ring(0.428, 0.99), ring(0.436, 1), ring(0.444, 0.985), ring(0.449, 0.94), ring(0.452, 0.8, 0.003)]);
+    for (const s of [-1, 1]) { const q = cyl(g, 0.011, 0.011, 0.05, 0, 0, 0, m.white, 16); q.rotation.z = Math.PI / 2; q.position.set(s * 0.075, 0.43, back + 0.182); }
+    // Бачок сужается книзу, крышка с тонкой тенью под ней
+    const tank = (y, k, t) => ({ y, a: a * k, z0: back + 0.004, z1: back + t, n: 9, mid: 0.5 });
+    const cistern = (rings, cap) => { const geo = loft(rings, cap); return put(g, geo, 0, 0, 0, m.white); };
+    cistern([tank(0.392, 0.8, 0.145), tank(0.405, 0.85, 0.152), tank(0.6, 0.9, 0.16), tank(0.752, 0.94, 0.166)]);
+    cistern([tank(0.756, 0.95, 0.168), tank(0.761, 0.985, 0.175), tank(0.778, 0.985, 0.175), tank(0.786, 0.965, 0.171), tank(0.789, 0.92, 0.162)]);
+    cyl(g, 0.024, 0.024, 0.005, 0, 0.788, back + 0.088, m.metal, 28); box(g, 0.002, 0.0015, 0.044, 0.004, 0.793, back + 0.088, m.dark, 0);
   },
   basin: (g, w, d, m, k, fromBehind) => vanity(g, w, d, m, m.key, m.bath.vanity, m.look.mirror || m.bath.mirror, fromBehind, H),
   bath: (g, w, d, m, k, fromBehind) => bathtub(g, w, d, m, m.key, m.bath.tub, fromBehind, H),
@@ -399,8 +452,12 @@ const build = {
     if (m.head) m.head(g, w, d, m); else box(g, w + 0.06, 1.05, 0.12, 0, 0.1, -d / 2 + 0.04, k === 'wood' ? m.fabric : m.accentWood, 0.04);
     puff(g, w - 0.04, 0.27, d - 0.1, 0, 0.29, 0.05, m.linen, { n: 9, dome: 0.03 });
     ledUnder(g, w, d, 0.12, m);
-    puff(g, w + 0.07, 0.27, d * 0.68, 0, 0.34, d * 0.165, m.linen, { n: 8, dome: 0.08 });
-    puff(g, w + 0.1, 0.27, d * 0.27, 0, 0.36, d * 0.33, m.pop, { n: 9, dome: 0.08 });
+    // Одеяло свисает с боков, край у подушек отвёрнут, сверху плед
+    const len = d * 0.68, end = d / 2 + 0.005;
+    put(g, drape(w - 0.02, len, 0.245, { seed: w * 5 }), 0, 0.605, end - len / 2, m.linen, [w, 0.27, len]);
+    put(g, drape(w + 0.005, 0.24, 0.215, { foot: false, seed: 4 }), 0, 0.622, end - len + 0.11, m.linen, [w, 0.23, 0.24]);
+    bend(g, w - 0.12, 0.016, 0.605, end - len - 0.008, m.linen);
+    put(g, drape(w + 0.015, d * 0.25, 0.235, { foot: false, seed: 9 }), 0, 0.62, end - d * 0.24, m.pop, [w, 0.25, d * 0.25]);
     if (w < 1.3) { // односпальной хватает одной подушки
       puff(g, Math.min(0.62, w - 0.2), 0.2, 0.46, 0, 0.55, -d / 2 + 0.36, m.linen, { n: 3.4, dome: 0.4 }).rotation.x = 0.45;
       pillow(g, 0, 0.54, -d / 2 + 0.62, m.fabric, -0.45, 0.36);
@@ -592,8 +649,15 @@ function kitchen(room, W, d, m, kind) {
   room.add(g);
   if (fridge) fridgeColumn(room, fridge.x, fridge.w, d, m);
   box(g, w, 0.08, d - 0.08, 0, 0, -0.04, m.dark, 0);
-  box(g, w, 0.78, d - 0.02, 0, 0.08, -0.01, m.wood, 0);
-  box(g, w, 0.035, d, 0, 0.86, 0, m.stone, 0.005);
+  // Под мойкой корпус ниже, а в столешнице вырез: у чаши настоящая глубина
+  const sx = at(sink), sw = Math.min(0.5, c - 0.06), sd = 0.38;
+  for (const [a, b, top] of [[-w / 2, sx - c / 2, 0.86], [sx - c / 2, sx + c / 2, 0.66], [sx + c / 2, w / 2, 0.86]]) if (b - a > 0.01) box(g, b - a, top - 0.08, d - 0.02, (a + b) / 2, 0.08, -0.01, m.wood, 0);
+  box(g, c, 0.2, 0.012, sx, 0.66, d / 2 - 0.026, m.wood, 0); for (const s of [-1, 1]) box(g, 0.012, 0.2, d - 0.03, sx + s * (c / 2 - 0.006), 0.66, -0.01, m.wood, 0);
+  const slab = outline(THREE.Shape, w / 2, d / 2, 0.002), cut = outline(THREE.Path, sw / 2, sd / 2, 0.02);
+  slab.holes.push(new THREE.Path(cut.getPoints(8).map(p => new THREE.Vector2(p.x + sx, p.y - 0.02))));
+  raise(g, slab, 0.035, 0, 0.86, 0, m.stone, 0.004);
+  for (const s of [-1, 1]) { box(g, 0.006, 0.2, sd + 0.02, sx + s * (sw / 2 + 0.006), 0.675, 0.02, m.steel, 0); box(g, sw + 0.02, 0.2, 0.006, sx, 0.675, 0.02 + s * (sd / 2 + 0.006), m.steel, 0); }
+  box(g, sw + 0.02, 0.006, sd + 0.02, sx, 0.672, 0.02, m.steel, 0); cyl(g, 0.04, 0.04, 0.004, sx, 0.678, 0.02, m.sinkIn, 28);
   box(g, w, 0.56, 0.015, 0, 0.895, back + 0.01, m.splash, 0);
   for (let i = 0; i < n; i++) {
     const x = at(i), oven = i === hob;
@@ -634,9 +698,6 @@ function kitchen(room, W, d, m, kind) {
   // Плита, мойка и смеситель
   box(g, Math.min(0.54, c - 0.04), 0.008, 0.48, hx, 0.895, 0, m.screen, 0.003);
   for (const [u, v, r] of [[-0.11, -0.11, 0.07], [0.11, -0.11, 0.085], [-0.11, 0.11, 0.085], [0.11, 0.11, 0.07]]) cyl(g, r, r, 0.001, hx + u, 0.9032, v, m.dark, 32);
-  const sx = at(sink);
-  box(g, Math.min(0.48, c - 0.06), 0.006, 0.38, sx, 0.894, 0.02, m.steel, 0.002);
-  box(g, Math.min(0.42, c - 0.12), 0.002, 0.32, sx, 0.8995, 0.02, m.sinkIn, 0);
   cyl(g, 0.012, 0.012, 0.28, sx, 0.9, -0.22, m.metal, 10);
   box(g, 0.022, 0.022, 0.2, sx, 1.17, -0.13, m.metal, 0.008);
 }
@@ -869,8 +930,12 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
     for (let k = 1; k < n; k++) box(g, 0.04, h, 0.05, o.x - o.w / 2 + k * o.w / n, y, 0.03, m.trim, 0.004);
     box(g, o.w + 0.16, 0.03, 0.2, o.x, y - 0.03, 0.1, m.trim, 0.006);
     if (!wide) for (const s of [-1, 1]) {
-      const cw = 0.42, geo = new THREE.PlaneGeometry(cw, drop, 60, 1), p = geo.attributes.position;
-      for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) / cw * Math.PI * 11) * 0.035);
+      const cw = 0.42, geo = new THREE.PlaneGeometry(cw, drop, 72, 8), p = geo.attributes.position, ph = o.x * 3 + s;
+      for (let k = 0; k < p.count; k++) { // складки разной ширины: вверху собраны ровно, книзу расходятся
+        const u = p.getX(k) / cw, low = 0.5 - p.getY(k) / drop, a = u * Math.PI * 11 + low * (0.9 * Math.sin(u * 9 + ph) + 0.5 * Math.sin(u * 23 + ph * 2));
+        p.setZ(k, Math.sin(a) * (0.03 + 0.012 * low * Math.sin(u * 7 + ph)) + 0.006 * low * Math.sin(u * 40 + low * 5));
+        p.setX(k, p.getX(k) + 0.007 * Math.sin(a * 2) * low);
+      }
       geo.computeVertexNormals();
       const c = new THREE.Mesh(geo, m.curtain);
       c.position.set(o.x + s * (o.w / 2 + 0.2), drop / 2 + 0.025, 0.13);
@@ -1156,6 +1221,7 @@ function fitFootprint(g, it) {
 function buildScene(plan, style, look, corner, width, height, closed) {
   const { w: W, l: L } = plan, evening = !!look.evening;
   H = plan.h || ROOM_H;
+  plainSoft(!closed);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(evening ? '#1b1c20' : shade(look.wall, -0.06));
   scene.environment = env;

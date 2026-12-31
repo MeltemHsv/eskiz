@@ -1,6 +1,7 @@
 // Формы мебели, которых нет в библиотеке моделей. Каждая вписана в размер предмета на плане: w × d.
 import * as THREE from 'three';
-import { box, cyl, outline, puff, raise } from './scene.js';
+import { box, cyl, outline, puff, put, raise } from './scene.js';
+import { isPlain, roundSeat } from './soft.js';
 import { ledBoard, tableDecor, vase } from './decor.js';
 
 const each = fn => { for (const s of [-1, 1]) fn(s); };
@@ -23,7 +24,7 @@ function wrap(g, w, d, r, t, front, h, y, mat) {
   s.lineTo(-W + r, D - t); s.absarc(-W + r, D - r, q, Math.PI / 2, Math.PI); s.lineTo(-W + t, F); s.absarc(-W + t / 2, F, t / 2, 0, -Math.PI, true);
   raise(g, s, h, 0, y, 0, mat, 0.03);
 }
-const blob = (g, w, d, r, h, x, y, z, mat) => raise(g, outline(THREE.Shape, w / 2 - 0.03, d / 2 - 0.03, Math.min(r, w / 2 - 0.04, d / 2 - 0.04)), h, x, y, z, mat, 0.03);
+const blob = (g, w, d, r, h, x, y, z, mat) => mat.userData.cloth && !isPlain() ? put(g, roundSeat(w, h, d, Math.min(r, w / 2 - 0.01, d / 2 - 0.01), { crown: Math.min(0.014, h * 0.2) }), x, y + h / 2, z, mat, [w, h, d]) : raise(g, outline(THREE.Shape, w / 2 - 0.03, d / 2 - 0.03, Math.min(r, w / 2 - 0.04, d / 2 - 0.04)), h, x, y, z, mat, 0.03);
 const seats = (g, w, d, n, x0, y, z, mat, h = 0.2) => { const c = w / n; for (let i = 0; i < n; i++) puff(g, c - 0.004, h, d, x0 - w / 2 + (i + 0.5) * c, y, z, mat, { n: 8 }); };
 const backs = (g, w, n, x0, y, z, mat, h = 0.42, tilt = 0.16) => { const c = w / n; for (let i = 0; i < n; i++) puff(g, c - 0.01, 0.2, h, x0 - w / 2 + (i + 0.5) * c, y, z, mat, { n: 5, dome: 0.25 }).rotation.x = Math.PI / 2 - tilt; };
 const many = w => (w > 1.9 ? 3 : 2);
@@ -73,8 +74,8 @@ export const drawn = {
       cushion(g, x0 - bw / 4, 0.42, -0.02, m.linen, -0.35, 0.44); cushion(g, x0 + bw / 5, 0.42, 0, m.pop, -0.4, 0.4); bar(g, 0.09, d * 0.6, w / 2 - 0.16, 0.52, 0, m.pop, 'z');
     },
     roll(g, w, d, m) {
-      box(g, w - 0.04, 0.3, d - 0.05, 0, 0.02, 0, m.fabric, 0.02); const k = Math.round(w / 0.14); // складки юбки
-      for (let i = 0; i < k; i++) box(g, w / k - 0.02, 0.24, 0.016, -w / 2 + 0.02 + (i + 0.5) * (w - 0.04) / k, 0.015, d / 2 - 0.022, m.fabric, 0.007);
+      box(g, w - 0.04, 0.3, d - 0.05, 0, 0.02, 0, m.fabric, 0.02); const k = many(w); // юбка из широких полотен со складкой между ними
+      for (let i = 0; i < k; i++) box(g, (w - 0.04) / k - 0.007, 0.25, 0.018, -w / 2 + 0.02 + (i + 0.5) * (w - 0.04) / k, 0.012, d / 2 - 0.022, m.fabric, 0.008);
       box(g, w - 0.24, 0.5, 0.18, 0, 0.3, -d / 2 + 0.12, m.fabric, 0.08); bar(g, 0.085, w - 0.3, 0, 0.8, -d / 2 + 0.1, m.fabric);
       each(s => { box(g, 0.15, 0.32, d - 0.08, s * (w / 2 - 0.11), 0.26, 0.01, m.fabric, 0.05); bar(g, 0.105, d - 0.1, s * (w / 2 - 0.105), 0.58, 0.01, m.fabric, 'z'); });
       const n = many(w); seats(g, w - 0.42, d - 0.24, n, 0, 0.31, 0.1, m.fabric, 0.2); backs(g, w - 0.42, n, 0, 0.6, -d / 2 + 0.3, m.fabric, 0.44);
