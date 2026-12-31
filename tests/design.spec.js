@@ -157,6 +157,21 @@ test('AI designs reach the options, and other ideas keep the chosen one', async 
   await expect(page.locator('#variants .open img')).toHaveCount(4, { timeout: 100_000 });
 });
 
+test('a ready AI answer survives a frozen page, a missing one is given up', async ({ page }) => {
+  let answer = true;
+  await page.route('**/api/design', route => (answer ? route.fulfill({ json: { designs: [idea(1)] } }) : undefined));
+  await page.goto('/');
+  const ask = freeze => page.evaluate(async freeze => {
+    const { askDesigns } = await import('/ai.js');
+    const reply = askDesigns({ room: 'living', style: 'scandi', plan: { w: 4, l: 5, items: [] }, wishes: '', client: '', avoid: [] }, 2).then(list => list.length, err => err.name);
+    for (const end = performance.now() + freeze; performance.now() < end;); // рендер занял страницу
+    return reply;
+  }, freeze);
+  expect(await ask(3500)).toBe(1);
+  answer = false;
+  expect(await ask(0)).toBe('TimeoutError');
+});
+
 test('other arrangements stay inside the room, keep the openings and add no remarks', async ({ page }) => {
   await page.goto('/');
   const rooms = await page.evaluate(async () => {
