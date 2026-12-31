@@ -40,6 +40,20 @@ for (const [type, sizes] of Object.entries(SIZES)) {
   });
 }
 
+test('the rug and the coffee table come back in front of the sofa', async () => {
+  const { typical, conform } = await load();
+  for (const [w, l] of [[4.6, 3.8], [5, 4], [6, 5]]) for (const [x, y] of [[w - 0.6, l - 1], [w - 1, 1], [1, l / 2]]) {
+    const plan = room(typical, 'living', w, l);
+    Object.assign(plan.items.find(i => i.type === 'sofa'), { x, y });
+    const items = conform(plan, 'living');
+    if (!items) continue;
+    const [sofa, rug, coffee] = ['sofa', 'rug', 'coffee'].map(type => items.find(i => i.type === type)), a = sofa.rot * Math.PI / 180;
+    const side = o => Math.abs((o.x - sofa.x) * Math.cos(a) + (o.y - sofa.y) * Math.sin(a));
+    expect(side(rug), `rug, ${w} x ${l}, sofa left at ${x}, ${y}`).toBeLessThan(0.5);
+    expect(side(coffee), `coffee table, ${w} x ${l}, sofa left at ${x}, ${y}`).toBeLessThan(0.5);
+  }
+});
+
 test('what the client asked to keep stays where it is', async () => {
   const { typical, conform } = await load();
   const plan = room(typical, 'bedroom', 3.5, 4), bed = plan.items.find(i => i.type === 'bed');

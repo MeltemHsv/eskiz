@@ -473,7 +473,7 @@ function itemSvg(it, i, on, plan) {
   if (it.type === 'washer') s += `<circle r="${Math.min(w, d) * .3}"/>`;
   const flip = it.rot > 90 && it.rot < 270 ? 180 : 0;
   const name = t('item.' + it.type), size = Math.min(.17, it.w * 1.6 / name.length);
-  const label = isBuilt(it) ? `<title>${name}</title>` : it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? rugLabel(it, name.length * size * .3, plan) : it.type === 'kitchen' ? (flip ? -1 : 1) * (d / 2 + .17) : 0}">${name}</text>` : '';
+  const label = isBuilt(it) ? `<title>${name}</title>` : it.w >= 0.8 ? `<text style="font-size:${size}px" transform="rotate(${flip})" y="${it.type === 'rug' ? (flip ? -1 : 1) * rugLabel(it, name.length * size * .3, plan) : it.type === 'kitchen' ? (flip ? -1 : 1) * (d / 2 + .17) : 0}">${name}</text>` : '';
   return `<g class="item ${it.type} ${on ? 'on' : ''}" data-item="${i}" transform="translate(${it.x} ${it.y}) rotate(${it.rot})">${s}${label}</g>`;
 }
 /** Значок для кнопки «Добавить»: тот же знак, что и на плане. */

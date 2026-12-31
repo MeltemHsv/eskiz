@@ -152,5 +152,17 @@ export function conform(plan, room, locked = []) {
     if (cost > empty) for (let k = 0; k < 4 && cost > empty; k++) attempt(() => rebuild(k));
     if (cost === before) break;
   }
-  return cost < start ? next.items : null;
+  if (cost >= start) return null;
+  // Если диван, кровать или стол переехали, ковёр и столик снова ложатся по центру перед ними, а не там, где их застали
+  const host = ['sofa', 'bed', 'dining'].map(type => next.items.findIndex(o => o.type === type)).find(i => i >= 0), it = next.items[host], was = plan.items[host];
+  if (it && Math.hypot(it.x - was.x, it.y - was.y) + Math.abs(it.rot - was.rot) > 0.05) {
+    const settle = change => { const old = poses(next); change(); const now = planScore(next, room); if (now > cost) back(old); else cost = now; };
+    if (it.type === 'sofa' && free({ type: 'coffee' })) settle(() => regroup(next, it));
+    const rugs = next.items.filter(o => o.type === 'rug');
+    if (rugs.length === 1 && free(rugs[0])) settle(() => {
+      const [rug] = rugs, y = it.type === 'dining' ? 0 : it.type === 'bed' ? it.d / 2 - 0.35 : (it.d + rug.d) / 2 - 0.15, a = it.rot * Math.PI / 180;
+      Object.assign(rug, inside(plan, { ...rug, x: it.x - y * Math.sin(a), y: it.y + y * Math.cos(a), rot: it.rot % 180 }));
+    });
+  }
+  return next.items;
 }

@@ -713,7 +713,7 @@ function buildWall(i, W, L, m, style, isAccent, openings, evening, items, wet) {
   if (wet) { if (!m.railed) m.railed = towelRail(g, len, style.key, m, busy); } else {
     const anchor = busy.find(q => ['sofa', 'bed', 'desk'].includes(q.type))?.at;
     const arch = isAccent && style.feature === 'arches', panel = (arch || style.feature === 'panels') && len / pitch(len);
-    if (wallDecor(g, len, H, (!m.hung && m.set.art) || style.key, m, m.look, { busy, anchor, panel, margin: arch ? panel - Math.min(1.15, panel - 0.2) + 0.28 : 0.3, second: m.hung })) m.hung = true;
+    if (wallDecor(g, len, H, (!m.hung && m.set.art) || style.key, m, m.look, { busy, anchor, panel, arch: arch && Math.min(1.15, panel - 0.2), margin: arch ? panel - Math.min(1.15, panel - 0.2) + 0.28 : 0.3, second: m.hung })) m.hung = true;
   }
   const free = (a, b, y0, y1) => !spots.some(o =>
     b > o.x - o.w / 2 - 0.12 && a < o.x + o.w / 2 + 0.12 && (o.type === 'door' ? y0 < 2.2 : y1 > 0.7 && y0 < 2.4));
