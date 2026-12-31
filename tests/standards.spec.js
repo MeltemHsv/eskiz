@@ -103,7 +103,8 @@ test('a sofa pulled in front of the door goes back by the standards, on the plan
 
   await drag();
   await expect(badge).not.toHaveText('✓');
-  await page.locator('#generate').click();
+  // The options screen opens at once, the arrangements are worked out after it
+  expect(await page.evaluate(() => { document.querySelector('#generate').click(); return !document.querySelector('#result').hidden; })).toBe(true);
   await expect(page.locator('#variants .open img')).toHaveCount(4, { timeout: 150_000 });
   await expect(page.locator('#variants .why', { hasText: 'meets the standards' })).toHaveCount(4);
   await page.locator('[data-like="0"]').click();

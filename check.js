@@ -32,8 +32,9 @@ function overlap(a, b, slack = 0.015) {
     const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length], len = Math.hypot(x2 - x1, y2 - y1);
     if (len < 1e-6) continue;
     const nx = (y2 - y1) / len, ny = (x1 - x2) / len;
-    const span = q => q.reduce(([lo, hi], [x, y]) => { const v = x * nx + y * ny; return [Math.min(lo, v), Math.max(hi, v)]; }, [Infinity, -Infinity]);
-    const [a0, a1] = span(a), [b0, b1] = span(b);
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const [x, y] of a) { const v = x * nx + y * ny; if (v < a0) a0 = v; if (v > a1) a1 = v; }
+    for (const [x, y] of b) { const v = x * nx + y * ny; if (v < b0) b0 = v; if (v > b1) b1 = v; }
     if (Math.min(a1, b1) - Math.max(a0, b0) <= slack) return false;
   }
   return true;
@@ -79,14 +80,32 @@ function gap(plan, it, side, need, skip) {
 
 // ---------- проход от двери ----------
 const STEP = 0.1;
+// Расстояние до предмета в каждой клетке. При подборе места двигается один предмет, поэтому поля остальных не пересчитываем
+const fields = new Map();
+function fieldOf(it, nx, ny) {
+  const key = [isRound(it), it.x, it.y, it.rot, it.w, it.d, nx, ny].join();
+  let f = fields.get(key);
+  if (f) return f;
+  if (fields.size > 600) fields.clear();
+  f = new Float32Array(nx * ny);
+  const a = it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), round = isRound(it), w = it.w / 2, d = it.d / 2;
+  for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+    const dx = (i + 0.5) * STEP - it.x, dy = (j + 0.5) * STEP - it.y, u = dx * c + dy * s, v = dy * c - dx * s;
+    if (round) f[k] = Math.max(0, Math.sqrt(u * u + v * v) - w);
+    else { const p = Math.max(0, Math.abs(u) - w), q = Math.max(0, Math.abs(v) - d); f[k] = Math.sqrt(p * p + q * q); }
+  }
+  fields.set(key, f);
+  return f;
+}
 function clearance(plan) {
   const nx = Math.round(plan.w / STEP), ny = Math.round(plan.l / STEP), field = new Float32Array(nx * ny);
-  const items = plan.items.filter(it => it.type !== 'rug' && it.type !== 'chair');
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+  for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
     const x = (i + 0.5) * STEP, y = (j + 0.5) * STEP;
-    let c = Math.min(x, plan.w - x, y, plan.l - y);
-    for (const it of items) c = Math.min(c, away(it, x, y));
-    field[j * nx + i] = c;
+    field[k] = Math.min(x, plan.w - x, y, plan.l - y);
+  }
+  for (const it of plan.items) if (it.type !== 'rug' && it.type !== 'chair') {
+    const f = fieldOf(it, nx, ny);
+    for (let k = 0; k < f.length; k++) if (f[k] < field[k]) field[k] = f[k];
   }
   return { nx, ny, field };
 }
@@ -99,16 +118,18 @@ function walk({ nx, ny, field }, starts, half) {
   const seen = new Uint8Array(nx * ny), queue = [], ok = k => field[k] >= half - 0.05; // полклетки запаса
   const at = k => [(k % nx + 0.5) * STEP, (Math.floor(k / nx) + 0.5) * STEP];
   for (let k = 0; k < field.length; k++) {
+    if (!ok(k)) continue;
     const [x, y] = at(k);
-    if (ok(k) && starts.some(([sx, sy]) => Math.hypot(x - sx, y - sy) <= 0.35)) { seen[k] = 1; queue.push(k); }
+    if (starts.some(([sx, sy]) => Math.hypot(x - sx, y - sy) <= 0.35)) { seen[k] = 1; queue.push(k); }
   }
+  const step = (a, b) => {
+    const n = b * nx + a;
+    if (a < 0 || b < 0 || a >= nx || b >= ny || seen[n] || !ok(n)) return;
+    seen[n] = 1; queue.push(n);
+  };
   for (let q = 0; q < queue.length; q++) {
     const k = queue[q], i = k % nx, j = Math.floor(k / nx);
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj, n = b * nx + a;
-      if (a < 0 || b < 0 || a >= nx || b >= ny || seen[n] || !ok(n)) continue;
-      seen[n] = 1; queue.push(n);
-    }
+    step(i + 1, j); step(i - 1, j); step(i, j + 1); step(i, j - 1);
   }
   return queue.map(at);
 }
@@ -133,8 +154,9 @@ export function passedRules(plan, room) {
   return list.filter(([key, issue, fits]) => rules[key] && fits && !failed.has(issue)).map(([key, , , have]) => ({ key, rule: rules[key], have }));
 }
 
-/** Возвращает {rules, issues}. issue: {key, level, at, vars, names, zone, fix, door}. only: нужны только эти замечания, без проходов. */
-export function checkPlan(plan, room, only) {
+/** Возвращает {rules, issues}. issue: {key, level, at, vars, names, zone, fix, door}. only: нужны только эти замечания, без проходов.
+ *  limit: если замечаний уже столько, проходы не считаем и возвращаем null. */
+export function checkPlan(plan, room, only, limit = Infinity) {
   const rules = rulesFor(plan), issues = [], { w, l, items, openings } = plan;
   const add = (key, rule, vars = {}, more = {}) => issues.push({ key, level: rule?.level || (HARD.includes(key) ? 'fact' : 'comfort'), at: rule?.at, vars, built: !!more.names?.some(type => ITEMS[type]?.built), ...more });
   const doors = openings.filter(o => o.type === 'door'), windows = openings.filter(o => o.type === 'window');
@@ -276,6 +298,8 @@ export function checkPlan(plan, room, only) {
   }
   if (only) return { rules, issues: issues.filter(i => only.includes(i.key)) };
 
+  if (limit < Infinity && weigh(issues) >= limit) return null;
+
   // ---------- проходы ----------
   const map = clearance(plan);
   if (rules.turn && Math.max(...map.field) < rules.turn.v / 2 - 0.05) add('turn', rules.turn, { need: rules.turn.v });
@@ -296,7 +320,9 @@ export function checkPlan(plan, room, only) {
 
 const WEIGHT = { must: 3, own: 3, soft: 1, comfort: 1 };
 /** Чем больше, тем хуже план: сумма замечаний по весу. */
-export const planScore = (plan, room) => checkPlan(plan, room).issues.reduce((s, i) => s + (HARD.includes(i.key) ? 5 : WEIGHT[i.level]) * (i.names?.length || 1), 0);
+export const weigh = issues => issues.reduce((s, i) => s + (HARD.includes(i.key) ? 5 : WEIGHT[i.level]) * (i.names?.length || 1), 0);
+/** limit: хуже этого план не нужен, тогда ответ Infinity без долгого расчёта проходов. */
+export const planScore = (plan, room, limit) => { const res = checkPlan(plan, room, undefined, limit); return res ? weigh(res.issues) : Infinity; };
 
 /** Ищет место вдоль стен, где предмет не добавляет замечаний. Возвращает {x, y, rot, ok}. */
 export function findPlace(plan, room, item) {
@@ -307,7 +333,7 @@ export function findPlace(plan, room, item) {
     const side = rot % 180 ? [item.d, item.w] : [item.w, item.d];
     if (side[0] > w + 0.005 || side[1] > l + 0.005) return;
     const it = { ...item, x: Math.min(w - side[0] / 2, Math.max(side[0] / 2, x)), y: Math.min(l - side[1] / 2, Math.max(side[1] / 2, y)), rot };
-    const cost = planScore({ ...plan, items: [...rest, it] }, room) - base;
+    const cost = planScore({ ...plan, items: [...rest, it] }, room, best ? best.cost + base : Infinity) - base;
     if (!best || cost < best.cost) best = { x: it.x, y: it.y, rot, cost, ok: cost <= 0 };
   };
   if (item.rot % 90 === 0) attempt(item.x, item.y, item.rot); // может быть, уже стоит хорошо

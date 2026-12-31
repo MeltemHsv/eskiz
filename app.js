@@ -989,38 +989,48 @@ async function designs(run, more) {
 
 /** Что клиент решил оставить по-своему, хотя есть замечания. */
 const keptTypes = () => (state.verdicts || []).filter(v => v.choice === 'own' && v.ask.what && !v.own.missing).map(v => v.ask.what);
+/** Расстановка и ракурс каждого из четырёх вариантов. */
+function arrangements(more) {
+  // Каждый вариант рисуем по нормам. Точный план из AutoCAD и то, что клиент просил оставить по-своему, не двигаем
+  const fixed = state.imported ? null : conform(state.plan, state.room, keptTypes()), plan = fixed ? { ...state.plan, items: fixed } : state.plan;
+  // Третий и четвёртый варианты предлагают другую расстановку. Точный план из AutoCAD и план, исправленный по пожеланиям, не трогаем
+  const placed = state.verdicts?.some(v => !v.own.missing && !v.own.same) || (state.base && planPrint(state.base) !== planPrint(state.plan)); // пожелание о расстановке
+  const moves = state.imported || placed ? [] : rearrange(plan, state.room), from = planPrint(state.plan);
+  if (more && state.seed % 2) moves.reverse();
+  // В ванной смена цвета с той же точки выглядит как одна и та же картинка, поэтому виды там чередуются
+  const views = isWet(plan) ? viewCorners(plan) : [bestCorner(plan)], used = [];
+  return [0, 1, 2, 3].map(i => {
+    const items = moves[i - 2], wide = items ? viewCorners({ ...state.plan, items }) : views;
+    const at = !items ? wide[i % wide.length] : (isWet(state.plan) ? wide.find(c => !used.includes(c)) : null) ?? wide[0];
+    if (items) used.push(at);
+    return items || fixed ? { moved: items || fixed, movedFrom: from, fixed: !!fixed, corner: at } : { corner: at };
+  });
+}
 async function generate(more) {
   more = more === true;
   if (state.plan.items.every(isBuilt)) {
     $('planError').textContent = t('plan.empty');
     return;
   }
-  // Каждый вариант рисуем по нормам. Точный план из AutoCAD и то, что клиент просил оставить по-своему, не двигаем
-  const fixed = state.imported ? null : conform(state.plan, state.room, keptTypes()), plan = fixed ? { ...state.plan, items: fixed } : state.plan;
-  const run = ++state.run, corner = bestCorner(plan), style = STYLES[state.style];
-  // Третий и четвёртый варианты предлагают другую расстановку. Точный план из AutoCAD и план, исправленный по пожеланиям, не трогаем
-  const placed = state.verdicts?.some(v => !v.own.missing && !v.own.same) || (state.base && planPrint(state.base) !== planPrint(state.plan)); // пожелание о расстановке
-  const moves = state.imported || placed ? [] : rearrange(plan, state.room), from = planPrint(state.plan);
-  if (more && state.seed % 2) moves.reverse();
-  // В ванной смена цвета с той же точки выглядит как одна и та же картинка, поэтому виды там чередуются
-  const views = isWet(plan) ? viewCorners(plan) : [corner], used = [];
-  const place = i => {
-    const items = moves[i - 2], wide = items ? viewCorners({ ...state.plan, items }) : views;
-    const at = !items ? wide[i % wide.length] : (isWet(state.plan) ? wide.find(c => !used.includes(c)) : null) ?? wide[0];
-    if (items) used.push(at);
-    return items || fixed ? { moved: items || fixed, movedFrom: from, fixed: !!fixed, corner: at } : { corner: at };
-  };
+  const run = ++state.run, style = STYLES[state.style];
   // «Другие идеи»: понравившийся вариант остаётся на месте
   const keep = more && state.fav !== null ? { i: state.fav, v: state.variants[state.fav] } : null;
   state.shown = more ? [...state.shown || [], ...state.variants.map((_, i) => lookName(i, 'en').slice(0, 60))] : [];
   if (!keep) state.fav = null;
-  const places = [0, 1, 2, 3].map(place);
+  let places = [];
   const fill = list => { state.variants = list.map((look, i) => (keep?.i === i ? keep.v : { style: state.style, look, base: structuredClone(look), ...places[i], url: null, photo: null, busy: false })); };
-  fill(style.variants.map((_, i) => lookOf(state.style, i, isWet(state.plan))));
+  const own = () => style.variants.map((_, i) => lookOf(state.style, i, isWet(state.plan)));
+  fill(own());
   $('resultError').textContent = '';
+  // Сначала показываем экран вариантов, потом считаем расстановки: на слабом компьютере это секунды
   go('result');
   drawVariants();
   try {
+    await tick();
+    if (run !== state.run) return;
+    places = arrangements(more);
+    fill(own());
+    drawVariants();
     const list = await designs(run, more);
     if (!list) return;
     fill(list);

@@ -1,7 +1,7 @@
 // Другая расстановка той же мебели: план отражается или поворачивается целиком, мешающие предметы ищут новое место.
 // Двери, окна, колонны и короба не двигаются. Годится только расстановка, у которой замечаний не больше, чем у исходной.
 import { isBuilt } from './catalog.js';
-import { checkPlan, findPlace, planScore, toLocal } from './check.js';
+import { checkPlan, findPlace, planScore, toLocal, weigh } from './check.js';
 import { SIZES } from './standards.js';
 import { placeTable } from './wishes.js';
 
@@ -42,8 +42,8 @@ const shading = plan => plan.openings.filter(o => o.type === 'window' && plan.it
 /** До count расстановок, заметно отличающихся от исходной и друг от друга. Каждая: список предметов в том же порядке. */
 export function rearrange(plan, room, count = 2) {
   // Наезд, закрытая дверь или проход: терпим только те же самые, что уже были, с теми же предметами
-  const grave = p => checkPlan(p, room).issues.filter(q => ['doorway', 'swing', 'path', 'overlap', 'big'].includes(q.key)).map(q => `${q.key}:${[...(q.names || [])].sort()}`);
-  const known = new Set(grave(plan)), price = p => planScore(p, room) + 100 * grave(p).filter(q => !known.has(q)).length;
+  const graveOf = issues => issues.filter(q => ['doorway', 'swing', 'path', 'overlap', 'big'].includes(q.key)).map(q => `${q.key}:${[...(q.names || [])].sort()}`);
+  const known = new Set(graveOf(checkPlan(plan, room).issues)), price = p => { const { issues } = checkPlan(p, room); return weigh(issues) + 100 * graveOf(issues).filter(q => !known.has(q)).length; };
   const limit = planScore(plan, room), shaded = shading(plan), found = [], loose = it => !isBuilt(it) && !PAIRED.includes(it.type);
   for (let kind = 1; kind < 8; kind++) {
     const next = { ...plan, items: plan.items.map(it => (isBuilt(it) ? it : turned(plan, it, kind))) };
@@ -95,7 +95,7 @@ export function conform(plan, room, locked = []) {
   const attempt = change => {
     const old = poses(next);
     if (change() === false) return back(old), false;
-    const now = planScore(next, room);
+    const now = planScore(next, room, cost);
     if (now < cost) { cost = now; return true; }
     back(old);
     return false;
@@ -113,7 +113,7 @@ export function conform(plan, room, locked = []) {
       const len = rot % 180 ? plan.l : plan.w, t = Math.min(len - it.w / 2, Math.max(it.w / 2, len * k)), d = it.d / 2 + 0.03;
       shift(next, it, { x: rot % 180 ? (rot === 90 ? plan.w - d : d) : t, y: rot % 180 ? t : rot ? plan.l - d : d, rot });
       regroup(next, it);
-      const now = planScore(next, room);
+      const now = planScore(next, room, best?.now);
       if (!best || now < best.now) best = { now, at: poses(next) };
       if (now <= empty) break;
     }
@@ -129,7 +129,7 @@ export function conform(plan, room, locked = []) {
       back(old);
       shift(next, it, inside(plan, { ...it, rot, x: across ? (rot === 90 ? plan.w - d : d) : tv.x + by, y: across ? tv.y + by : rot ? plan.l - d : d }));
       regroup(next, it);
-      const now = planScore(next, room);
+      const now = planScore(next, room, best?.now);
       if (!best || now < best.now) best = { now, at: poses(next) };
       if (now <= empty) break;
     }
