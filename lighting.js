@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createDenoiser } from './denoise.js';
 import { seeded } from './scene.js';
 
-const PASSES = 75, LEAST = 5, AMBIENT = 3, SPOTS = 2, PERIOD = 5; // каждый пятый проход: солнце
+const PASSES = 70, LEAST = 5, AMBIENT = 3, SPOTS = 2, PERIOD = 5; // каждый пятый проход: солнце
 const BUDGET = 6000; // мс: на слабой видеокарте проходов меньше
 
 /** Правки в шейдерах three: источники здесь изображают поверхности, а блики даёт отражение самой комнаты. */
