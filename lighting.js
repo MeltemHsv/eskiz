@@ -85,7 +85,7 @@ export function balance(scene, room) {
   const glow = got.map((c, i) => c.clone().multiply(tints[i]).multiplyScalar(1 / (Math.PI * areas[i])));
   const mean = got.slice(0, 4).concat(got[5]).reduce((s, c) => s + lum(c), 0) / (areas[0] * 2 + areas[1] * 2 + areas[5]);
   // Глаз и камера привыкают к цвету света: дерево и цветные стены не должны красить всю комнату
-  const cast = got.slice(0, 4).concat(got[5]).reduce((s, c) => s.add(c), new THREE.Color(0, 0, 0)), l = lum(cast) || 1, k = room.evening ? 0.5 : 0.65;
+  const cast = got.slice(0, 4).concat(got[5]).reduce((s, c) => s.add(c), new THREE.Color(0, 0, 0)), l = lum(cast) || 1, k = room.evening ? 0.3 : 0.65;
   const white = new THREE.Color((l / (cast.r || 1)) ** k, (l / (cast.g || 1)) ** k, (l / (cast.b || 1)) ** k);
   return { list, glow, lum, expo: white.multiplyScalar(EXPOSURE[room.evening ? 1 : 0] / (mean || 1)) };
 }
@@ -228,7 +228,7 @@ export async function photograph(renderer, scene, camera, room, { width, height,
     }
     camera.setViewOffset(width, height, shift?.offsetX || 0, shift?.offsetY || 0, width, height);
     const slow = performance.now() - began > 200 * n;
-    denoiser = createDenoiser(renderer, scene, camera, width, height, expo, slow ? 4 : 16);
+    denoiser = createDenoiser(renderer, scene, camera, width, height, expo, room.evening, slow ? 4 : 16);
     denoiser.show(sums.texture, n, 0.3 / Math.sqrt(n)); // ступеньки от теней сглаживаются, края и рисунок остаются
     const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
     return url;

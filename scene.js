@@ -1294,7 +1294,7 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   tracer.renderDelay = 0; tracer.fadeDuration = 0; tracer.minSamples = 1;
   tracer.dynamicLowRes = false;
   tracer.renderToCanvas = false;
-  const denoiser = createDenoiser(own, scene, camera, width, height, expo);
+  const denoiser = createDenoiser(own, scene, camera, width, height, expo, evening);
   const picture = quality => {
     denoiser.show(tracer.target.texture, tracer.samples);
     return own.domElement.toDataURL('image/jpeg', quality);

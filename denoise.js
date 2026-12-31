@@ -10,7 +10,7 @@ const GRADE = `
     c = AgXToneMapping(c);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = max(mix(vec3(l), c, 1.0 + 0.1 * (1.0 - l)), 0.0);
-    return min(pow(c, vec3(1.42)) * 1.17, vec3(1.0));
+    return min(pow(c, vec3(1.55)) * 1.24, vec3(1.0));
   }
   vec3 filmGrain(vec3 c, vec2 px) { return c + (fract(52.9829189 * fract(dot(px + fract(sin(floor(px.y)) * 91.7) * 37.0, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.012; }`;
 const quadVertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -52,7 +52,7 @@ const target = (w, h, samples = 0) => new THREE.WebGLRenderTarget(w, h, {
   type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples,
 });
 
-export function createDenoiser(renderer, scene, camera, w, h, expo, n = 16, middle = 1) { // n: проходов сглаживания, middle: средний свет в кадре
+export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n = 16) { // n: проходов сглаживания
   const albedo = target(w, h), shape = target(w, h), a = target(w, h), b = target(w, h);
   for (const [kind, rt] of [['ALBEDO', albedo], ['SHAPE', shape]]) {
     const before = [], background = scene.background;
@@ -162,17 +162,17 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, n = 16, midd
       }`,
   }));
   const join = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { src: { value: null }, albedo: { value: albedo.texture }, soft: { value: soft.texture }, meter: { value: meter.texture }, middle: { value: middle }, toneMappingExposure: { value: 1 } },
+    uniforms: { src: { value: null }, albedo: { value: albedo.texture }, soft: { value: soft.texture }, meter: { value: meter.texture }, middle: { value: evening ? 1.05 : 1.3 }, neutral: { value: evening ? 0.15 : 0.5 }, toneMappingExposure: { value: 1 } },
     toneMapped: false,
     vertexShader: quadVertex,
     fragmentShader: `
-      uniform sampler2D src, albedo, soft, meter; uniform float middle; varying vec2 vUv;
+      uniform sampler2D src, albedo, soft, meter; uniform float middle, neutral; varying vec2 vUv;
 ${THREE.ShaderChunk.tonemapping_pars_fragment}
       ${GRADE}
       void main() {
         vec4 k = texture2D(albedo, vUv), c = texture2D(src, vUv);
         vec4 all = textureLod(meter, vec2(0.5), 12.0);
-        vec3 mean = max(all.rgb / max(all.a, 0.01), 0.02), gain = pow(vec3(dot(mean, vec3(0.2126, 0.7152, 0.0722))) / mean, vec3(0.5));
+        vec3 mean = max(all.rgb / max(all.a, 0.01), 0.02), gain = pow(vec3(dot(mean, vec3(0.2126, 0.7152, 0.0722))) / mean, vec3(neutral));
         gain *= clamp(pow(middle / dot(mean, vec3(0.2126, 0.7152, 0.0722)), 0.85), 0.4, 4.0);
         vec3 l = c.a < 0.5 ? c.rgb : c.rgb * max(k.rgb / k.a, 0.06);
         vec3 h = (textureLod(soft, vUv, 1.0).rgb + textureLod(soft, vUv, 3.0).rgb + textureLod(soft, vUv, 4.0).rgb) / 3.0;
