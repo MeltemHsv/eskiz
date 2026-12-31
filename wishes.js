@@ -17,7 +17,8 @@ const NAMES = {
   desk: 'desk|(?:рабоч|письменн|компьютерн)\\S* стол\\S*|(?:iş|yazı|kompüter) masas\\S*',
   night: 'bedside table|nightstand|(?:прикроватн\\S* )?тумбоч\\S*|прикроватн\\S* тумб\\S*|çarpayı yanı dolabça\\S*|tumba\\S*',
   kitchen: 'kitchen (?:units|cabinets)|кухонн\\S* (?:ряд|гарнитур)\\S*|mətbəx mebel\\S*', tv: 'tv|television|телевизор\\S*|тв|televizor\\S*',
-  crib: 'cribs?|cots?|(?:детск\\S* )?кроватк\\S*|колыбел\\S*|люльк\\S*|beşi[ky]\\S*|(?:körpə|uşaq) çarpayısı\\S*',
+  coat: 'coat (?:rack|stand|hooks?)\\S*|hooks?|(?:shoe) (?:rack|cabinet|bench|storage)\\S*|bench|вешал\\S*|крючк\\S*|обувниц\\S*|банкетк\\S*|скамь\\S*|asılqan\\S*|(?:paltar )?asma\\S*|ayaqqabı\\S*(?: (?:dolab|rəf)\\S*)?|skamya\\S*',
+  console: 'console(?: table)?\\S*|консол\\S*|konsol\\S*', crib: 'cribs?|cots?|(?:детск\\S* )?кроватк\\S*|колыбел\\S*|люльк\\S*|beşi[ky]\\S*|(?:körpə|uşaq) çarpayısı\\S*',
   bunk: 'bunk(?: ?beds?)?|двухъярусн\\S*(?: кроват\\S*)?|iki ?(?:mərtəbəli|yaruslu)(?: çarpayı\\S*)?', toys: 'toy (?:box|chest|storage)\\S*|toys|(?:(?:ящик\\S*|комод\\S*|шкафчик\\S*) для )?игруш\\S*|oyuncaq\\S*(?: (?:dolab|qutu)\\S*)?',
   armchair: 'armchair\\S*|крес\\S*|kreslo\\S*', sofa: 'sofa\\S*|couch\\S*|диван\\S*|divan(?!\\S*bar)\\S*', bed: 'beds?|кроват\\S*|çarpayı\\S*|yataq (?!ota)\\S*',
   wardrobe: 'wardrobe\\S*|closet\\S*|шкаф\\S*|dolab\\S*|şkaf\\S*', shelf: 'bookcase\\S*|shel(?:f|ves)|стеллаж\\S*|пол(?:к\\S*|ок)|rəf\\S*',
@@ -42,9 +43,10 @@ const DISLIKE = "not|no|never|without|avoid|hate|dislike|don['’]t|doesn['’]t
 const COUNT = { 2: 'two|2|два|две|iki', 3: 'three|3|три|üç', 4: 'four|4|четыре|dörd' };
 
 /** «Раковина» в ванной это умывальник, на кухне мойка. */
-export function parseAsk(line, room) {
-  const ask = readAsk(line), [from, to] = room === 'bathroom' ? ['sink', 'basin'] : ['basin', 'sink'];
+export function parseAsk(line, room, said = line) {
+  const ask = { ...readAsk(line), text: said.trim() }, [from, to] = room === 'bathroom' ? ['sink', 'basin'] : ['basin', 'sink'];
   if (ask.what === from) ask.what = to;
+  if (room === 'hall' && !ask.what && word('mirrors?|зеркал\\S*|güzgü\\S*').test(line)) return parseAsk(line.replace(word('mirrors?|зеркал\\S*|güzgü\\S*'), 'console'), room, line); // зеркало в прихожей висит над консолью
   ask.where = ask.where.replace(`:${from}`, `:${to}`);
   return ask;
 }

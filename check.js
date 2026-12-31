@@ -134,6 +134,8 @@ function walk({ nx, ny, field }, starts, half) {
   return queue.map(at);
 }
 
+const DIM = ['bathroom', 'hall']; // окно не обязательно
+const lowKey = (rules, room) => (room === 'bathroom' ? 'heightBathroom' : room === 'hall' && rules.heightHall ? 'heightHall' : 'height');
 /** Чем считать комнату в нормах: ванная без унитаза может быть меньше, спальня на одного тоже.
  *  Отдельной строки для детской в прочитанных документах нет, поэтому это спальня на столько человек, сколько в ней спальных мест. */
 const SLEEPS = { bed: it => (it.w >= 1.3 ? 2 : 1), crib: () => 1, bunk: () => 2 };
@@ -152,8 +154,8 @@ export function passedRules(plan, room) {
   const doorRule = (wet && rules.doorBathroom) || rules.door;
   const list = [
     ['area' + name, 'area', true, floorArea(plan)], ['width' + (wet ? plain : name), 'width', true, Math.min(plan.w, plan.l)],
-    [wet ? 'heightBathroom' : 'height', 'height', true, height],
-    ['glazing', 'glazing', !wet, plan.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w * windowHeight(height), 0) / floorArea(plan)],
+    [lowKey(rules, room), 'height', true, height],
+    ['glazing', 'glazing', !DIM.includes(room), plan.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w * windowHeight(height), 0) / floorArea(plan)],
     [wet && rules.doorBathroom ? 'doorBathroom' : 'door', 'door', doors.length, Math.min(...doors.map(o => o.w)) - (doorRule?.opening ? 0 : LEAF)],
     ['nib', 'nib', doors.some(o => (o.swing || 'in') === 'in')], ['path', 'path', doors.length], ['turn', 'turn', true],
     ['bedSide', 'bedSide', has('bed') || has('bunk') || has('crib')], ['bedFoot', 'bedFoot', has('bed') || has('bunk')], ['wardrobe', 'wardrobe', has('wardrobe')], ['kitchen', 'kitchen', has('kitchen')],
@@ -174,12 +176,12 @@ export function checkPlan(plan, room, only, limit = Infinity) {
   // ---------- комната ----------
   const wet = room === 'bathroom', { plain, name } = normName(room, items);
   const area = rules['area' + name], width = rules['width' + (wet ? plain : name)], height = plan.h || ROOM_H;
-  const low = wet ? rules.heightBathroom : rules.height, doorRule = (wet && rules.doorBathroom) || rules.door;
+  const low = rules[lowKey(rules, room)], doorRule = (wet && rules.doorBathroom) || rules.door;
   const floor = floorArea(plan);
   if (area && floor < area.v - 0.005) add('area', area, { have: floor, need: area.v, unit: 'm2' });
   if (width && Math.min(w, l) < width.v - 0.005) add('width', width, { have: Math.min(w, l), need: width.v });
   if (low && height < low.v - 0.005) add('height', low, { have: height, need: low.v });
-  if (rules.glazing && !wet) {
+  if (rules.glazing && !DIM.includes(room)) {
     const glass = windows.reduce((s, o) => s + o.w * windowHeight(height), 0), need = floor * rules.glazing.v;
     if (glass < need - 0.005) add('glazing', rules.glazing, { have: glass, need, unit: 'm2' });
   }
@@ -314,7 +316,7 @@ export function checkPlan(plan, room, only, limit = Infinity) {
   if (rules.path && doors.length && !issues.some(i => i.key === 'doorway')) {
     const half = rules.path.v / 2, cells = walk(map, doors.map(o => wallPoint(plan, o, 0, half)), half);
     const near = test => cells.some(([x, y]) => test(x, y));
-    const lost = items.filter(it => ['sofa', 'bed', 'crib', 'bunk', 'wardrobe', 'desk', 'kitchen', 'dining', 'shelf'].includes(it.type) && !near((x, y) => away(it, x, y) <= half + 0.35)).map(it => it.type);
+    const lost = items.filter(it => ['sofa', 'bed', 'crib', 'bunk', 'wardrobe', 'desk', 'kitchen', 'dining', 'shelf', 'coat', 'console'].includes(it.type) && !near((x, y) => away(it, x, y) <= half + 0.35)).map(it => it.type);
     if (rules.path.window) for (const o of windows) {
       const [a, b] = wallPoint(plan, o, 0, 0);
       if (!near((x, y) => Math.hypot(x - a, y - b) <= half + o.w / 2)) lost.push('window');

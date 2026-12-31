@@ -10,7 +10,7 @@ import { createDenoiser } from './denoise.js';
 import { balance, lampsOn, photograph } from './lighting.js';
 import { FORMS } from './design.js';
 import { drawn, FRONTS, onTable } from './forms.js';
-import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
+import { bathMat, bathtub, ceilingDecor, ceilingLight, extraMaterials, floorLamp, ledBoard, ledCove, ledScreen, ledShelf, ledUnder, mirrorShape, rugMaterial, showerBox, tableDecor, tile, towelRail, vanity, vase, wallDecor } from './decor.js';
 
 let H = ROOM_H;               // высота потолка, своя у каждого плана
 let renderer, env;
@@ -302,6 +302,20 @@ function pillow(g, x, y, z, mat, tilt, s = 0.42) {
   return p;
 }
 
+/** Пальто или куртка на крючке: плечи, рукава, застёжка. top: высота крючка. */
+function garment(g, x, top, z, wide, len, mat) {
+  const s = new THREE.Shape(), a = wide / 2, y = -0.07;
+  s.moveTo(-0.045, y); s.quadraticCurveTo(0, y - 0.03, 0.045, y); s.lineTo(a * 0.8, y - 0.07); s.quadraticCurveTo(a * 0.82, y - 0.3, a * 0.78, y - len * 0.45);
+  s.lineTo(a * 0.95, y - len); s.quadraticCurveTo(0, y - len - 0.02, -a * 0.95, y - len); s.lineTo(-a * 0.78, y - len * 0.45); s.quadraticCurveTo(-a * 0.82, y - 0.3, -a * 0.8, y - 0.07); s.closePath();
+  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.022, bevelSegments: 5, curveSegments: 16 }), mat);
+  body.position.set(x, top, z - 0.02); body.castShadow = body.receiveShadow = true; g.add(body);
+  for (const k of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.043, Math.min(0.5, len * 0.62), 8, 16), mat);
+    arm.position.set(x + k * (a * 0.8 + 0.01), top - 0.14 - Math.min(0.5, len * 0.62) / 2, z + 0.012); arm.rotation.z = k * 0.07; arm.scale.z = 0.8; arm.castShadow = arm.receiveShadow = true; g.add(arm);
+    puff(g, 0.05, 0.05, 0.1, x + k * 0.04, top - 0.12, z + 0.01, mat, { n: 4, dome: 0.3 }).rotation.z = k * -0.5; // воротник
+  }
+}
+
 /** Плюшевый мишка сидит, спиной к стене. s: 1 это 27 см. */
 function teddy(g, x, y, z, s, m) {
   const ball = (r, u, v, t, sy = 1) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r * s, 20, 16), m.teddy); b.scale.y = sy; b.position.set(x + u * s, y + v * s, z + t * s); b.castShadow = b.receiveShadow = true; g.add(b); };
@@ -423,6 +437,28 @@ const build = {
     for (const y of [0.75, 1.5, 1.64]) box(g, w - 0.12, 0.05, 0.025, 0, y, -d / 2 + 0.03, post, 0.006);
     for (const y of [0.3, 0.58, 0.86, 1.14]) box(g, w * 0.46, 0.035, 0.03, w * 0.2, y, d / 2 - 0.03, post, 0.006); // лестница в ногах
     box(g, 0.035, h - 0.05, 0.04, -w * 0.03, 0, d / 2 - 0.03, post, 0.006);
+  },
+  coat(g, w, d, m, k) { // панель с крючками, скамья, под ней обувь, сверху полка
+    const post = k === 'metal' ? m.metal : m.wood, back = -d / 2, n = Math.max(3, Math.round(w / 0.2)), rnd = seeded(31);
+    box(g, w, 1.5, 0.022, 0, 0.44, back + 0.012, m.wood, 0.004);
+    box(g, w, 0.035, d - 0.06, 0, 1.92, -0.03, m.wood, 0.006);
+    for (const s of [-1, 1]) { box(g, 0.03, 0.42, d, s * (w / 2 - 0.015), 0, 0, post, 0.004); box(g, 0.02, 0.12, d - 0.16, s * (w / 2 - 0.03), 1.8, -0.07, post, 0.004); }
+    box(g, w, 0.04, d, 0, 0.42, 0, m.wood, 0.006); box(g, w - 0.06, 0.02, d - 0.03, 0, 0.12, 0, m.wood, 0.004);
+    puff(g, w - 0.04, 0.09, d - 0.04, 0, 0.45, 0.01, m.fabric, { n: 9, dome: 0.03 });
+    for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * w / n; cyl(g, 0.012, 0.012, 0.07, x, 1.6, back + 0.055, m.metal, 12).rotation.x = Math.PI / 2; }
+    // Пальто, шарф и сумка: крючки заняты не все
+    if (n > 3) garment(g, -w / 2 + w / n * 2 + 0.04, 1.6, back + 0.1, 0.36, 0.72, m.pop);
+    garment(g, -w / 2 + w / n * 0.5 + 0.1, 1.6, back + 0.13, 0.42, 0.98, m.fabric);
+    box(g, 0.26, 0.24, 0.1, w / 2 - 0.2, 1.1, back + 0.09, m.wood, 0.03); for (const s of [-1, 1]) box(g, 0.012, 0.32, 0.012, w / 2 - 0.2 + s * 0.08, 1.32, back + 0.08, m.dark, 0);
+    for (const [i, x] of [-w / 2 + 0.17, 0, w / 2 - 0.17].entries()) if (i !== 1 || w > 0.9) for (const s of [-1, 1]) { const shoe = puff(g, 0.085, 0.09, 0.25, x + s * 0.052, 0.135, 0.02, [m.dark, m.linen, m.pop][i], { n: 3.4, dome: 0.5 }); shoe.rotation.y = (rnd() - 0.5) * 0.1; }
+    for (const [x, mat] of [[-w / 4, m.linen], [w / 5, m.fabric]]) box(g, 0.32, 0.17, d - 0.12, x, 1.955, -0.03, mat, 0.02);
+  },
+  console(g, w, d, m, k, fromBehind) {
+    legs(g, w, d, 0.76, m, k === 'plinth' ? 'metal' : k, 0.05);
+    box(g, w, 0.035, d, 0, 0.76, 0, m.wood, 0.008); box(g, w - 0.08, 0.1, d - 0.05, 0, 0.66, 0, m.front, 0.006);
+    if (!fromBehind) { const r = Math.min(0.72, w - 0.1); mirrorShape(g, m.set.mirror || 'round', r, r * 1.1, 0, 1.06, -d / 2 + 0.02, m, m.metal); }
+    vase(g, m.key, 0.06, 0.26, w / 2 - 0.16, 0.795, 0, m.pop);
+    cyl(g, 0.07, 0.05, 0.03, -w / 2 + 0.2, 0.795, 0.03, m.pot); box(g, 0.16, 0.018, 0.11, -0.02, 0.795, 0.04, m.linen, 0.003);
   },
   toys(g, w, d, m) { // низкий ящик на три корзины: ребёнок достаёт сам
     const h = 0.46, c = w / 3, bins = [m.pop, m.linen, m.fabric];
@@ -736,7 +772,7 @@ function wallFrame(i, W, L) {
 }
 
 /** Что занимает стену: отрезок вдоль неё и высота. По этому ищем место для картин и полотенец. */
-const REACH = { wardrobe: 2.35, shelf: 2.1, kitchen: 2.3, tv: 1.75, bed: 1.2, crib: 1, bunk: 1.85, toys: 0.8, sofa: 0.88, desk: 1.3, basin: 2.15, shower: 2.2, bath: 2.15, washer: 0.9, lamp: 1.7, plant: 1.5, toilet: 0.86, rug: 0 };
+const REACH = { wardrobe: 2.35, shelf: 2.1, kitchen: 2.3, tv: 1.75, bed: 1.2, coat: 2.15, console: 2.1, crib: 1, bunk: 1.85, toys: 0.8, sofa: 0.88, desk: 1.3, basin: 2.15, shower: 2.2, bath: 2.15, washer: 0.9, lamp: 1.7, plant: 1.5, toilet: 0.86, rug: 0 };
 const pitch = len => Math.max(2, Math.round(len / 1.6)); // сколько молдингов или арок на стене
 function wallUse(i, W, L, items, spots) {
   const len = i % 2 ? L : W, flip = i < 2 ? 1 : -1, near = [];
