@@ -1294,9 +1294,43 @@ function fitFootprint(g, it) {
   g.position.add(new THREE.Vector3(dx, 0, dz).applyEuler(g.rotation));
 }
 
-// closed: false для карандаша, 'quick' для быстрой картинки, 'traced' для честного расчёта света
+/** Где можно встать для 360°: на свободном полу. Первое место лучшее, остальные на шаг или дальше от уже выбранных.
+ *  near: точки, рядом с которыми место нужно обязательно (двери в другие комнаты). */
+export function standSpots(plan, most = 5, near = []) {
+  const { w, l } = plan, far = (it, x, z) => { // расстояние до предмета на плане
+    const a = -it.rot * Math.PI / 180, dx = x - it.x, dz = z - it.y;
+    return Math.hypot(Math.max(0, Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) - it.w / 2), Math.max(0, Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) - it.d / 2));
+  };
+  const all = [];
+  for (let i = 1; i < 30; i++) for (let k = 1; k < 30; k++) {
+    const x = w * i / 30, z = l * k / 30;
+    let score = -0.35 * Math.hypot(x - w / 2, z - l / 2) + 1.5 * Math.min(0.7, x, z, w - x, l - z), room = Math.min(x, z, w - x, l - z) - 0.05;
+    for (const it of plan.items) if (it.type !== 'rug') {
+      const tall = ITEMS[it.type].tall || isBuilt(it) || ['lamp', 'plant', 'shower'].includes(it.type), need = tall ? 0.9 : 0.45, d = far(it, x, z);
+      score -= (tall ? 3 : 2) * Math.max(0, need - d) + (d ? 0 : 2); room = Math.min(room, d);
+    }
+    all.push({ x, z, score, room });
+  }
+  const top = list => list.reduce((a, b) => (!a || b.score > a.score ? b : a), null), out = [top(all)], apart = p => Math.min(...out.map(q => Math.hypot(q.x - p.x, q.z - p.z)));
+  for (const n of near) {
+    const p = all.filter(q => q.room > 0.22).sort((a, b) => Math.hypot(a.x - n.x, a.z - n.z) - Math.hypot(b.x - n.x, b.z - n.z))[0];
+    if (p && apart(p) > 0.8) out.push(p);
+  }
+  while (out.length < most) { // самое далёкое от выбранных, но удобное место
+    const free = all.filter(q => apart(q) > 1.1 && Math.min(q.x, q.z, w - q.x, l - q.z) > Math.min(0.6, w / 3.2, l / 3.2)), p = (free.some(q => q.room > 0.42) ? free.filter(q => q.room > 0.42) : free.filter(q => q.room > 0.3)).map(q => [q, Math.min(2.5, apart(q)) + q.score * 0.6]).sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!p) break;
+    out.push(p);
+  }
+  return out.map(({ x, z }) => ({ x, z }));
+}
+/** Видно ли место на полу из другого места: высокая мебель его закрывает. */
+export function inSight(plan, a, b) {
+  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
+  return !plan.items.some(it => (ITEMS[it.type].tall || isBuilt(it)) && hitItem({ ...it, w: it.w - 0.24, d: it.d - 0.24 }, a.x, a.z, dx, dz) < len - 0.05);
+}
+// closed: false для карандаша, 'quick' для быстрой картинки, 'traced' для честного расчёта света, 'around' для 360°
 function buildScene(plan, style, look, corner, width, height, closed) {
-  const { w: W, l: L } = plan, evening = !!look.evening;
+  const { w: W, l: L } = plan, evening = !!look.evening, here = closed === 'around'; // зритель внутри: нужны все стены и вся мебель
   H = plan.h || ROOM_H;
   plainSoft(!closed);
   const scene = new THREE.Scene();
@@ -1333,7 +1367,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   const accent = visible.sort((a, b) => windows(a) - windows(b) || (b % 2 ? L : W) - (a % 2 ? L : W))[0];
   const run = i => { const [a, b] = longest(freeRuns(i, W, L, plan.openings, plan.items)); return b - a + (i === accent ? 0.8 : 0); };
   const show = [...visible].sort((a, b) => run(b) - run(a))[0]; // рисунок на стене виден там, где больше свободного места
-  for (const i of [...visible].sort((a, b) => (b === accent) - (a === accent))) scene.add(buildWall(i, W, L, m, style, i === accent, plan.openings, evening, plan.items, wet, i === show));
+  for (const i of (here ? [0, 1, 2, 3] : [...visible]).sort((a, b) => (b === accent) - (a === accent) || seen[b] - seen[a])) scene.add(buildWall(i, W, L, m, style, i === accent, plan.openings, evening, plan.items, wet, i === show));
   let lampY = H - 0.35;
   if (!wet) ceilingDecor(scene, style.key, W, L, H, m);
   if (!wet && !plan.items.some(it => it.type === 'dining')) {
@@ -1344,7 +1378,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   }
 
   // Для честного расчёта света комната замкнута: ближние стены видны только изнутри
-  if (closed) for (const i of [0, 1, 2, 3].filter(k => !seen[k])) {
+  if (closed && !here) for (const i of [0, 1, 2, 3].filter(k => !seen[k])) {
     const g = wallFrame(i, W, L), len = i % 2 ? L : W, wall = plane(len, H, m.wall);
     wall.position.y = H / 2; wall.userData.wall = true;
     g.add(wall);
@@ -1359,14 +1393,15 @@ function buildScene(plan, style, look, corner, width, height, closed) {
   }
 
   for (const it of plan.items) {
-    if (spot.hidden.includes(it)) continue;
+    if (!here && spot.hidden.includes(it)) continue;
     const g = new THREE.Group();
     if (it.type === 'rug') m.rug = rugMaterial(rugKey, look, it.w, it.d, false, m.oval) || m.rugPlain;
     if (it.type === 'bath') bathMat(g, it.w, it.d, style.key, m, look);
     if (it.type === 'bed') g.userData.side = Math.min(...(it.rot % 180 ? [it.y, L - it.y] : [it.x, W - it.x]));
     if (it.type === 'kitchen') g.userData.parts = kitchenParts(it, plan);
     const a = it.rot * Math.PI / 180;
-    const fromBehind = -Math.sin(a) * ((narrow(plan) ? spot.x : cx * W) - it.x) + Math.cos(a) * ((narrow(plan) ? spot.z : cz * L) - it.y) < 0;
+    const [ex, ez] = narrow(plan) ? [spot.x, spot.z] : [cx * W, cz * L];
+    const fromBehind = !here && -Math.sin(a) * (ex - it.x) + Math.cos(a) * (ez - it.y) < 0;
     const real = placeForm(g, it, m, style, fromBehind) || placeReal(g, it, m, style.key, fromBehind);
     const lamp = real ? real[0] : build[it.type](g, it.w, it.d, m, style.legs, fromBehind);
     g.position.set(it.x, 0, it.y);
@@ -1387,7 +1422,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     main.position.set(W / 2, lampY, L / 2);
     scene.add(main);
   }
-  const room = { w: W, h: H, l: L, evening, albedo: [0, 1, 2, 3].map(i => (i === accent ? look.accent : look.wall)).concat(look.floorColor, '#e4e3df'), sun: closed && !evening ? sunbeam(scene, plan, seen, wet, look.windows === 'arch') : null };
+  const room = { w: W, h: H, l: L, evening, albedo: [0, 1, 2, 3].map(i => (i === accent ? look.accent : look.wall)).concat(look.floorColor, '#e4e3df'), sun: closed && !evening ? sunbeam(scene, plan, seen, wet && !here, look.windows === 'arch') : null };
   // В комнате нет окон (часто в ванной): днём светит потолочная панель, иначе будет темнота
   if (closed && !evening && !plan.openings.some(o => o.type === 'window' || o.glass)) {
     const side = Math.min(W, L) * 0.5, panel = new THREE.RectAreaLight('#fff1e0', 9, side, side);
@@ -1429,7 +1464,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     stand(back);
   }
   camera.updateMatrixWorld();
-  return { scene, camera, room };
+  return { scene, camera, room, yaw: Math.atan2(-vx, -vz) };
 }
 
 /** Солнце через окно: направление, проёмы и невидимые стены с потолком, которые пропускают его только в окна. */
@@ -1465,11 +1500,37 @@ function sunbeam(scene, plan, seen, behind, arched) { // behind: камера с
 
 /** plan: {w, l, items:[{type,x,y,rot,w,d}], openings:[{type,wall,t,w}]}
  *  look: вариант стиля + {evening}; corner: 0..3; pencil: карандашный эскиз */
-export const renderRoom = (...args) => {
-  const job = turn.then(() => drawRoom(...args)); // видеокарта рисует по одной картинке
+export const renderRoom = (...args) => inTurn(() => drawRoom(...args));
+const inTurn = work => { // видеокарта рисует по одной картинке
+  const job = turn.then(work);
   turn = job.catch(() => {});
   return job;
 };
+/** Снимки для 360° из каждого места places [{x, z}]: по шесть сторон {blob, pitch, yaw}; yaw: куда смотрит обычная картинка. */
+export const renderAround = (...args) => inTurn(() => drawAround(...args));
+async function drawAround(plan, style, look, corner, { places, size = 1024, budget, signal, pause } = {}) {
+  if (signal?.aborted) return null;
+  init();
+  const rim = Math.ceil(size * 0.03), full = size + 2 * rim; // снимаем с запасом: у самого края очистка зерна видит не всё
+  renderer.setSize(full, full, false);
+  const { scene, room, yaw } = buildScene(plan, style, look, corner, 1200, 800, 'around'), q = Math.PI / 2, blobs = [], paper = document.createElement('canvas');
+  paper.width = paper.height = size;
+  const sides = [[0, 0], [0, q], [0, 2 * q], [0, 3 * q], [q, 0], [-q, 0]], views = places.flatMap(here => sides.map(([pitch, a]) => {
+    const c = new THREE.PerspectiveCamera(2 * Math.atan(full / size) * 180 / Math.PI, 1, 0.05, 40);
+    c.position.set(here.x, 1.5, here.z); c.rotation.set(pitch, a, 0, 'YXZ'); c.updateMatrixWorld();
+    return c;
+  }));
+  const take = () => { // храним сжатыми: мест в комнате несколько
+    paper.getContext('2d').drawImage(renderer.domElement, -rim, -rim);
+    const raw = atob(paper.toDataURL('image/jpeg', 0.93).split(',')[1]); // toBlob в неактивном окне ждёт секунду на каждую сторону
+    blobs.push(new Blob([Uint8Array.from(raw, c => c.charCodeAt(0))], { type: 'image/jpeg' }));
+  };
+  try {
+    const done = await photograph(renderer, scene, views[0], room, { width: full, height: full, budget, views, take, signal, pause, idle: () => settle(renderer.getContext()) });
+    if (renderer.getContext().isContextLost()) throw graphicsLost();
+    return done && { yaw, shots: places.map((_, i) => sides.map(([pitch, a], k) => ({ blob: blobs[i * 6 + k], pitch, yaw: a }))) };
+  } finally { dispose(scene); }
+}
 let turn = Promise.resolve();
 async function drawRoom(plan, style, look, corner, { width = 1200, height = 800, pencil = false, budget } = {}) {
   init();

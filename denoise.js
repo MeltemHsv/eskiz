@@ -55,9 +55,10 @@ const target = (w, h, samples = 0) => new THREE.WebGLRenderTarget(w, h, {
   type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples,
 });
 
-export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n = 16, traced = false) { // n: проходов сглаживания
+export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n = 16, traced = false, round = false) { // n: проходов сглаживания; round: снимок для 360°, края без затемнения, иначе видны стыки
   const albedo = target(w, h), shape = target(w, h), a = target(w, h), b = target(w, h), edges = traced ? target(w, h) : null;
-  for (const [kind, rt] of [['ALBEDO', albedo], ['SHAPE', shape], ...(traced ? [['EDGES', edges]] : [])]) {
+  const kept = new Map(); // шейдеры карт собираются долго, поэтому между сторонами 360° материалы живут
+  const guides = (camera, n) => { for (const [kind, rt] of [['ALBEDO', albedo], ['SHAPE', shape], ...(traced ? [['EDGES', edges]] : [])]) {
     const before = [], background = scene.background;
     scene.background = null;
     scene.traverse(o => {
@@ -65,16 +66,18 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
       before.push([o, o.material, o.visible]);
       if (o.material.transparent || o.material.colorWrite === false) { o.visible = false; return; } // стекло не мешает видеть рисунок за ним
       if (o.material.map?.matrixAutoUpdate) o.material.map.updateMatrix();
-      o.material = guideMaterial(o.material, kind, before.length);
+      const key = kind + o.material.uuid;
+      if (round && kept.has(key)) o.material = kept.get(key);
+      else { const g = guideMaterial(o.material, kind, before.length); if (round) kept.set(key, g); o.material = g; }
     });
     renderer.setClearColor(0, 0);
     if (kind === 'SHAPE') { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera); } else {
       // Рисунок материалов сглажен так же, как сама картинка, иначе по краям предметов остаются точки
       const view = camera.view, [ox, oy] = [view?.offsetX || 0, view?.offsetY || 0], auto = renderer.autoClear;
       const add = new FullScreenQuad(new THREE.ShaderMaterial({
-        uniforms: { src: { value: a.texture } }, vertexShader: quadVertex, depthTest: false, depthWrite: false, transparent: true,
+        uniforms: { src: { value: a.texture }, k: { value: 1 / n } }, vertexShader: quadVertex, depthTest: false, depthWrite: false, transparent: true,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
-        fragmentShader: `uniform sampler2D src; varying vec2 vUv; void main() { gl_FragColor = texture2D(src, vUv) / ${n}.0; }`,
+        fragmentShader: 'uniform sampler2D src; uniform float k; varying vec2 vUv; void main() { gl_FragColor = texture2D(src, vUv) * k; }',
       }));
       renderer.setRenderTarget(rt); renderer.clear();
       for (let i = 0; i < n; i++) {
@@ -88,9 +91,10 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
       add.material.dispose(); add.dispose();
     }
     renderer.setRenderTarget(null);
-    before.forEach(([o, m, v]) => { if (o.material !== m) o.material.dispose(); o.material = m; o.visible = v; });
+    before.forEach(([o, m, v]) => { if (o.material !== m && !round) o.material.dispose(); o.material = m; o.visible = v; });
     scene.background = background;
-  }
+  } };
+  if (!round) guides(camera, n);
 
   const soft = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false });
   const blur = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -176,16 +180,16 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
       }`,
   }));
   const join = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { src: { value: null }, albedo: { value: albedo.texture }, soft: { value: soft.texture }, meter: { value: meter.texture }, middle: { value: evening ? 1.05 : 1.3 }, neutral: { value: evening ? 0.15 : 0.5 }, toneMappingExposure: { value: 1 } },
+    uniforms: { src: { value: null }, albedo: { value: albedo.texture }, soft: { value: soft.texture }, meter: { value: meter.texture }, level: { value: new THREE.Vector4() }, middle: { value: evening ? 1.05 : 1.3 }, neutral: { value: evening ? 0.15 : 0.5 }, toneMappingExposure: { value: 1 } },
     toneMapped: false,
     vertexShader: quadVertex,
     fragmentShader: `
-      uniform sampler2D src, albedo, soft, meter; uniform float middle, neutral; varying vec2 vUv;
+      uniform sampler2D src, albedo, soft, meter; uniform vec4 level; uniform float middle, neutral; varying vec2 vUv;
 ${THREE.ShaderChunk.tonemapping_pars_fragment}
-      ${GRADE}
+      ${round ? GRADE.replace('0.14 *', '0.0 *') : GRADE}
       void main() {
         vec4 k = texture2D(albedo, vUv), c = texture2D(src, vUv);
-        vec4 all = textureLod(meter, vec2(0.5), 12.0);
+        vec4 all = level.a > 0.0 ? level : textureLod(meter, vec2(0.5), 12.0);
         vec3 mean = max(all.rgb / max(all.a, 0.01), 0.02), gain = pow(vec3(dot(mean, vec3(0.2126, 0.7152, 0.0722))) / mean, vec3(neutral));
         gain *= clamp(pow(middle / dot(mean, vec3(0.2126, 0.7152, 0.0722)), 0.85), 0.4, 4.0);
         vec3 l = c.a < 0.5 ? c.rgb : c.rgb * max(k.rgb / k.a, 0.06);
@@ -233,8 +237,21 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
     quad.render(renderer);
   };
   return {
+    /** Перейти к другой стороне 360°. */
+    face: guides,
+    /** Средний свет этого снимка: для 360° экспозиция у всех сторон общая. */
+    measure(texture) {
+      const dot = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false }), out = new Float32Array(4);
+      const read = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { src: { value: null } }, vertexShader: quadVertex, fragmentShader: 'uniform sampler2D src; void main() { gl_FragColor = textureLod(src, vec2(0.5), 12.0); }' }));
+      draw(split, texture, a); draw(gauge, a.texture, meter); draw(read, meter.texture, dot);
+      renderer.readRenderTargetPixels(dot, 0, 0, 1, 1, out);
+      renderer.setRenderTarget(null);
+      dot.dispose(); read.material.dispose(); read.dispose();
+      return out;
+    },
     /** Рисует очищенную картинку на холст. samples: сколько проходов уже посчитано, noise: заметность зерна. */
-    show(texture, samples, noise = Math.min(0.5, 1.6 / Math.sqrt(samples))) { // чем больше проходов, тем бережнее
+    show(texture, samples, noise = Math.min(0.5, 1.6 / Math.sqrt(samples)), level = null) { // чем больше проходов, тем бережнее
+      if (level) join.material.uniforms.level.value.fromArray(level);
       const auto = renderer.autoClear;
       renderer.autoClear = true;
       draw(blur, texture, soft);
@@ -258,6 +275,7 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
       renderer.autoClear = auto;
     },
     dispose() {
+      kept.forEach(m => m.dispose());
       [albedo, shape, soft, meter, a, b, ...(traced ? [edges, ...flat] : [])].forEach(t => t.dispose());
       [blur, calm, gauge, split, smooth, join, ...(traced ? [line] : [])].forEach(q => { q.material.dispose(); q.dispose(); });
     },

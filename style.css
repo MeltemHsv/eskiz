@@ -721,3 +721,34 @@ input[type=number], input[type=text], textarea, select { border-color: transpare
 .family .fine { grid-column: 1 / -1; margin: 0; }
 .tell .wait::before { content: "◷"; color: var(--soft); }
 #sheet .family section { padding: 0; break-inside: avoid; }
+/* Режим 360° */
+.look360 { position: absolute; top: 12px; right: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border: 0; border-radius: 99px; font-weight: 600; background: color-mix(in srgb, var(--paper), transparent 14%); color: var(--ink); backdrop-filter: blur(18px) saturate(1.4); }
+.look360 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.look360:hover:not(:disabled) { background: var(--ink); color: var(--on-ink); }
+#around { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #0c0c0d; color: #fff; }
+#aroundView { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#aroundView:active { cursor: grabbing; }
+#around.waiting #aroundView { visibility: hidden; }
+#around button { min-height: 44px; border: 0; border-radius: 99px; padding: 8px 18px; background: #17171ad9; color: #f4f4f2; backdrop-filter: blur(18px); }
+#around button:hover { background: #38383c; }
+#around button[aria-pressed=true] { background: #f4f4f2; color: #141414; }
+.around-top, .around-bar { position: absolute; inset-inline: 0; pointer-events: none; }
+.around-top { top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 16px 34px; background: linear-gradient(#0009, transparent); }
+.around-top h2 { margin: 0; font-size: 1.25rem; color: #fff; }
+.around-bar { bottom: 0; padding: 40px 16px max(16px, env(safe-area-inset-bottom)); text-align: center; background: linear-gradient(transparent, #0009); }
+.around-bar p { margin: 0 0 10px; }
+.around-bar p:empty, #aroundNote:empty { display: none; }
+.around-bar > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#aroundLight { display: flex; gap: 2px; border-radius: 99px; background: #17171ad9; }
+#aroundLight button { background: none; }
+#aroundLight button[aria-pressed=true] { background: #f4f4f2; }
+#around button { pointer-events: auto; }
+#aroundNote { position: absolute; top: 74px; left: 50%; translate: -50%; margin: 0; padding: 8px 16px; border-radius: 99px; background: #17171ad9; white-space: nowrap; pointer-events: none; }
+#around.waiting #aroundNote { top: 46%; }
+@media print { #around { display: none; } }html:has(#around[open]) { overflow: hidden; }
+#aroundSpots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#around.waiting #aroundSpots, #around.walking #aroundSpots { visibility: hidden; }
+#around #aroundSpots button { position: absolute; left: 0; top: 0; display: grid; place-items: center; min-height: 0; width: 64px; height: 44px; margin: -22px 0 0 -32px; padding: 0; background: none; backdrop-filter: none; overflow: visible; }
+#aroundSpots i { width: 52px; height: 52px; border: 4px solid #fff; border-radius: 50%; background: #ffffff38; box-shadow: 0 0 0 1px #0004, 0 2px 14px #0007; transform: scale(var(--sx, 1), var(--sy, .4)); transition: background .2s; }
+#aroundSpots button:hover i, #aroundSpots button:focus-visible i { background: #ffffffb0; }
+#aroundSpots span { position: absolute; bottom: 100%; padding: 6px 14px; border-radius: 99px; background: #17171ad9; white-space: nowrap; font-weight: 600; }

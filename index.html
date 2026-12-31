@@ -297,7 +297,7 @@
       <h1 id="detailTitle"></h1>
     </div>
     <div class="detail">
-      <div><figure id="detailFrame"><img id="detailImg" alt=""></figure><p id="detailError" class="error" role="alert"></p><div id="detailInfo" class="detail-info"></div></div>
+      <div><figure id="detailFrame"><img id="detailImg" alt=""><button id="detail360" class="look360" type="button"></button></figure><p id="detailError" class="error" role="alert"></p><div id="detailInfo" class="detail-info"></div></div>
       <aside id="tweaks"></aside>
     </div>
   </section>
@@ -309,6 +309,22 @@
   </section>
 </main>
 
+<dialog id="around" aria-labelledby="aroundTitle">
+  <canvas id="aroundView"></canvas>
+  <div id="aroundSpots"></div>
+  <div class="around-top"><h2 id="aroundTitle"></h2><button id="aroundClose" type="button" data-t="around.close"></button></div>
+  <p id="aroundNote" role="status"></p>
+  <div class="around-bar">
+    <p id="aroundError" role="alert"></p>
+    <p id="aroundHint"></p>
+    <div>
+      <div id="aroundLight"><button type="button" data-light="0" data-t="detail.day"></button><button type="button" data-light="1" data-t="detail.evening"></button></div>
+      <button id="aroundGyro" type="button" data-t="around.gyro" hidden></button>
+      <button id="aroundOut" type="button" data-ta="aria-label:around.out">−</button>
+      <button id="aroundIn" type="button" data-ta="aria-label:around.in">+</button>
+    </div>
+  </div>
+</dialog>
 <section id="sheet" aria-hidden="true"></section>
 <script type="module" src="app.js"></script>
 </body>

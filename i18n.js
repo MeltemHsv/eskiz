@@ -178,6 +178,19 @@ const T = {
   'issue.pointHiddenB': ['Hidden behind: {names}', 'Закрыто: {names}', 'Arxasında qalıb: {names}'],
   'fix.pointHiddenB': ['Move the point to a free part of the wall.', 'Перенесите точку на свободную часть стены.', 'Nöqtəni divarın boş hissəsinə keçirin.'],
 
+  // ---------- 360° ----------
+  'around.open': ['Look around in 360°: {name}', 'Осмотреться в 360°: {name}', '360° bax: {name}'],
+  'around.close': ['Close', 'Закрыть', 'Bağla'],
+  'around.hint': ['Drag to look around. Tap a circle on the floor to walk there', 'Ведите, чтобы осмотреться. Нажмите на круг на полу, чтобы пройти туда', 'Ətrafa baxmaq üçün çəkin. Getmək üçün döşəmədəki dairəyə toxunun'],
+  'around.hintLook': ['Drag to look around', 'Ведите, чтобы осмотреться', 'Ətrafa baxmaq üçün çəkin'],
+  'around.step': ['Go here', 'Перейти сюда', 'Bura keç'],
+  'around.going': ['Going there…', 'Идём туда…', 'Ora gedirik…'],
+  'around.build': ['Building the room around you…', 'Строим комнату вокруг вас…', 'Otaq ətrafınızda qurulur…'],
+  'around.sharper': ['Making it sharper…', 'Делаем чётче…', 'Daha aydın edirik…'],
+  'around.gyro': ['Turn with the phone', 'Поворачивать телефоном', 'Telefonla döndər'],
+  'around.noGyro': ['The phone did not give access to its motion sensor. Drag to look around.', 'Телефон не дал доступ к датчику поворота. Ведите пальцем.', 'Telefon hərəkət sensoruna icazə vermədi. Barmaqla çəkin.'],
+  'around.in': ['Closer', 'Ближе', 'Yaxınlaşdır'],
+  'around.out': ['Further', 'Дальше', 'Uzaqlaşdır'],
   // ---------- «Свой стиль» и семья ----------
   'style.own': ['Your own', 'Свой стиль', 'Öz üslubunuz'],
   'home.ownHint': ['From the client’s words', 'По словам клиента', 'Müştərinin sözləri ilə'],

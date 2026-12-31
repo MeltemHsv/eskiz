@@ -1,6 +1,7 @@
 import { isBuilt, isWet, ITEMS, kitchenParts, lookOf, OPENINGS, ROOMS, SAMPLE_BUILT, STYLES } from './catalog.js';
 import { loadPhoto, samplePhoto, straighten, isConvex } from './photo.js';
-import { renderRoom, traceRoom, bestCorner, viewCorners } from './scene.js';
+import { inSight, renderAround, renderRoom, standSpots, traceRoom, bestCorner, viewCorners } from './scene.js';
+import { isAround, openAround, setupAround } from './around.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
@@ -1141,6 +1142,25 @@ $('styleSwitch').onchange = e => {
 const shown = v => v.photo || v.preview || v.url;
 const busyText = v => (state.ai ? t('ai.busy') : t('trace.busy', { n: Math.round((v.progress || 0) * 100) }));
 
+const ICON360 = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 16.300C4.700 15.700 2 14 2 12c0-2.800 4.500-5 10-5s10 2.200 10 5-4.500 5-10 5M14.500 14l-3 3 3 3"/></svg>360°';
+/** Осмотреться внутри варианта. День и вечер в просмотре сам вариант не меняют. */
+function look360(i, error) {
+  const v = state.variants[i], plan = structuredClone(planOf(v)), spots = standSpots(plan);
+  openAround({
+    title: lookName(i), evening: !!v.look.evening, start: 0,
+    links: from => spots.map((p, to) => ({ to, x: p.x - spots[from].x, z: p.z - spots[from].z })).filter(k => k.to !== from && inSight(plan, spots[from], spots[k.to])),
+    render: async (ids, evening, options) => {
+      const look = structuredClone(v.look);
+      if (!!look.evening !== evening) setEvening(look, evening);
+      await loadAssets(state.plan, v.style, [look]);
+      return renderAround(plan, STYLES[v.style], look, v.corner, { ...options, places: ids.map(k => spots[k]) });
+    },
+    onError: err => { console.error(err); $(error).textContent = t(err.reason === 'graphics' ? 'error.graphics' : 'result.error'); },
+    onClose: () => { autoPhotos(); document.querySelector(state.screen === 'detail' ? '#detail360' : `[data-around="${i}"]`)?.focus({ preventScroll: true }); },
+  });
+}
+setupAround();
+$('detail360').onclick = () => look360(state.open, 'detailError');
 const movedNote = v => (planOf(v) !== state.plan ? `<p class="why">${t(v.fixed ? 'design.fixed' : 'design.moved')}</p>` : '');
 function drawVariants() {
   const { variants } = state;
@@ -1165,7 +1185,8 @@ function drawVariants() {
   $('variants').innerHTML = variants.map((v, i) => `
     <article class="variant ${state.fav === i ? 'fav' : ''}"><div class="shot">
       <button class="open ${v.busy ? 'busy' : ''}" data-open="${i}" data-busy="${busyText(v)}" ${v.url ? '' : 'disabled'} aria-label="${t('result.open', { name: lookName(i) })}">${v.url ? `<img src="${shown(v)}" alt="">` : t('result.wait')}</button>
-      <footer>${lookName(i)}<button class="like" data-like="${i}" aria-pressed="${state.fav === i}" ${v.url ? '' : 'disabled'}>${t(state.fav === i ? 'result.liked' : 'result.like')}</button></footer></div>
+      <footer>${lookName(i)}<button class="like" data-like="${i}" aria-pressed="${state.fav === i}" ${v.url ? '' : 'disabled'}>${t(state.fav === i ? 'result.liked' : 'result.like')}</button></footer>
+      <button class="look360" type="button" data-around="${i}" ${v.url ? '' : 'disabled'} aria-label="${t('around.open', { name: lookName(i) })}">${ICON360}</button></div>
       ${v.look.why ? `<p class="why">${v.look.why[getLang()]}</p>` : ''}${movedNote(v)}
     </article>`).join('');
 }
@@ -1225,13 +1246,13 @@ let autoOn = false, autoFailed = false;
 const manual = () => state.ai || autoFailed;
 const openOne = () => (state.screen === 'detail' ? state.variants[state.open] : null);
 /** Уступить очередь варианту, который клиент сейчас смотрит, если этот посчитан меньше чем наполовину. */
-const yields = v => { const now = openOne(); return autoOn && !!now && now !== v && !!now.url && !now.photo && v.progress < 0.5; };
+const yields = v => { if (isAround()) return autoOn && v.progress < 0.5; const now = openOne(); return autoOn && !!now && now !== v && !!now.url && !now.photo && v.progress < 0.5; };
 async function autoPhotos() {
-  if (autoOn || manual()) return;
+  if (autoOn || manual() || isAround()) return;
   autoOn = true;
   const waits = v => v && v.url && !v.photo && !v.busy;
   try {
-    for (let v; !manual() && (v = [openOne(), ...state.variants].find(waits));) await addPhoto(v);
+    for (let v; !manual() && !isAround() && (v = [openOne(), ...state.variants].find(waits));) await addPhoto(v);
   } catch (err) { autoFailed = true; photoFailed(err); refresh(); } finally { autoOn = false; }
 }
 $('photoAll').onclick = async () => {
@@ -1267,6 +1288,8 @@ $('allLight').onclick = $('allView').onclick = async e => {
   }
 };
 $('variants').onclick = e => {
+  const around = e.target.closest('[data-around]');
+  if (around) return look360(+around.dataset.around, 'resultError');
   const open = e.target.closest('[data-open]'), like = e.target.closest('[data-like]');
   if (like) { const i = +like.dataset.like; state.fav = state.fav === i ? null : i; save(); if (state.fav === null) drawVariants(); else go('summary'); }
   if (open) { state.open = +open.dataset.open; go('detail'); drawDetail(); }
@@ -1330,6 +1353,8 @@ function drawDetail() {
   $('detailTitle').textContent = lookName(state.open);
   $('detailImg').src = shown(v);
   $('detailImg').alt = `${roomName()}, ${styleName(v)}, ${lookName(state.open)}`;
+  $('detail360').innerHTML = ICON360; $('detail360').disabled = !v.url;
+  $('detail360').setAttribute('aria-label', t('around.open', { name: lookName(state.open) }));
   $('detailFrame').classList.toggle('busy', v.busy);
   $('detailFrame').dataset.busy = busyText(v);
   $('detailInfo').innerHTML = infoMarkup(v);

@@ -112,8 +112,9 @@ function hangMirrors(scene, width, height) {
   });
 }
 
-/** Готовая быстрая картинка. idle: дождаться видеокарты, чтобы страница отзывалась на нажатия. */
-export async function photograph(renderer, scene, camera, room, { width, height, idle, budget = BUDGET }) {
+/** Готовая быстрая картинка. idle: дождаться видеокарты, чтобы страница отзывалась на нажатия.
+ *  views: камеры шести сторон для 360°, тогда take(номер) забирает каждую готовую сторону с холста. */
+export async function photograph(renderer, scene, camera, room, { width, height, idle, budget = BUDGET, views = null, take, signal, pause }) {
   patchShaders();
   const { list, glow, lum, expo } = balance(scene, room), rnd = seeded(913);
   const { w: W, h: H, l: L, sun } = room, middle = new THREE.Vector3(W / 2, H * 0.45, L / 2), reach = Math.hypot(W, H, L) / 2 + 0.3;
@@ -199,10 +200,11 @@ export async function photograph(renderer, scene, camera, room, { width, height,
 
   const rt = (type, extra) => new THREE.WebGLRenderTarget(width, height, { type, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, ...extra });
   const shot = rt(THREE.HalfFloatType, { depthBuffer: true });
-  let sums = rt(THREE.FloatType), next = rt(THREE.FloatType);
+  const cameras = views || [camera], exact = views ? THREE.HalfFloatType : THREE.FloatType; // шесть больших сторон не поместились бы в память телефона
+  const sums = cameras.map(() => rt(exact)); let next = rt(exact);
   const add = quad({ a: { value: null }, b: { value: shot.texture }, k: { value: 1 }, top: { value: 14 / expo.g } },
     'uniform sampler2D a, b; uniform float k, top; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(texture2D(a, vUv).rgb, min(texture2D(b, vUv).rgb, vec3(top)), k), 1.0); }');
-  const tone = renderer.toneMapping, shift = camera.view ? { ...camera.view } : null, began = performance.now();
+  const tone = renderer.toneMapping, shift = !views && camera.view ? { ...camera.view } : null; let began = performance.now();
   renderer.toneMapping = THREE.NoToneMapping;
   let n = 0, denoiser;
   try {
@@ -216,29 +218,54 @@ export async function photograph(renderer, scene, camera, room, { width, height,
       } else { sunLight.color.setRGB(0, 0, 0); aim(k); surround(k); }
       masks.forEach(m => { m.visible = !!sunny; });
       const g = () => (rnd() + rnd() - 1) * 0.9; // сглаживание краёв
-      camera.setViewOffset(width, height, (shift?.offsetX || 0) + g(), (shift?.offsetY || 0) + g(), width, height);
-      renderer.setRenderTarget(shot);
-      renderer.clear();
-      renderer.render(scene, camera);
-      add.material.uniforms.a.value = sums.texture;
-      add.material.uniforms.k.value = 1 / (n + 1);
-      renderer.setRenderTarget(next);
-      add.render(renderer);
-      [sums, next] = [next, sums];
+      const jx = (shift?.offsetX || 0) + g(), jy = (shift?.offsetY || 0) + g();
+      renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; // тени прохода одни на все стороны
+      for (const [i, c] of cameras.entries()) {
+        c.setViewOffset(width, height, jx, jy, width, height);
+        renderer.setRenderTarget(shot);
+        renderer.clear();
+        renderer.render(scene, c);
+        add.material.uniforms.a.value = sums[i].texture;
+        add.material.uniforms.k.value = 1 / (n + 1);
+        renderer.setRenderTarget(next);
+        add.render(renderer);
+        [sums[i], next] = [next, sums[i]];
+        if (views) { // между сторонами просмотр успевает нарисовать свой кадр, а пока его двигают, расчёт ждёт
+          await idle();
+          const wait = performance.now();
+          await pause?.();
+          began += performance.now() - wait;
+          if (signal?.aborted) return null;
+        }
+      }
       n++;
-      if (n % 4 === 0) await idle();
+      if (!views && n % 4 === 0) await idle();
     }
-    camera.setViewOffset(width, height, shift?.offsetX || 0, shift?.offsetY || 0, width, height);
+    renderer.shadowMap.autoUpdate = true;
+    cameras.forEach(c => c.setViewOffset(width, height, shift?.offsetX || 0, shift?.offsetY || 0, width, height));
+    if (views) {
+      const level = [0, 0, 0, 0], develop = (i, smooth) => denoiser.face(views[i], smooth);
+      denoiser = createDenoiser(renderer, scene, views[0], width, height, expo, room.evening, 1, false, true);
+      for (let i = 0; i < 4; i++) { develop(i, 1); denoiser.measure(sums[i].texture).forEach((v, k) => { level[k] += v / 4; }); } // по стенам первого места
+      for (let i = 0; i < views.length; i++) {
+        develop(i, 8);
+        denoiser.show(sums[i].texture, n, 0.3 / Math.sqrt(n), level);
+        take(i);
+        await idle();
+        if (signal?.aborted) return null;
+      }
+      return n;
+    }
     const slow = performance.now() - began > 200 * n;
     denoiser = createDenoiser(renderer, scene, camera, width, height, expo, room.evening, slow ? 4 : 16);
-    denoiser.show(sums.texture, n, 0.3 / Math.sqrt(n)); // ступеньки от теней сглаживаются, края и рисунок остаются
+    denoiser.show(sums[0].texture, n, 0.3 / Math.sqrt(n)); // ступеньки от теней сглаживаются, края и рисунок остаются
     const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
     return url;
   } finally {
-    renderer.toneMapping = tone;
+    renderer.toneMapping = tone; renderer.shadowMap.autoUpdate = true;
     denoiser?.dispose();
     renderer.setRenderTarget(null);
-    [shot, sums, next, env].forEach(t => t.dispose());
+    [shot, ...sums, next, env].forEach(t => t.dispose());
     mirrors.forEach(m => m.dispose());
     add.material.dispose(); add.dispose();
     [...ambient, sunLight, ...spots].forEach(l => l.dispose());
