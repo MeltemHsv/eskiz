@@ -97,9 +97,9 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
 
   // Одиночные яркие и тёмные точки приводятся к соседям
   const calm = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { src: { value: null }, px: { value: new THREE.Vector2(1 / w, 1 / h) }, strict: { value: false } }, vertexShader: quadVertex,
+    uniforms: { src: { value: null }, px: { value: new THREE.Vector2(1 / w, 1 / h) }, strict: { value: false }, wide: { value: 1 } }, vertexShader: quadVertex,
     fragmentShader: `
-      uniform sampler2D src; uniform vec2 px; uniform bool strict; varying vec2 vUv;
+      uniform sampler2D src; uniform vec2 px; uniform bool strict; uniform float wide; varying vec2 vUv;
       void main() {
         vec4 c = texture2D(src, vUv);
         vec3 lo = vec3(1e6), hi = vec3(-1.0), lo2 = lo, hi2 = hi; // второй по яркости сосед: пара точек рядом тоже уходит
@@ -112,7 +112,7 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, evening, n =
         if (strict && c.a > 0.5) { // скопление искр: ярче 2,5 среднего вокруг не бывает
           float sum = 0.0, n = 0.0;
           for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
-            vec4 q = texture2D(src, vUv + vec2(float(x), float(y)) * px);
+            vec4 q = texture2D(src, vUv + vec2(float(x), float(y)) * wide * px);
             if (q.a < 0.5) continue;
             float l = dot(q.rgb, vec3(0.2126, 0.7152, 0.0722));
             sum += l / (1.0 + l); n += 1.0;
@@ -192,6 +192,35 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
       }`,
   }));
 
+  // Край предмета зернится дольше всего: в точке смешаны две поверхности. Направление края берём из чистого рисунка материалов
+  // и усредняем картинку вдоль него: линия становится ровной, а поперёк остаётся резкой
+  const line = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { src: { value: null }, albedo: { value: albedo.texture }, px: { value: new THREE.Vector2(1 / w, 1 / h) } }, vertexShader: quadVertex,
+    fragmentShader: `
+      uniform sampler2D src, albedo; uniform vec2 px; varying vec2 vUv;
+      vec4 look(vec2 at) { vec4 k = texture2D(albedo, vUv + at * px); return vec4(sqrt(k.rgb), k.a); }
+      void main() {
+        vec4 c = texture2D(src, vUv), me = look(vec2(0.0)), gx = vec4(0.0), gy = vec4(0.0);
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec4 q = look(vec2(float(x), float(y)));
+          gx += q * float(x) * (y == 0 ? 2.0 : 1.0); gy += q * float(y) * (x == 0 ? 2.0 : 1.0);
+        }
+        float xx = dot(gx, gx), yy = dot(gy, gy), xy = dot(gx, gy), force = sqrt(xx + yy); // главное направление по всем каналам
+        if (force < 0.12) { gl_FragColor = c; return; }
+        float turn = 0.5 * atan(2.0 * xy, xx - yy);
+        vec2 along = vec2(-sin(turn), cos(turn));
+        vec3 sum = c.rgb; float total = 1.0;
+        for (int i = -5; i <= 5; i++) {
+          if (i == 0) continue;
+          vec2 at = along * float(i); vec4 d = look(at) - me;
+          float k = exp(-float(i * i) / 14.0) * exp(-dot(d, d) * 60.0);
+          sum += texture2D(src, vUv + at * px).rgb * k; total += k;
+        }
+        gl_FragColor = vec4(mix(c.rgb, sum / total, smoothstep(0.12, 0.3, force)), c.a);
+      }`,
+  }));
+  const flat = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+
   const draw = (quad, src, to) => {
     quad.material.uniforms.src.value = src;
     renderer.setRenderTarget(to);
@@ -207,7 +236,7 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
       draw(gauge, a.texture, meter);
       let from = a, to = b;
       const tidy = () => { draw(calm, from.texture, to); [from, to] = [to, from]; };
-      if (noise > 0.1) { calm.material.uniforms.strict.value = true; tidy(); calm.material.uniforms.strict.value = false; tidy(); } // картинка из быстрых проходов и так чистая
+      if (noise > 0.1) { calm.material.uniforms.strict.value = true; tidy(); calm.material.uniforms.wide.value = 2.3; tidy(); calm.material.uniforms.wide.value = 1; calm.material.uniforms.strict.value = false; tidy(); } // картинка из быстрых проходов и так чистая
       for (let i = 0; i < 5; i++) {
         smooth.material.uniforms.gap.value = 2 ** i;
         smooth.material.uniforms.sigma.value = noise / 1.5 ** i;
@@ -215,12 +244,12 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
         [from, to] = [to, from];
       }
       tidy();
-      draw(join, from.texture, null);
+      if (noise > 0.1) { draw(join, from.texture, flat); draw(line, flat.texture, null); } else draw(join, from.texture, null);
       renderer.autoClear = auto;
     },
     dispose() {
-      [albedo, shape, soft, meter, a, b].forEach(t => t.dispose());
-      [blur, calm, gauge, split, smooth, join].forEach(q => { q.material.dispose(); q.dispose(); });
+      [albedo, shape, soft, meter, flat, a, b].forEach(t => t.dispose());
+      [blur, calm, gauge, split, smooth, join, line].forEach(q => { q.material.dispose(); q.dispose(); });
     },
   };
 }
