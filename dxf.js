@@ -22,6 +22,7 @@ const isFurniture = s => /furn|мебел|mebel|mobilya|tefris/.test(plain(s));
 
 // Порядок важен: «журнальный стол» раньше стола, «кресло» раньше стула
 const FURNITURE = [
+  ['coat', /coat|вешалк|обувниц|\baskilik|asilqan|portmanto|ayaqqabi/], ['console', /\bconsole|консол|konsol/],
   ['column', /\bcolumn|колонн|\bsutun|\bkolon/], ['pier', /pilaster|пилястр|выступ|cixinti/], ['duct', /\bshaft|\bduct|вент ?(канал|шахт|блок)|шахт|короб(?!к)|\bsaxta|\bsaft/],
   ['night', /night|bedside|тумбоч|прикроват|komodin|\btumba/], ['tv', /\btv\b|телевиз|televiz/], ['coffee', /coffee|журнальн|sehpa|jurnal/],
   ['armchair', /arm ?chair|кресл|berjer|kreslo|koltuk/], ['sofa', /sofa|couch|диван|\bdivan|kanepe/],
@@ -36,7 +37,7 @@ const FURNITURE = [
 ];
 const furnitureOf = name => FURNITURE.find(([, re]) => re.test(plain(name)))?.[0];
 const LABELS = [
-  ['bathroom', /bath|\bwc\b|ванн|сануз|hamam|banyo|\bvanna|sanitar/], ['kitchen', /kitchen|кух[он]|mutfak|metbex/], ['kids', /kids|child|nursery|детск|\busaq|\bcocuk/], ['bedroom', /bed ?room|спальн|yatak|yataq/],
+  ['bathroom', /bath|\bwc\b|ванн|сануз|hamam|banyo|\bvanna|sanitar/], ['kitchen', /kitchen|кух[он]|mutfak|metbex/], ['hall', /\bhall(way)?\b|corridor|entrance|entry|прихож|коридор|холл|dehliz|koridor|\bantre|\bgiris|\bhol\b/], ['kids', /kids|child|nursery|детск|\busaq|\bcocuk/], ['bedroom', /bed ?room|спальн|yatak|yataq/],
   ['office', /office|study|кабинет|\bofis|calisma|kabinet|\bis otagi/], ['living', /living|lounge|гостин|(^| )зал( |$)|salon|oturma|qonaq/],
 ];
 

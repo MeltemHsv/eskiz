@@ -17,7 +17,7 @@ export function choices(types) {
   return { ...out, ...DECOR };
 }
 
-const prompt = ({ room, w, l, style, wishes, avoid }, types, fields, wet) => `You are an experienced interior designer. Propose four clearly different designs for one ${{ living: 'living room', kids: "children's room", office: 'home office' }[room] || room}, ${w} by ${l} m, in ${STYLE_HINTS[style] || style} style. The furniture plan is fixed: ${types.join(', ')}. You choose the models, colours and finishes.
+const prompt = ({ room, w, l, style, wishes, avoid }, types, fields, wet) => `You are an experienced interior designer. Propose four clearly different designs for one ${{ living: 'living room', kids: "children's room", office: 'home office', hall: 'entrance hall' }[room] || room}, ${w} by ${l} m, in ${STYLE_HINTS[style] || style} style. The furniture plan is fixed: ${types.join(', ')}. You choose the models, colours and finishes.
 
 The client's wishes, in key words: ${wishes.join(', ') || 'none'}
 Follow every one of them in all four designs. "no" before a word means the client does not want it. For pets, children and washable choose hard-wearing, easy-care materials.

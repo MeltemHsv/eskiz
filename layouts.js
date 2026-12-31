@@ -82,6 +82,25 @@ function* kids(w, l, glass) {
         less: (desk ? (1.2 - desk) * 3 : 4) + (closet ? (1.5 - closet) * 2 : 4) + (3 - extra) * 0.7 + (right ? 0 : 0.4) + (gate[1] === 2 ? 0.2 : 0) + (where === 'side' ? 0.2 : 0) };
   }
 }
+function* hall(w, l) {
+  // Всё у длинной стены, вдоль другой свободный проход от входа (справа) до комнат
+  const rug = [Math.min(2, w - 1.6), Math.min(0.9, l - 0.95)];
+  for (const closet of w > 2 ? [1.8, 1.5, 1.2, 0.9, 0] : [0]) for (const coat of [1, 0.8, 0]) for (const table of [0.9, 0.7, 0]) for (const place of table ? ['row', 'low'] : ['no']) for (const inner of ['low', 'end']) {
+    let x = 0.05;
+    const items = [], row = (type, len, d) => { items.push([type, x + len / 2, d / 2 + 0.02, 0, len, d]); x += len + 0.08; };
+    if (closet) row('wardrobe', closet, 0.6);
+    if (coat) row('coat', coat, 0.38);
+    if (table && place === 'row') row('console', table, 0.32);
+    if (x > w - 0.05) continue;
+    if (table && place === 'low') items.push(['console', inner === 'low' ? w - 1.1 - table / 2 : w / 2, l - 0.18, 180, table, 0.32]);
+    if (Math.min(...rug) >= 0.8) items.unshift(['rug', w / 2 - 0.1, l - rug[1] / 2 - 0.12, 0, ...rug]);
+    if (!items.length) continue;
+    const gates = [['door', 1, l - 0.6, 0.9]];
+    if (inner === 'end') gates.push(['door', 3, l - 0.6, 0.9, 'out']);
+    else gates.push(['door', 2, Math.min(w - 0.6, 0.75), 0.9, 'out']);
+    yield { items, openings: gates, less: (closet ? (1.8 - closet) * 1.5 : 3) + (coat ? (1 - coat) * 2 : 2.5) + (table ? (0.9 - table) * 2 : 1.6) + (place === 'low' ? 0.2 : 0) + (inner === 'end' ? 0 : 0.3) };
+  }
+}
 function* kitchen(w, l, glass) {
   const win = Math.max(Math.min(1.6, l - 1.4), glass);
   for (const run of [2.8, 2.4, 2, 1.8]) for (const [long, deep, seats] of [[1.6, 0.9, 4], [1.4, 0.8, 4], [1.2, 0.8, 4], [1.2, 0.7, 2], [0.8, 0.7, 2], [0.7, 0.6, 1], [0, 0, 0]]) for (const place of long ? ['middle', 'left', 'low'] : ['no']) for (const door of [l - 0.8, l - 0.6]) for (const plant of [1, 0]) {
@@ -135,7 +154,7 @@ function* bathroom(w, l) {
       yield { items: [...items, ...pair], openings: [['door', 2, t, door, 'out']], less: n * 0.8 + (washer ? 0 : 1.2) + (0.6 - basin) * 2 + (door < 0.9 ? 0.1 : 0) };
   }
 }
-const SCHEMES = { living, bedroom, kids, kitchen, office, bathroom };
+const SCHEMES = { living, bedroom, kids, hall, kitchen, office, bathroom };
 
 function cost(plan, room, less) {
   const { issues } = checkPlan(plan, room);
@@ -154,7 +173,7 @@ const real = issues => issues.filter(i => !ROOM_ONLY.includes(i.key));
 export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, built = []) {
   const plan = p => ({ w, l, h, std, own, points: [], openings: p.openings.map(o => insideWall({ w, l }, o)), items: [...p.items.filter(it => it.type !== 'rug' || Math.min(it.w, it.d) >= 0.8).map(it => inside({ w, l }, it)), ...built] }); // ковёр уже 80 см не ковёр
   const out = p => ({ items: p.items.filter(it => !built.includes(it)), openings: p.openings });
-  const glass = room === 'bathroom' ? 0 : daylight(w, l, h), base = ROOMS[room].layout(w, l), first = plan({ items: base.items.map(thing), openings: base.openings.map(hole) });
+  const glass = ['bathroom', 'hall'].includes(room) ? 0 : daylight(w, l, h), base = ROOMS[room].layout(w, l), first = plan({ items: base.items.map(thing), openings: base.openings.map(hole) });
   const lit = first.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w, 0) >= glass - 0.005;
   if (lit && Math.max(w, l) <= 1.35 * Math.max(ROOMS[room].w, ROOMS[room].l) && !(room === 'living' && (l > 4.7 || w >= 6)) && !real(checkPlan(first, room).issues).length) return out(first);
   let best = null;
@@ -174,7 +193,7 @@ export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, buil
   return out(thin(best?.next || first, room));
 }
 // В крошечной комнате лишнее убираем, а не ставим друг на друга; главный предмет остаётся
-const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'toys', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'desk'];
+const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'toys', 'console', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'coat', 'desk'];
 function thin(plan, room) {
   const main = plan.items[0], rank = it => (SPARE.indexOf(it.type) + 1) || 99;
   for (;;) {

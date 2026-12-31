@@ -12,6 +12,8 @@ export const ITEMS = {
   night:    { w: 0.45, d: 0.4 },
   wardrobe: { w: 1.8, d: 0.6, tall: true },
   shelf:    { w: 1.0, d: 0.35, tall: true },
+  coat:     { w: 1.0, d: 0.38, tall: true }, // вешалка с крючками, скамьёй и полкой для обуви
+  console:  { w: 0.9, d: 0.32 },             // узкий столик, над ним зеркало
   dining:   { w: 1.6, d: 0.9 },
   chair:    { w: 0.48, d: 0.5 },
   desk:     { w: 1.4, d: 0.7 },
@@ -35,6 +37,7 @@ export const isBuilt = it => !!ITEMS[it.type]?.built;
 export const SAMPLE_BUILT = {
   living: (w, l) => ['pier', w, 1.2, 0.5, 0.3], bedroom: (w, l) => ['pier', w, 1.3, 0.5, 0.3], kitchen: (w, l) => ['duct', w - 0.25, 0.2, 0.5, 0.4],
   office: (w, l) => ['pier', 2.4, l, 0.5, 0.3], bathroom: (w, l) => ['duct', 0, 1.1, 0.4, 0.25], kids: (w, l) => ['pier', 0, l - 1.2, 0.4, 0.25],
+  hall: (w, l) => ['duct', w, 0, 0.4, 0.25],
 };
 
 export const OPENINGS = {
@@ -88,6 +91,15 @@ export const ROOMS = {
         ['plant', 0.45, l - 0.45, 0],
       ],
       openings: [['window', 3, l / 2, 1.6], ['door', 1, l - 0.8, 0.9]],
+    }),
+  },
+  hall: {
+    w: 4, l: 1.8,
+    layout: (w, l) => ({
+      items: [
+        ['rug', w / 2 - 0.2, l - 0.62, 0, 2, 0.8], ['wardrobe', 0.95, 0.33, 0], ['coat', 2.4, 0.21, 0], ['console', 2.5, l - 0.18, 180],
+      ],
+      openings: [['door', 1, l - 0.6, 0.9], ['door', 3, l - 0.6, 0.9, 'out'], ['door', 2, 1.2, 0.9, 'out']],
     }),
   },
   office: {

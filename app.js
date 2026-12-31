@@ -282,7 +282,7 @@ function drawTalk() {
   $('talkLead').textContent = t(reading ? 'plan.leadReading' : 'talk.lead');
   $('talkCheck').disabled = reading || !askLines().length;
   $('talkStd').value = state.plan.std;
-  $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable', kids: 'crib' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
+  $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable', kids: 'crib', hall: 'mirror' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
   const count = kind => list.filter(v => verdictState(v) === kind).length, bad = count('bad'), unsure = count('ask');
   $('talkSum').textContent = list.length ? [t(bad ? 'talk.sum' : 'talk.sumOk', { n: bad, all: list.length }), unsure ? t('talk.sumAsk', { n: unsure }) : ''].join(' ').trim() : '';
   $('verdicts').innerHTML = list.map(verdictMarkup).join('');
@@ -462,6 +462,8 @@ function itemSvg(it, i, on, plan) {
   if (it.type === 'bed') s += line(x, y + .55, -x, y + .55);
   if (it.type === 'bunk') s += line(x, y + .45, -x, y + .45) + line(x, y + .45, -x, -y); // диагональ: над этим местом есть второе
   if (it.type === 'crib') s += `<rect x="${x + .07}" y="${y + .07}" width="${w - .14}" height="${d - .14}" rx=".08"/>` + line(x + .35, y + .07, x + .35, -y - .07);
+  if (it.type === 'coat') { s += line(x, 0, -x, 0); for (let u = x + .15; u < -x - .05; u += .18) s += `<circle cx="${u}" cy="${y + d * .25}" r=".025"/>`; }
+  if (it.type === 'console') s += line(x + .12, y + .06, -x - .12, y + .06);
   if (it.type === 'toys') s += line(-w / 6, y, -w / 6, -y) + line(w / 6, y, w / 6, -y);
   if (['wardrobe', 'shelf', 'kitchen', 'tv', 'desk'].includes(it.type)) s += line(x, -y - .06, -x, -y - .06);
   if (it.type === 'kitchen') { // холодильник, мойка, плита: там же, где в 3D
@@ -589,7 +591,7 @@ function explain(o, s, plan = state.plan) {
     const flat = o.type === 'rug', area = it => it.w * it.d / (plan.w * plan.l) * 100;
     if (!flat && !has('swing', 'doorway', 'overlap', 'big', 'path')) say(true, 'free');
     if (ITEMS[o.type].tall && plan.openings.some(x => x.type === 'window') && !has('window')) say(true, 'window');
-    if (['sofa', 'armchair', 'bed', 'crib', 'bunk', 'wardrobe', 'desk', 'kitchen', 'tv', 'shelf', 'toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
+    if (['sofa', 'armchair', 'bed', 'crib', 'bunk', 'wardrobe', 'coat', 'console', 'desk', 'kitchen', 'tv', 'shelf', 'toilet', 'basin', 'bath', 'shower', 'washer'].includes(o.type)) say(null, 'front', { have: size(frontSpace(plan, o)) });
     const seen = flat ? null : seenFromDoor(plan, o);
     if (seen !== null) say(null, seen ? 'seen' : 'aside');
     for (const x of looks(plan, o)) if (x.key !== 'dark') lines.push({ ok: false, text: t('look2.' + x.key, x.vars) }); // про окно уже сказано выше
@@ -1220,7 +1222,7 @@ const TWEAKS = {
   furniture: [
     ['form.sofa', Object.keys(FORMS.sofa), ['sofa']],
     ['sofa', ['#e2ded3', '#a9b0b0', '#4a4f55', '#7a4a2c', '#5b6f5a', '#2f5272'], ['sofa', 'bed']],
-    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'crib', 'bunk', 'toys', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'desk']],
+    ['wood', ['#e0c9a3', '#c49a68', '#8f623d', '#5b3d2b', '#f0eee9', '#3c4a45'], ['bed', 'crib', 'bunk', 'toys', 'coat', 'console', 'wardrobe', 'kitchen', 'basin', 'tv', 'dining', 'coffee', 'night', 'shelf', 'desk']],
   ],
   hard: [
     ['stone', ['#d9d6d0', '#f3f2ef', '#b9a88f', '#8c9390', '#3b3c3e', '#5d6f62'], ['kitchen', 'basin']],

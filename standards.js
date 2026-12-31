@@ -10,11 +10,12 @@ const DQR = 'Welsh DQR 2005', LHDG = 'London Housing Design Guide 2010';
 // Порядок полей в таблице и в своих размерах
 export const RULES = ['areaLiving', 'areaBedroom', 'areaBedroom1', 'areaKitchen', 'areaOffice', 'widthLiving', 'widthBedroom', 'widthBedroom1',
   'widthKitchen', 'widthOffice', 'height', 'glazing', 'door', 'nib', 'path', 'turn', 'bedSide', 'bedFoot', 'wardrobe', 'kitchen', 'coffee', 'chair',
-  'areaBathroom', 'areaBathroom1', 'widthBathroom', 'heightBathroom', 'doorBathroom', 'wcFront', 'wcSide', 'basinFront', 'bathFront', 'shower'];
+  'areaBathroom', 'areaBathroom1', 'widthBathroom', 'heightBathroom', 'doorBathroom', 'wcFront', 'wcSide', 'basinFront', 'bathFront', 'shower', 'widthHall', 'heightHall'];
 
 // Удобство: в Азербайджане не закон. Действует там, где выбранный документ размера не называет.
 // Все размеры из официальных документов. Для расстояния от дивана до столика такого документа не нашли, поэтому его не проверяем.
 export const COMFORT = {
+  widthHall: r(0.9, `${LHDG}, 4.3.1`),
   // low: до невысокой мебели можно меньше. atWall: в ногах односпальной кровати, которая стоит у стены. single: за одним стулом.
   path: r(0.9, `${LHDG}, 4.3.1`), bedSide: r(0.7, `${DQR}, Appendix C, b`, { sides: 2, low: 0.55 }), bedFoot: r(0.7, `${DQR}, Appendix C, b`, { low: 0.55, atWall: 0.25 }),
   wardrobe: r(0.7, `${DQR}, Appendix C, b`), kitchen: r(1.2, `${DQR}, 1.2.2`), chair: r(0.9, `${DQR}, Appendix C, a`, { single: 0.7 }),
@@ -26,7 +27,7 @@ export const STANDARDS = {
     url: 'https://arxkom.gov.az/qanunvericilik/normativler/binalarin-muhendis-sistemleri/zhilye-zdaniya',
     rules: {
       areaLiving: r(16, `${AZ}, 5.7`), areaBedroom: r(10, `${AZ}, 5.7`), areaBedroom1: r(8, `${AZ}, 5.7`), areaKitchen: r(8, `${AZ}, 5.7`),
-      height: r(2.7, `${AZ}, 5.8`), glazing: r(1 / 8, `${AZ}, 9.13`), door: r(0.8, `${AZA}, 7.1.6`, { soft: true, opening: true }),
+      height: r(2.7, `${AZ}, 5.8`), heightHall: r(2.1, `${AZ}, 5.8`), glazing: r(1 / 8, `${AZ}, 9.13`), door: r(0.8, `${AZA}, 7.1.6`, { soft: true, opening: true }),
     },
   },
   azh: {
@@ -35,7 +36,7 @@ export const STANDARDS = {
       areaLiving: r(16, `${AZH}, 5.1`, soft), areaBedroom: r(12, `${AZH}, 5.1`, soft), areaBedroom1: r(9, `${AZH}, 5.1`, soft), areaKitchen: r(9, `${AZH}, 5.1`, soft),
       widthLiving: r(3, `${AZH}, 5.1`), widthBedroom: r(3, `${AZH}, 5.1`), widthBedroom1: r(3, `${AZH}, 5.1`), widthOffice: r(3, `${AZH}, 5.1`), widthKitchen: r(2.6, `${AZH}, 5.1`),
       areaBathroom: r(3.8, `${AZH}, 5.1`, soft), areaBathroom1: r(3.2, `${AZH}, 5.1`, soft), widthBathroom: r(1.5, `${AZH}, 5.1`),
-      height: r(2.7, `${AZH}, 5.2`), glazing: r(1 / 8, `${AZH}, 8.14`), door: r(0.8, `${AZA}, 7.1.6`, { soft: true, opening: true }),
+      widthHall: r(1.4, `${AZH}, 5.1`), heightHall: r(2.1, `${AZH}, 5.2`), height: r(2.7, `${AZH}, 5.2`), glazing: r(1 / 8, `${AZH}, 8.14`), door: r(0.8, `${AZA}, 7.1.6`, { soft: true, opening: true }),
     },
   },
   uk: {
@@ -50,26 +51,26 @@ export const STANDARDS = {
   es: {
     url: 'https://www.codigotecnico.org/pdf/Documentos/SUA/DBSUA.pdf',
     rules: {
-      door: r(0.8, ES), nib: r(0.3, ES), turn: r(1.5, ES), bedSide: r(0.9, ES, { sides: 1 }), bedFoot: r(0.9, ES),
+      widthHall: r(1.1, ES), heightHall: r(2.1, 'CTE DB-SUA 2, 1.1'), door: r(0.8, ES), nib: r(0.3, ES), turn: r(1.5, ES), bedSide: r(0.9, ES, { sides: 1 }), bedFoot: r(0.9, ES),
     },
   },
   it: {
     url: 'https://www.bosettiegatti.eu/info/norme/statali/1975_dm_05_07.htm',
     rules: {
       areaLiving: r(14, `${IT}, 2`), areaBedroom: r(14, `${IT}, 2`), areaBedroom1: r(9, `${IT}, 2`),
-      height: r(2.7, `${IT}, 1`), heightBathroom: r(2.4, `${IT}, 1`), glazing: r(1 / 8, `${IT}, 5`), door: r(0.75, 'D.M. 236/1989, 8.1.1'),
+      widthHall: r(1, 'D.M. 236/1989, 8.1.9'), heightHall: r(2.4, `${IT}, 1`), height: r(2.7, `${IT}, 1`), heightBathroom: r(2.4, `${IT}, 1`), glazing: r(1 / 8, `${IT}, 5`), door: r(0.75, 'D.M. 236/1989, 8.1.1'),
     },
   },
   no: {
     url: 'https://www.dibk.no/globalassets/byggeregler/regulation-on-technical-requirements-for-construction-works--technical-regulations.pdf',
-    rules: { height: r(2.4, `${NO}, 12-7`), door: r(0.76, `${NO}, 12-13`), path: r(0.9, `${NO}, 12-7`, { window: true, soft: true }) },
+    rules: { heightHall: r(2.2, `${NO}, 12-7`), height: r(2.4, `${NO}, 12-7`), door: r(0.76, `${NO}, 12-13`), path: r(0.9, `${NO}, 12-7`, { window: true, soft: true }) },
   },
   tr: {
     url: 'https://www.resmigazete.gov.tr/eskiler/2017/07/20170703-8.htm',
     rules: {
       areaLiving: r(12, `${TR}, 29`), areaBedroom: r(9, `${TR}, 29`), areaBedroom1: r(9, `${TR}, 29`), areaKitchen: r(3.3, `${TR}, 29`),
       widthLiving: r(3, `${TR}, 29`), widthBedroom: r(2.5, `${TR}, 29`), widthBedroom1: r(2.5, `${TR}, 29`), widthKitchen: r(1.5, `${TR}, 29`),
-      height: r(2.6, `${TR}, 28`), door: r(0.9, `${TR}, 39`),
+      widthHall: r(1.2, `${TR}, 29`), heightHall: r(2.2, `${TR}, 28`), height: r(2.6, `${TR}, 28`), door: r(0.9, `${TR}, 39`),
       areaBathroom: r(3, `${TR}, 29`), areaBathroom1: r(3, `${TR}, 29`), widthBathroom: r(1.5, `${TR}, 29`), heightBathroom: r(2.2, `${TR}, 28`), doorBathroom: r(0.8, `${TR}, 39`, soft),
     },
   },
@@ -98,7 +99,7 @@ const DQR_URL = STANDARDS.comfort.url, LINKS = [
   [AZH, STANDARDS.azh.url], [AZ, STANDARDS.az.url], [AZA, 'https://www.arxkom.gov.az/en/qanunvericilik/normativler/sehersalma-ve-abadlasdirmaya-elilliyi-olan-sexslere-aid-senedler/azdtn-26-5-bina-ve-qurgularin-layihelendirilmesinde-elilliyi-olan-sexsler-ucun-zeruri-olan-heyat-ve-fealiyyet-seraitinin-yaradilmasi-qaydalari-609'],
   [`${ADM}, 1.17`, `${STANDARDS.uk.url}#page=16`], [`${ADM}, 2.22`, `${STANDARDS.uk.url}#page=25`], [`${ADM}, 2.2`, `${STANDARDS.uk.url}#page=26`], [ADM, STANDARDS.uk.url],
   [NDSS, 'https://www.gov.uk/government/publications/technical-housing-standards-nationally-described-space-standard/technical-housing-standards-nationally-described-space-standard'],
-  [ES, STANDARDS.es.url], [IT, STANDARDS.it.url], ['D.M. 236/1989', 'https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm'],
+  [ES, STANDARDS.es.url], ['CTE DB-SUA 2', STANDARDS.es.url], [IT, STANDARDS.it.url], ['D.M. 236/1989', 'https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm'],
   [NO, STANDARDS.no.url], [TR, STANDARDS.tr.url], [US, STANDARDS.us.url],
   ['Elektrik qurğularının', 'https://arxkom.gov.az/ru/qanunvericilik/normativler/muhendis-sistemleri/elektrik-qurgularinin-qurasdirilmasi-qaydasi'],
   ['СП 256', 'https://meganorm.ru/Data2/1/4293751/4293751598.htm'],
@@ -148,6 +149,6 @@ export function rulesFor(plan) {
 // Распространённые размеры мебели, ширина в метрах
 export const SIZES = {
   bath: [1.5, 1.6, 1.7, 1.8], shower: [0.8, 0.9, 1, 1.2], basin: [0.5, 0.6, 0.8, 1, 1.2],
-  toys: [0.6, 0.8, 1.2], sofa: [1.6, 1.85, 2.2, 2.5], bed: [0.9, 1.4, 1.6, 1.8, 2], wardrobe: [1.2, 1.8, 2.4], dining: [1.2, 1.4, 1.6, 1.8],
+  toys: [0.6, 0.8, 1.2], sofa: [1.6, 1.85, 2.2, 2.5], bed: [0.9, 1.4, 1.6, 1.8, 2], wardrobe: [1.2, 1.8, 2.4], coat: [0.8, 1, 1.2], console: [0.7, 0.9, 1.1], dining: [1.2, 1.4, 1.6, 1.8],
   desk: [1.2, 1.4, 1.6], coffee: [0.8, 1.1, 1.3], tv: [1.2, 1.5, 1.8], kitchen: [2.4, 3, 3.6], column: [0.3, 0.4, 0.5, 0.6], pier: [0.4, 0.6, 0.8], duct: [0.3, 0.4, 0.6, 0.8, 1], door: [0.7, 0.8, 0.9], window: [0.9, 1.2, 1.5, 1.8],
 };
