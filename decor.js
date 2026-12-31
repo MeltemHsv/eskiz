@@ -571,8 +571,9 @@ const DRAW = {
   copper: (g, w, h, x, y, key, m) => [[0.2, 0.55, 0.17], [0.55, 0.45, 0.22], [0.88, 0.62, 0.13]].forEach(([u, v, r]) => { const X = x + (u - 0.5) * w, Y = y + v * h; disc(g, r, 0.018, X, Y, 0.03, m.metal); ring(g, r * 0.94, 0.008, X, Y, 0.042, m.metal); ring(g, r * 0.6, 0.005, X, Y, 0.042, m.metal); disc(g, r * 0.25, 0.012, X, Y, 0.042, m.metal); }),
 };
 /** items: [{a, b, top}] что занимает стену: отрезок и высота; anchor: над чем хорошо повесить картину. */
-export function wallDecor(g, len, H, key, m, o, { busy, anchor, panel, margin, second }) {
-  const [w0, h0, kind] = PIECES[key][second ? 1 : 0];
+export function wallDecor(g, len, H, key, m, o, { busy, anchor, panel, arch, margin, second }) {
+  let [w0, h0, kind] = PIECES[key][second ? 1 : 0];
+  if (kind === 'three' && panel && w0 * 0.8 > panel - margin) [w0, h0, kind] = [0.6, 0.8, 'one']; // три крошечные рамки в узкой арке теряются: вешаем одну покрупнее
   for (const k of [1, 0.8, 0.62]) {
     const w = w0 * k, h = h0 * k;
     if (panel && w > panel - margin) continue; // картина помещается в раму из молдингов
@@ -581,7 +582,8 @@ export function wallDecor(g, len, H, key, m, o, { busy, anchor, panel, margin, s
     for (const x of tries) {
       if (Math.abs(x) + w / 2 > len / 2 - 0.08) continue; // рядом с высокими шкафами держим 30 см: сбоку они закрыли бы край картины
       const base = Math.max(0, ...busy.filter(q => { const gap = q.top > 1.9 && q.top < 9 ? 0.3 : 0.06; return q.b > x - w / 2 - gap && q.a < x + w / 2 + gap; }).map(q => q.top)), y = Math.max(base + 0.2, 1.55 - h / 2);
-      if (y + h > H - 0.16) continue;
+      const top = arch ? Math.min(2.3, H - 0.3) - arch / 2 + Math.sqrt(Math.max(0, arch * arch - w * w)) / 2 - 0.1 : H - 0.16; // углы картины не заходят на дугу арки
+      if (y + h > top) continue;
       const near = Math.min(1, len / 2 - Math.abs(x) - w / 2, ...busy.filter(q => q.top > 1.5).map(q => Math.max(q.a - x - w / 2, x - w / 2 - q.b)));
       const score = near + (anchor === undefined ? 0 : 2 * Math.exp(-Math.abs(x - anchor) * 5)) - y * 0.3;
       if (!best || score > best.score + 1e-6) best = { x, y, score };
