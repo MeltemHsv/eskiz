@@ -1,5 +1,6 @@
 // Нормы и размеры для проверки плана. Метры, квадратные метры, доли. Подробности и цитаты: папка standartlar.
 // at: документ и пункт. soft: документ это рекомендует или требует не везде. opening: размер проёма, а не чистого прохода.
+import { HOME_LINKS } from './home-links.js';
 const r = (v, at, more = {}) => ({ v, at, ...more });
 const soft = { soft: true };
 
@@ -108,7 +109,7 @@ const DQR_URL = STANDARDS.comfort.url, LINKS = [
   ['СП 256', 'https://meganorm.ru/Data2/1/4293751/4293751598.htm'],
   ['Universal Design Ireland', 'https://universaldesign.ie/built-environment/universal-design-guidelines-for-changing-places-toilets/universal-design-guidelines-for-changing-places-toilets-browsable/design-and-installation-2/doors-to-changing-places-toilets'],
 ];
-export const linkOf = at => LINKS.find(([start]) => at?.startsWith(start))?.[1] || '';
+export const linkOf = at => LINKS.concat(HOME_LINKS).find(([start]) => at?.startsWith(start))?.[1] || '';
 
 /** Дверь в ванную или туалет: что говорят прочитанные документы. key: текст door.* */
 export const BATH_DOOR = [

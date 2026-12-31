@@ -190,12 +190,13 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const light = hex => { const n = parseInt(hex.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255)) / 255; };
 /** Приводит ответ ИИ к четырём вариантам. Всё незнакомое заменяется вариантом по правилам; null, если ответ непригоден. */
-export function cleanDesigns(list, style, plan, looks) {
+export function cleanDesigns(list, styles, plan, looks) {
   const rows = (Array.isArray(list) ? list : []).filter(o => o && typeof o === 'object').slice(0, 4), wet = isWet(plan);
   if (rows.length < 4) return null;
   const taken = {}; // чтобы четыре дивана не оказались одинаковыми
   const pale = rows.filter(o => HEX.test(o.sofaColor) && light(o.sofaColor) > 0.82).length > 2; // все диваны белые
   return rows.map((o, i) => {
+    const style = Array.isArray(styles) ? styles[i] : styles; // «Свой стиль»: у каждого варианта своя основа
     const own = ownDesign(style, i, plan, looks[i]), out = { ...own, set: { ...own.set } };
     const said = Object.keys(COLORS).filter(k => HEX.test(o[COLORS[k]]));
     if (said.length >= 5) { // отдельные цвета из другой палитры не смешиваем
@@ -346,13 +347,16 @@ const TOPICS = {
   orange: topic('orange|оранжев\\p{L}*|narıncı|turuncu'), purple: topic('purple|violet|фиолетов\\p{L}*|bənövşəyi|mor'), gold: topic('gold(?:en)?|золот\\p{L}*|qızılı|altın'),
   light: topic('light|bright|светл\\p{L}*|света|işıqlı|açıq rəng\\p{L}*|aydınlık'), dark: topic('dark|т[её]мн\\p{L}*|tünd|koyu'), calm: topic('calm|quiet|neutral|спокойн\\p{L}*|нейтральн\\p{L}*|sakit|sakin'),
   colourful: topic('colou?rful|vivid|ярк\\p{L}*|разноцветн\\p{L}*|rəngarəng|parlaq|renkli'), cosy: topic('co[sz]y|warm|уютн\\p{L}*|т[её]пл\\p{L}*|rahat|isti|sıcak'),
-  wood: topic('wood(?:en)?|дерево|деревян\\p{L}*|taxta|ağac\\p{L}*|ahşap'), marble: topic('marble|мрамор\\p{L}*|mərmər|mermer'), leather: topic('leather|кож(?:а|и|у|ей|ан\\p{L}*)|dəri|deri'),
+  wood: topic('wood(?:en)?|дерев(?:о|а|у|ом)|деревян\\p{L}*|taxta|ağac\\p{L}*|ahşap'), marble: topic('marble|мрамор\\p{L}*|mərmər|mermer'), leather: topic('leather|кож(?:а|и|у|ей|ан\\p{L}*)|dəri|deri'),
   metal: topic('metal|металл\\p{L}*'), brick: topic('bricks?|кирпич\\p{L}*|kərpic|tuğla'),
+  modern: topic('modern|contemporary|современн\\p{L}*|müasir|çağdaş'), classic: topic('classic\\p{L}*|elegant|классич\\p{L}*|классик\\p{L}*|элегантн\\p{L}*|klassik\\p{L}*|klasik'),
+  simple: topic('simple|minimal\\p{L}*|uncluttered|прост(?:о|ой|ая|ое|ые|ого|ую)|минимал\\p{L}*|лаконичн\\p{L}*|sadə|minimal\\p{L}*|sade'), luxury: topic('luxur\\p{L}*|expensive|роскош\\p{L}*|дорог(?:о|ой|ая|ое|ие)|dəbdəbə\\p{L}*|bahalı|lüks'),
+  natural: topic('natural|nature|природ\\p{L}*|натуральн\\p{L}*|təbi[iə]\\p{L}*|doğal'), rustic: topic('rustic|country|деревенск\\p{L}*|дачн\\p{L}*|kənd\\p{L}*'), eastern: topic('eastern|oriental|carpets?|восточн\\p{L}*|ковр\\p{L}*|şərq\\p{L}*|xalça\\p{L}*'),
   pets: topic('pets?|dogs?|cats?|собак\\p{L}*|кот(?:а|ы|ов)?|кошк\\p{L}*|кошек|it var|itlər\\p{L}*|pişi[kyk]\\p{L}*|köpe[kğ]\\p{L}*|kedi\\p{L}*', true),
   children: topic('child(?:ren)?|kids?|bab(?:y|ies)|дет(?:и|ей|ям|ск\\p{L}*)|реб[её]н\\p{L}*|uşa[qğ]\\p{L}*|körpə\\p{L}*|çocu[kğ]\\p{L}*', true),
   storage: topic('storage|хранени\\p{L}*|saxlama\\p{L}*|depolama'), washable: topic('washable|easy to clean|easy care|моющ\\p{L}*|легко (?:мыть|чистить)|практичн\\p{L}*|yuyulan|asan təmizlən\\p{L}*'),
 };
-const NEGATED = /(?<![\p{L}\d])(?:no|not|never|without|avoid|hates?|dislikes?|\p{L}+n['’]t|не|нет|без|нельзя|olmasın|istəmir\p{L}*|sevmir\p{L}*|xoşlamır\p{L}*|deyil|olmadan|istemi\p{L}*|sevmi\p{L}*|olmasın)(?![\p{L}\d])/iu;
+export const NEGATED = /(?<![\p{L}\d])(?:no|not|never|without|avoid|hates?|dislikes?|\p{L}+n['’]t|не|нет|ни|никак\p{L}*|без|нельзя|olmasın|istəmir\p{L}*|sevmir\p{L}*|xoşlamır\p{L}*|deyil|olmadan|istemi\p{L}*|sevmi\p{L}*|olmasın)(?![\p{L}\d])/iu;
 export const WISH_WORDS = Object.entries(TOPICS).flatMap(([key, { fact }]) => (fact ? [key] : [key, `no ${key}`]));
 /** Какие из известных тем есть в пожеланиях. Имя клиента пропускаем: Роза не значит розовый. */
 export function wishWords(wishes, client = '') {
@@ -376,3 +380,34 @@ export function wishText(wishes, client = '') {
   return out.replace(/\*(?:\s*\*)+/g, '*').replace(/\*/g, 'the client').replace(/[ \t]+/g, ' ').replace(/ *\n\s*/g, '\n').trim().slice(0, 1000);
 }
 export const styleNames = Object.keys(STYLES);
+
+// ---------- «Свой стиль»: основу каждого варианта подбираем по словам клиента ----------
+const LEAN = {
+  scandi: 'white light calm cosy wood simple natural blue children storage washable', japandi: 'wood calm simple natural beige light cosy storage', minimal: 'simple modern white grey calm light black storage washable',
+  midcentury: 'wood brown colourful modern leather orange yellow green dark', classic: 'classic luxury beige gold calm marble leather white', boho: 'cosy colourful natural orange wood green', mediterranean: 'light natural white blue rustic cosy',
+  loft: 'brick metal dark black grey leather modern', artdeco: 'luxury gold marble dark green black red classic', provence: 'light rustic classic cosy pink purple white', hitech: 'modern metal black grey dark simple', oriental: 'eastern red colourful cosy gold dark',
+};
+/** Четыре разные основы. Слова из пожеланий: чем больше совпало, тем раньше; «Другие идеи» идут дальше по списку. */
+export function baseStyles(words, seed = 0) {
+  const score = k => { const own = LEAN[k].split(' '); return words.reduce((s, w) => s + (w.startsWith('no ') ? (own.includes(w.slice(3)) ? -3 : 0) : own.includes(w) ? 2 - own.indexOf(w) * 0.12 : 0), 0); };
+  const all = Object.keys(LEAN).map((k, i) => [k, score(k) - i * 0.001]).sort((a, b) => b[1] - a[1]), good = all.filter(x => x[1] >= 0.5), pool = (good.length >= 4 ? good : all.filter(x => x[1] > -1)).slice(0, 8).map(x => x[0]);
+  return [0, 1, 2, 3].map(i => pool[(i + seed * 4) % pool.length]);
+}
+/** Какой из четырёх готовых наборов цветов этой основы ближе к словам клиента. */
+export function nearest(variants, words, i) {
+  const want = Object.keys(HUES).filter(c => words.includes(c)), l = v => light(v.wall) + light(v.accent) + light(v.sofa) * 0.5;
+  const cost = v => (want.length && !want.some(c => isHue(v.accent, c) || isHue(v.sofa, c)) ? 3 : 0) + (words.includes('dark') ? l(v) : words.includes('light') ? -l(v) : 0);
+  const order = variants.map((v, k) => [k, cost(v)]);
+  return order.every(x => x[1] === order[0][1]) ? i % variants.length : order.sort((a, b) => a[1] - b[1])[0][0];
+}
+/** Материалы, о которых просил клиент, есть хотя бы в части вариантов. */
+export function personal(list, words, wet) {
+  const out = list.map(look => ({ ...look, set: { ...look.set } })), has = k => words.includes(k);
+  if (wet) return out;
+  const wall = (i, kind) => { const j = out.findIndex(o => o.feature === kind); if (j === i) return; if (j >= 0) out[j].feature = out[i].feature; out[i].feature = kind; };
+  if (has('brick')) wall(0, 'brick');
+  if (has('wood')) { wall(1, 'slats'); for (const o of out) if (!['planks', 'herringbone'].includes(o.floor)) { o.floor = 'planks'; o.floorColor = '#c4a27c'; } }
+  if (has('leather') && out[0].set.sofa) { const j = out.findIndex(o => o.set.sofa === 'leather'); if (j > 0) out[j].set.sofa = out[0].set.sofa; out[0].set.sofa = 'leather'; }
+  if (has('marble')) { if (out[0].set.coffee) out[0].set.coffee = 'marble'; for (const o of out.slice(0, 2)) o.stone = '#e8e5df'; }
+  return out;
+}

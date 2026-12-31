@@ -4,7 +4,8 @@ import { renderRoom, traceRoom, bestCorner, viewCorners } from './scene.js';
 import { getLang, locale, setLang, t, translatePage } from './i18n.js';
 import { fixedItems, loadAssets } from './assets.js';
 import { aiStatus, askDesigns, makePhoto, readSketch } from './ai.js';
-import { cleanDesigns, DECOR, FORMS, ownDesign, setEvening, suit, wishText, wishWords } from './design.js';
+import { homeAdvice, homeLooks, household } from './home.js';
+import { baseStyles, cleanDesigns, DECOR, FORMS, nearest, ownDesign, personal, setEvening, suit, wishText, wishWords } from './design.js';
 import { conform, rearrange } from './arrange.js';
 import { byCountry, causedBy, checkPlan, collide, floorArea, leavesOf, passedRules, doorWays, findPlace, frontSpace, ROOM_H, seenFromDoor, toLocal, wallPoint, windowHeight } from './check.js';
 import { BATH_DOOR, BUILT, CABINETS, DOOR_LOCK, DOOR_WHY, DRAIN, WATER, linkOf, ownDefaults, RULES, SIZES, STANDARDS } from './standards.js';
@@ -80,6 +81,7 @@ $('steps').onclick = $('summary').onclick = e => {
 
 // ---------- пожелания ----------
 const roomName = () => t('room.' + state.room);
+const styleName = v => t('style.' + (v.own ? 'own' : v.style));
 const lookName = (i, to = getLang()) => state.variants[i].look.name?.[to] || t(`look.${state.variants[i].style}.${i}`, {}, to);
 
 // Всё, что зависит от языка. Вызывается при запуске и при смене языка.
@@ -91,12 +93,12 @@ function renderTexts() {
   const f = $('briefForm').elements, room = f.room?.value || state.room, style = f.style?.value || state.style;
   $('rooms').innerHTML = Object.keys(ROOMS).map(k =>
     `<label><input type="radio" name="room" value="${k}" ${k === room ? 'checked' : ''}><span>${roomThumb(k)}${t('room.' + k)}</span></label>`).join('');
-  $('styles').innerHTML = Object.entries(STYLES).map(([k, s]) => {
+  $('styles').innerHTML = `<label class="own"><input type="radio" name="style" value="own" ${style === 'own' ? 'checked' : ''}><span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.500 19z M14.500 6l3.500 3.500"/></svg><small>${t('home.ownHint')}</small></i><em>${t('style.own')}</em></span></label>` + Object.entries(STYLES).map(([k, s]) => {
     const v = s.variants[1];
     return `<label><input type="radio" name="style" value="${k}" ${k === style ? 'checked' : ''}><span><i>${
       [v.wall, v.accent, v.sofa, v.wood, v.pop].map(c => `<b style="background:${c}"></b>`).join('')}</i><em>${t('style.' + k)}</em></span></label>`;
   }).join('');
-  $('styleSwitch').innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${t('style.' + k)}</option>`).join('');
+  $('styleSwitch').innerHTML = ['own', ...Object.keys(STYLES)].map(k => `<option value="${k}">${t('style.' + k)}</option>`).join('');
   const kinds = Object.keys(ITEMS), built = kinds.filter(type => isBuilt({ type }));
   $('palette').innerHTML = [['built', built], ['openings', Object.keys(OPENINGS)], ['items', kinds.filter(k => !built.includes(k))], ['points', Object.keys(POINTS)]].map(([key, list]) => `<h3>${t('add.' + key)}</h3><div>${
     list.map(k => `<button type="button" data-add="${k}">${glyph(k)}<span>${t('item.' + k)}</span></button>`).join('')}</div>`).join('');
@@ -244,6 +246,12 @@ function checkWishes() {
   state.sel = state.fit = null;
   save();
 }
+/** Что нужно этой семье: советы с причиной и ссылкой, часть проверена на плане. */
+function familyMarkup(plan, wishes) {
+  const groups = homeAdvice(plan, state.room, household(wishes));
+  const row = x => `<li class="${{ no: 'no', yes: 'yes', wait: 'wait' }[x.kind] || 'info'}">${x.kind === 'now' || x.kind === 'wait' ? `<b>${t('home.' + x.kind)}</b> ` : ''}${t('home.' + x.key, { names: itemNames(x.types || []) })}<small>${x.at.length ? x.at.map(sourceLink).join('; ') : t('home.practice')}</small></li>`;
+  return groups.length ? `${groups.map(g => `<section><h3>${t('home.' + g.who)}</h3><ul class="tell">${g.rows.map(row).join('')}</ul></section>`).join('')}<p class="fine">${t('home.note')}</p>` : '';
+}
 /** Причины «почему нет»: нормы и физика отдельно от того, как смотрится. */
 const whyList = v => [
   ...v.issues.map(it => `<li class="no"><b>${issueText(it)}.</b> ${fixText(it)}<small>${basis(it)}</small></li>`),
@@ -265,16 +273,18 @@ const price = ({ moved = [], resized = [], dropped = [], swapped, left }) => [
   dropped.length && t('talk.dropped', { names: itemNames(dropped) }), swapped && t('talk.swapped', { name: t('item.' + swapped) }), left && t('talk.partly'),
 ].filter(Boolean).map(s => ` ${s}`).join('');
 const miniPlan = (res, zones) => `<svg viewBox="${planBox(res.plan)}" aria-hidden="true">${planMarkup(false, res.plan, res.kind && { kind: res.kind, i: res.i })}${zoneMarkup(zones, false)}</svg>`;
+/** Пожелание не о мебели: о семье или о вкусе. Его учтут картинки и советы. */
+const noteOf = ({ what, text }) => what || (household(text).length ? 'home' : wishWords(text, state.client).length ? 'taste' : '');
 /** ask: проверить нельзя, note: только совет, bad: есть замечания, good: можно. */
 function verdictState({ own, ask, issues, looks: views }) {
   if (own.missing) return 'ask';
-  if (own.same) return ask.what ? 'note' : 'ask';
+  if (own.same) return ask.what || noteOf(ask) ? 'note' : 'ask';
   return issues.length || views.length ? 'bad' : 'good';
 }
 function verdictMarkup(v, i) {
   const kind = verdictState(v), { own, ask, advice, choice } = v;
   const text = kind === 'ask' ? (own.missing ? absent(own) : t('talk.unknown'))
-    : kind === 'note' ? t('talk.' + ask.what) : t(kind === 'bad' ? 'talk.bad' : own.removed ? 'talk.removed' : 'talk.good') + aside(own);
+    : kind === 'note' ? t('talk.' + noteOf(ask)) : t(kind === 'bad' ? 'talk.bad' : own.removed ? 'talk.removed' : 'talk.good') + aside(own);
   const head = `<header><i>${i + 1}</i><div><strong>${esc(ask.text)}</strong><p class="${kind}">${text}</p></div></header>`;
   if (kind === 'good' && own.kind) {
     const list = own.plan[{ item: 'items', opening: 'openings', point: 'points' }[own.kind]];
@@ -288,7 +298,13 @@ function verdictMarkup(v, i) {
 }
 function drawTalk() {
   const reading = !!state.reading, list = state.verdicts && talkFresh() ? state.verdicts : [];
-  $('talkLead').textContent = t(reading ? 'plan.leadReading' : 'talk.lead');
+  $('talkLead').textContent = t(reading ? 'plan.leadReading' : state.style === 'own' ? 'home.lead' : 'talk.lead');
+  const chips = list => list.map(k => `<button type="button" data-eg>${t('home.eg.' + k)}</button>`).join('');
+  $('whoEgs').innerHTML = chips(['baby', 'dog', 'cat', 'old']);
+  $('tasteEgs').innerHTML = chips(['light', 'dark', 'wood', 'green', 'cosy', 'modern', 'classic', 'storage']);
+  $('tasteEgs').parentElement.hidden = state.style !== 'own';
+  $('homeAdvice').innerHTML = familyMarkup(state.plan, $('wishes').value);
+  if (askLines().length) $('talkError').textContent = '';
   $('talkCheck').disabled = reading || !askLines().length;
   $('talkStd').value = state.plan.std;
   $('egs').innerHTML = ['room.' + state.room, { bathroom: 'shower', bedroom: 'wardrobe', kitchen: 'smallTable', kids: 'crib', hall: 'mirror', balcony: 'plant' }[state.room] || 'shelf', 'door', 'socket', 'dark'].map(k => `<button type="button" data-eg>${t('talk.eg.' + k)}</button>`).join('');
@@ -298,7 +314,7 @@ function drawTalk() {
   $('talkNote').hidden = !list.length;
 }
 $('wishes').oninput = () => { state.wishes = $('wishes').value.trim(); drawTalk(); save(); };
-$('egs').onclick = e => {
+$('egs').onclick = $('whoEgs').onclick = $('tasteEgs').onclick = e => {
   if (e.target.dataset.eg === undefined) return;
   $('wishes').value = [$('wishes').value.trimEnd(), e.target.textContent].filter(Boolean).join('\n');
   $('wishes').oninput();
@@ -322,6 +338,7 @@ $('verdicts').onclick = e => {
   $('verdicts').querySelector(`[data-ask="${ask}"][data-choice="${choice}"]`)?.focus({ preventScroll: true });
 };
 $('talkNext').onclick = () => {
+  if (state.style === 'own' && !askLines().length) { $('talkError').textContent = t('home.empty'); $('wishes').focus(); return; }
   // Непроверенные пожелания сначала показываем, а не пропускаем молча
   if (!state.reading && askLines().length && !(state.verdicts && talkFresh())) return $('talkCheck').onclick();
   if (!state.reading && !askLines().length && state.asks.length) checkWishes();
@@ -1006,27 +1023,43 @@ const draw = v => renderRoom(planOf(v), STYLES[v.style], v.look, v.corner);
 
 /** Оформление четырёх вариантов: от ИИ, а если его нет или он не ответил, из подборок. null, пока ждали, всё изменилось. */
 async function designs(run, more) {
-  const { room, style, plan, wishes, client } = state, looks = STYLES[style].variants.map((_, i) => lookOf(style, i, isWet(plan)));
-  const words = wishWords(wishes, client);
+  const { room, style, plan, wishes, client } = state, wet = isWet(plan), words = wishWords(wishes, client), who = household(wishes), personally = style === 'own';
   if (state.room === 'kids' && !words.some(k => ['dark', 'black', 'no dark'].includes(k))) words.push('no dark'); // чёрную детскую предлагаем, только если о ней просили
-  const fit = list => list?.map((look, i) => suit(look, words, style, i, isWet(plan)));
-  const base = () => looks.map((look, i) => ownDesign(style, i, plan, look, state.seed)), own = () => fit(base());
   const key = JSON.stringify([room, style, wishes, [...new Set(plan.items.map(it => it.type))].sort()]);
   state.noIdeas = false;
-  if (!more && state.ideas?.key === key) return structuredClone(state.ideas.list); // мебель только передвинули: оформление то же
+  if (!more && state.ideas?.key === key) return structuredClone(state.ideas); // мебель только передвинули: оформление то же
   if (more) state.seed++;
+  const bases = personally ? baseStyles(words, state.seed - state.firstSeed) : [style, style, style, style];
+  const from = bases.map((k, i) => (personally ? nearest(STYLES[k].variants, words, i) : i)), looks = bases.map((k, i) => lookOf(k, from[i], wet));
+  const fit = list => {
+    if (!list) return null;
+    const out = list.map((look, i) => suit(look, words, bases[i], i, wet));
+    return homeLooks(personally ? personal(out, words, wet).map((look, i) => explained(look, words, who, bases[i], from[i])) : out, who);
+  };
+  const base = () => { // «Свой стиль»: основы разные, поэтому повторы стены, окна и столов убирает та же проверка, что и для ИИ
+    const list = looks.map((look, i) => ownDesign(bases[i], i, plan, look, state.seed));
+    return personally ? cleanDesigns(list.map(() => ({})), bases, plan, looks) || list : list;
+  }, own = () => fit(base());
   let list = null;
   if (state.canDesign) {
     const avoid = more ? state.shown.slice(-12) : [];
     state.designing = run;
     drawVariants();
-    try { list = fit(cleanDesigns(await askDesigns({ room, style, plan, wishes, client, avoid }), style, plan, base())); } catch (err) { console.error(err); }
+    try { list = fit(cleanDesigns(await askDesigns({ room, style, plan, wishes, client, avoid }), bases, plan, looks)); } catch (err) { console.error(err); }
     if (run !== state.run) return null;
     state.designing = 0;
     state.noIdeas = !list;
   }
-  if (list || !state.canDesign) state.ideas = { key, list: structuredClone(list || own()) }; // без ответа ИИ в следующий раз спросим снова
-  return list || own();
+  const ready = { key, bases, list: list || own() };
+  if (list || !state.canDesign) state.ideas = structuredClone(ready); // без ответа ИИ в следующий раз спросим снова
+  return ready;
+}
+/** Подпись варианта «Свой стиль»: какие слова клиента взяли и на что похожи формы. */
+function explained(look, words, who, base, k) {
+  const each = make => Object.fromEntries(['en', 'ru', 'az'].map(to => [to, make(to)]));
+  const said = to => [...words.filter(w => !w.startsWith('no ') && !['pets', 'children'].includes(w)).map(w => t('word.' + w, {}, to)), ...words.filter(w => w.startsWith('no ')).map(w => t('word.no', { w: t('word.' + w.slice(3), {}, to) }, to)), ...who.map(w => t('home.' + w, {}, to).toLocaleLowerCase(to))].join(', ');
+  const name = look.name || each(to => t(`look.${base}.${k}`, {}, to));
+  return { ...look, name, why: look.why || each(to => (said(to) ? `${t('home.from', { list: said(to) }, to)} ` : '') + t('home.near', { style: t('style.' + base, {}, to) }, to)) };
 }
 
 /** Что клиент решил оставить по-своему, хотя есть замечания. */
@@ -1054,14 +1087,18 @@ async function generate(more) {
     $('planError').textContent = t('plan.empty');
     return;
   }
-  const run = ++state.run, style = STYLES[state.style];
+  const run = ++state.run, personally = state.style === 'own';
+  state.firstSeed ??= state.seed;
   // «Другие идеи»: понравившийся вариант остаётся на месте
   const keep = more && state.fav !== null ? { i: state.fav, v: state.variants[state.fav] } : null;
   state.shown = more ? [...state.shown || [], ...state.variants.map((_, i) => lookName(i, 'en').slice(0, 60))] : [];
   if (!keep) state.fav = null;
   let places = [];
-  const fill = list => { state.variants = list.map((look, i) => (keep?.i === i ? keep.v : { style: state.style, look, base: structuredClone(look), ...places[i], url: null, photo: null, busy: false })); };
-  const own = () => style.variants.map((_, i) => lookOf(state.style, i, isWet(state.plan)));
+  const fill = ({ list, bases }) => { state.variants = list.map((look, i) => (keep?.i === i ? keep.v : { style: bases[i], own: personally, look, base: structuredClone(look), ...places[i], url: null, photo: null, busy: false })); };
+  const own = () => {
+    const bases = personally ? baseStyles(wishWords(state.wishes, state.client)) : Array(4).fill(state.style);
+    return { bases, list: bases.map((k, i) => ({ ...lookOf(k, i, isWet(state.plan)), ...(personally && { name: Object.fromEntries(['en', 'ru', 'az'].map(to => [to, t('home.idea', { n: i + 1 }, to)])) }) })) };
+  };
   fill(own());
   $('resultError').textContent = '';
   // Сначала показываем экран вариантов, потом считаем расстановки: на слабом компьютере это секунды
@@ -1077,7 +1114,7 @@ async function generate(more) {
     if (!list) return;
     fill(list);
     drawVariants();
-    await loadAssets(state.plan, state.style, list);
+    await Promise.all(state.variants.map(v => loadAssets(state.plan, v.style, [v.look])));
     for (const v of state.variants) {
       await tick();
       if (run !== state.run) return;
@@ -1097,6 +1134,7 @@ $('moreIdeas').onclick = () => generate(true);
 $('styleSwitch').onchange = e => {
   state.style = e.target.value;
   $('briefForm').elements.style.value = state.style;
+  if (state.style === 'own' && !askLines().length) return go('talk'); // без слов клиента собирать не из чего
   generate();
 };
 
@@ -1291,7 +1329,7 @@ function drawDetail() {
   const v = state.variants[state.open], fav = state.fav === state.open;
   $('detailTitle').textContent = lookName(state.open);
   $('detailImg').src = shown(v);
-  $('detailImg').alt = `${roomName()}, ${t('style.' + v.style)}, ${lookName(state.open)}`;
+  $('detailImg').alt = `${roomName()}, ${styleName(v)}, ${lookName(state.open)}`;
   $('detailFrame').classList.toggle('busy', v.busy);
   $('detailFrame').dataset.busy = busyText(v);
   $('detailInfo').innerHTML = infoMarkup(v);
@@ -1352,7 +1390,7 @@ async function printSheet(v) {
   const size = [state.plan.w, state.plan.l].map(n => n.toLocaleString(locale())).join(' × ');
   const rows = [
     ['sheet.client', state.client], ['brief.room', `${roomName()}, ${size} ${t('m')}`],
-    ['brief.style', `${t('style.' + v.style)}, ${lookName(state.open)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')],
+    ['brief.style', `${styleName(v)}, ${lookName(state.open)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')],
     ['sheet.date', new Date().toLocaleDateString(locale())],
   ].filter(r => r[1]);
   $('sheet').innerHTML = `<h1>${roomName()}</h1><img src="${shown(v)}" alt="">
@@ -1370,7 +1408,8 @@ const li = (kind, head, text, small) => `<li class="${kind}"><b>${head}</b>${tex
 /** Что стало с каждым пожеланием. */
 function wishMarkup(v) {
   const kind = verdictState(v), head = esc(v.ask.text);
-  if (kind === 'ask' || kind === 'note') return li('info', head, `<em>${t('sum.ask')}</em>`, kind === 'note' ? t('talk.' + v.ask.what) : v.own.missing ? absent(v.own) : '');
+  if (kind === 'note' && !v.ask.what) return li('yes', head, `<em>${t('home.taken')}</em>`, t('talk.' + noteOf(v.ask)));
+  if (kind === 'ask' || kind === 'note') return li('info', head, `<em>${t('sum.ask')}</em>`, kind === 'note' ? t('talk.' + noteOf(v.ask)) : v.own.missing ? absent(v.own) : '');
   if (kind === 'good') return li('yes', head, `<em>${t('sum.done')}</em>`, t(v.own.removed ? 'talk.removed' : 'talk.good') + aside(v.own));
   const taken = v.choice === 'advice', cant = !taken && v.issues.some(it => it.level === 'fact');
   const why = `<ul class="tell">${whyList(v)}</ul>`;
@@ -1427,11 +1466,12 @@ function infoMarkup(v) {
 function summaryMarkup() {
   const i = offerIndex(), v = state.variants[i], lines = askLines(), fresh = state.verdicts && talkFresh();
   const { box, markup } = drawingSvg(drawing(planOf(v), sheetOptions()));
-  return `<div class="sum-top"><img src="${shown(v)}" alt="${lookName(i)}"><div><h2>${lookName(i)}</h2><p>${t('style.' + v.style)}</p><p class="sum-busy fine">${v.busy ? busyText(v) : ''}</p><h3>${t('sum.materials')}</h3>${matsMarkup(v)}</div></div>
+  return `<div class="sum-top"><img src="${shown(v)}" alt="${lookName(i)}"><div><h2>${lookName(i)}</h2><p>${styleName(v)}</p><p class="sum-busy fine">${v.busy ? busyText(v) : ''}</p><h3>${t('sum.materials')}</h3>${matsMarkup(v)}</div></div>
     <h3>${t('sum.sizes')}</h3>${roomSizes()}
     <div class="sum-draw swipe"><svg class="sheet" viewBox="${box}" role="img" aria-label="${t('draw.alt')}">${markup}</svg></div>
     <h3>${t('sum.wishes')}</h3>${!lines.length ? `<p>${t('sum.noWishes')}</p>` : fresh ? `<ul class="tell wishes">${state.verdicts.map(wishMarkup).join('')}</ul>`
       : `<p>${t('sum.stale')}</p><ul class="tell">${lines.map(x => li('info', esc(x))).join('')}</ul>`}
+    ${familyMarkup(planOf(v), state.wishes) ? `<h3>${t('home.h')}</h3><div class="family">${familyMarkup(planOf(v), state.wishes)}</div>` : ''}
     ${normLists(v)}
     <p class="offer-note">${t('sum.note')} ${t('sheet.note')}</p>`;
 }
@@ -1494,7 +1534,7 @@ function offerMarkup() {
     <h2>${state.client ? t('offer.for', { client: esc(state.client) }) : t('offer.title')}</h2>
     <div class="offer-look"><img src="${shown(v)}" alt="">
       <div><svg viewBox="${planBox()}">${planMarkup(false)}</svg></div></div>
-    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${t('style.' + v.style)}, ${lookName(i)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')], ['check.row', checkSummary()], ['kept.h', keptAsks().map(k => k.text).join('; ')], ['light.row', lightSummary()], ['power.row', (pointCount('socket') && pointCount('switch') ? powerSummary() : '')]])}
+    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${styleName(v)}, ${lookName(i)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')], ['check.row', checkSummary()], ['kept.h', keptAsks().map(k => k.text).join('; ')], ['light.row', lightSummary()], ['power.row', (pointCount('socket') && pointCount('switch') ? powerSummary() : '')]])}
     <div class="offer-price"><div><h3>${t('pack.' + pack)}</h3><ul>${t(`pack.${pack}.list`).split('; ').map(s => `<li>${s}</li>`).join('')}</ul></div>
       <div><p>${num(area)} ${t('m2')} × ${num(studio.price[pack])} ${studio.currency}</p><strong>${money(area * studio.price[pack])}</strong>
       <p>${t('offer.weeks')}: ${num(studio.weeks[pack])}</p>${studio.sample ? `<p class="error">${t('offer.sample')}</p>` : ''}</div></div>
@@ -1566,7 +1606,7 @@ async function saveNow() {
       id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, read, quad, under, fav, offer: { ...offer },
       asks: structuredClone(asks), base: structuredClone(base), applied,
       plan: structuredClone(state.plan), photo: state.photo.toDataURL('image/jpeg', .85),
-      variants: state.variants.map(v => ({ style: v.style, look: { ...v.look }, base: v.base, moved: v.moved, movedFrom: v.movedFrom, fixed: v.fixed, corner: v.corner, url: v.url, photo: v.photo })),
+      variants: state.variants.map(v => ({ style: v.style, own: v.own, look: { ...v.look }, base: v.base, moved: v.moved, movedFrom: v.movedFrom, fixed: v.fixed, corner: v.corner, url: v.url, photo: v.photo })),
     });
     $('saveError').textContent = '';
   } catch (err) {
@@ -1580,7 +1620,7 @@ $('notes').oninput = e => { state.notes = e.target.value; save(); };
 async function startMeeting() {
   if (saving) await saveNow();
   Object.assign(state, {
-    id: null, created: 0, notes: '', client: '', wishes: '', ideas: null, seed: Math.floor(Math.random() * 12), asks: [], base: null, applied: '', verdicts: null, isSample: false,
+    id: null, created: 0, notes: '', client: '', wishes: '', ideas: null, seed: Math.floor(Math.random() * 12), firstSeed: null, asks: [], base: null, applied: '', verdicts: null, isSample: false,
     photo: null, quad: null, sel: null, fit: null, open: null, offer: { pack: 'full', area: null, next: '' },
   });
   $('client').value = $('wishes').value = $('notes').value = '';
@@ -1631,7 +1671,7 @@ async function drawClients() {
       <button class="open" data-meeting="${m.id}" aria-label="${t('clients.open', { name })}"><img src="${image}" alt=""></button>
       <h2>${name}</h2>
       <p>${t('room.' + m.room)}, ${t('style.' + m.style)}. ${new Date(m.created).toLocaleDateString(locale())}</p>
-      ${m.fav === null ? '' : `<p class="chosen">${t('clients.chosen', { name: t(`look.${v.style}.${m.fav}`) })}</p>`}
+      ${m.fav === null ? '' : `<p class="chosen">${t('clients.chosen', { name: v.look?.name?.[getLang()] || t(`look.${v.style}.${m.fav}`) })}</p>`}
       ${m.wishes ? `<p><b>${t('brief.wishes')}:</b> ${esc(m.wishes.replace(/\n+/g, '; '))}</p>` : ''}
       ${m.notes ? `<p><b>${t('notes')}:</b> ${esc(m.notes)}</p>` : ''}
       <button data-delete="${m.id}" data-name="${name}">${t('clients.delete')}</button>

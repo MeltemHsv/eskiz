@@ -49,6 +49,19 @@ function calmer(image, keep, average) {
 export const windowView = evening => loaded.get(evening ? 'view-evening' : 'view-day') || null;
 async function loadView(name) {
   const t = await new THREE.TextureLoader().loadAsync(name + '.jpg');
+  if (name === 'view-evening') { // на фото почти нет света в окнах: зажигаем часть, как в настоящем вечернем городе
+    const c = document.createElement('canvas'), x = c.getContext('2d'), { width: w, height: h } = t.image, k = w / 1024;
+    c.width = w; c.height = h; x.drawImage(t.image, 0, 0);
+    let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+    const blocks = [[25, 200, 150, 290, 11, 7], [130, 235, 255, 440, 6, 8], [430, 190, 720, 420, 7, 5], [870, 240, 1020, 400, 6, 6]]; // [x, y, x2, y2, окон в ряд, рядов]
+    for (const [x1, y1, x2, y2, nx, ny] of blocks) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      if (rnd() > 0.36) continue;
+      const px = (x1 + (i + 0.5) * (x2 - x1) / nx) * k, py = (y1 + (j + 0.5) * (y2 - y1) / ny) * k, r = (7 + rnd() * 5) * k, glow = x.createRadialGradient(px, py, 0, px, py, r * 1.7);
+      glow.addColorStop(0, rnd() < 0.75 ? 'rgba(255,205,130,.95)' : 'rgba(235,235,255,.9)'); glow.addColorStop(0.45, 'rgba(255,190,110,.5)'); glow.addColorStop(1, 'rgba(255,170,90,0)');
+      x.fillStyle = glow; x.fillRect(px - r * 2, py - r * 2, r * 4, r * 4);
+    }
+    t.image = c; t.needsUpdate = true;
+  }
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.anisotropy = 4; t.userData.shared = true;
   return t;
 }

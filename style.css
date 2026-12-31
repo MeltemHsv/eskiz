@@ -709,3 +709,15 @@ input[type=number], input[type=text], textarea, select { border-color: transpare
 #detail .titlebar { margin-bottom: 20px; }
 @media (max-width: 420px) { #steps { gap: 0; } #steps button::before { width: 23px; height: 23px; } #steps button:not([aria-current]) { padding: 4px 2px; } }
 .client .chosen { color: var(--accent); }
+
+/* «Свой стиль» и советы для семьи */
+.styles .own i { align-items: center; justify-content: center; flex-direction: column; gap: 6px; background: color-mix(in srgb, var(--accent), var(--paper) 82%); color: var(--accent); }
+.styles .own svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.styles .own small { font-style: normal; font-size: .8rem; font-weight: 500; color: var(--ink); text-align: center; padding: 0 8px; }
+.family { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; margin: 20px 0; }
+.family:empty, #talkError:empty { display: none; }
+.family section { background: var(--paper); border-radius: 20px; padding: 18px 20px 10px; }
+.family h3 { margin: 0; }
+.family .fine { grid-column: 1 / -1; margin: 0; }
+.tell .wait::before { content: "◷"; color: var(--soft); }
+#sheet .family section { padding: 0; break-inside: avoid; }
