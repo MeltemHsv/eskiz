@@ -142,6 +142,7 @@ test('AI designs reach the options, and other ideas keep the chosen one', async 
   });
   await page.goto('/');
   await page.locator('.top-start').click();
+  await page.locator('[data-pick=room]').click();
   await page.locator('#sample').click();
   await page.locator('#aligned').click();
   await page.locator('#client').fill('Leyla');

@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(/polyhaven\.org|fonts\.(googleapis|gstatic)\.com/, route => route.abort());
   await page.goto('/');
   await page.locator('.top-start').click();
+  await page.locator('[data-pick=room]').click();
 });
 
 test('a room of a measured AutoCAD flat opens with its real sizes', async ({ page }) => {

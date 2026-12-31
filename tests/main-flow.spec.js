@@ -18,6 +18,7 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await page.locator('.top-start').click();
+  await page.locator('[data-pick=room]').click();
   await page.locator('#sample').click();
   await page.locator('#aligned').click();
 

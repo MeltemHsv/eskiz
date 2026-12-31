@@ -83,6 +83,7 @@ test('furniture of every style and option is drawn inside the place checked on t
 test('a sofa pulled in front of the door goes back by the standards, on the plan and in the options', async ({ page }) => {
   await page.goto('/');
   await page.locator('.top-start').click();
+  await page.locator('[data-pick=room]').click();
   await page.locator('#sample').click();
   await page.locator('#aligned').click();
   await page.locator('#briefForm button.primary').click();
