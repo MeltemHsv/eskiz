@@ -1453,6 +1453,7 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   sky.update();
   scene.environment = sky; scene.environmentIntensity = 0;
 
+  let compiling = null;
   const own = newRenderer({ antialias: false, powerPreference: 'high-performance' });
   own.setSize(width, height, false);
   // Библиотека собирает свой огромный шейдер после каждой настройки, четыре раза на картинку. В Windows это минуты
@@ -1481,7 +1482,7 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
     own.compileAsync = (...args) => {
       const before = own.getRenderTarget();
       own.setRenderTarget(core.target);
-      const ready = compile.apply(own, args);
+      const ready = compiling = compile.apply(own, args);
       own.setRenderTarget(before);
       return ready;
     };
@@ -1501,7 +1502,9 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
   } finally {
     denoiser.dispose(); sky.dispose(); // память расчёта освобождает forceContextLoss: tracer.dispose() в 0.0.23 падает
     dispose(scene);
-    own.dispose(); own.forceContextLoss();
+    // three сам опрашивает шейдер, пока он собирается: если расчёт прервали, рисовальщик убираем только после этого
+    own.forceContextLoss();
+    Promise.resolve(compiling).catch(() => {}).then(() => own.dispose());
   }
 }
 

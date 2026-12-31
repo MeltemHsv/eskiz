@@ -120,7 +120,7 @@ test('furniture a client asks for never goes through a wall', async () => {
         const a = it.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), hw = (it.w * c + it.d * s) / 2 - 0.02, hd = (it.w * s + it.d * c) / 2 - 0.02;
         if (it.x < hw || it.y < hd || it.x > w - hw || it.y > l - hd) out.push(`${room} ${w} x ${l} ${choice}: ${list.length > 1 ? 'all' : list[0]}: ${it.type} ${it.w}`);
       }
-      if (list.length === 1 && list[0] === 'Sofa 3 m' && Math.max(w, l) >= 1.7 && Math.max(w, l) < 3) expect(said[0].own.fitted, `${room} ${w} x ${l}`).toBeLessThan(3);
+      if (list.length === 1 && list[0] === 'Sofa 3 m' && Math.max(w, l) >= 1.7 && Math.max(w, l) < 3) expect(done.items.filter(it => it.type === 'sofa').every(it => it.w < 3), `${room} ${w} x ${l}`).toBe(true);
     }
   }
   expect(out).toEqual([]);
@@ -128,6 +128,21 @@ test('furniture a client asks for never goes through a wall', async () => {
   const { list, plan } = judgeAll(tiny, 'balcony', [parseAsk('Sofa', 'balcony')]);
   expect(list[0].own).toMatchObject({ missing: 'sofa', nofit: true });
   expect(plan.items.some(it => it.type === 'sofa')).toBe(false);
+});
+
+test('a wish never puts furniture on other furniture or in a doorway', async () => {
+  const { typical } = await import('../layouts.js'), { judgeAll, parseAsk } = await import('../wishes.js'), { checkPlan } = await import('../check.js');
+  const lines = ['Sofa by the window', 'Large dining table for 6 people', 'Bed by the window', 'Wardrobe 240 cm', 'Two sofas', 'Desk in the corner', 'Door on the left wall', 'Armchair for reading'], out = [];
+  for (const [room, w, l] of [['balcony', 3.6, 1.5], ['hall', 4, 1.8], ['bedroom', 3, 3.5], ['office', 3, 3], ['bathroom', 2, 2.2]]) for (const choice of ['own', 'advice']) for (const list of [...lines.map(x => [x]), ...(choice === 'own' ? [lines] : [])]) {
+    const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical(room, { w, l }) }, said = judgeAll(plan, room, list.map(x => ({ ...parseAsk(x, room), choice })));
+    for (const i of checkPlan(said.plan, room).issues) if (['overlap', 'doorway', 'swing', 'big'].includes(i.key)) out.push(`${room} ${choice} ${list.length > 1 ? 'all' : list[0]}: ${i.key} ${i.names}`);
+    for (const v of said.list) if (v.own.clash && !v.advice) out.push(`${room} ${v.ask.text}: no way out`);
+  }
+  expect(out).toEqual([]);
+  const plan = { w: 3.6, l: 1.5, h: 2.75, std: 'az', points: [], ...typical('balcony', { w: 3.6, l: 1.5 }) }, { list, plan: done } = judgeAll(plan, 'balcony', [parseAsk('Sofa by the window', 'balcony')]);
+  expect(list[0].advice).toMatchObject({ key: 'rebuilt' });
+  expect(list[0].advice.resized.map(o => o.type)).toContain('sofa');
+  expect(done.items.some(it => it.type === 'sofa') && done.items.every(it => it.tag === undefined)).toBe(true);
 });
 
 test("a children's room is checked as a bedroom for as many people as sleep there", async () => {

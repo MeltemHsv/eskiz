@@ -1,8 +1,10 @@
 // Пожелания клиента: разбор текста по ключевым словам, проверка и совет. Работает без ИИ и без интернета.
 // Пожелание: {text, what, where, size, n, choice}. what: предмет, дверь, окно, точка, dark, bright или ''.
 // where: auto, remove, window, door, facingDoor, center, corner, wall0..wall3, near:X, on:X, facing:X; для двери in, out, slide, hinge.
+import { conform } from './arrange.js';
 import { ITEMS, OPENINGS, isBuilt } from './catalog.js';
 import { causedBy, checkPlan, collide, doorWays, findPlace, planScore, seenFromDoor, toLocal, wallPoint } from './check.js';
+import { SPARE } from './layouts.js';
 import { POINTS, between } from './power.js';
 import { SIZES } from './standards.js';
 
@@ -297,16 +299,92 @@ function problems(old, res, room) {
 }
 const weight = (list, views) => list.reduce((s, i) => s + ({ fact: 5, must: 5, own: 5 }[i.level] || 2), 0) + views.length;
 
+// ---------- новая расстановка, если пожелание наезжает на мебель или дверь ----------
+const PHYSICAL = ['overlap', 'doorway', 'swing', 'big'];
+const bump = i => `${i.key}:${[...(i.names || [])].sort()}`;
+/** Чего не бывает: предмет на предмете или в дверях. known: то, что было на плане ещё до пожелания. */
+const clash = (plan, room, known = new Set()) => checkPlan(plan, room, PHYSICAL).issues.filter(i => PHYSICAL.includes(i.key) && !known.has(bump(i)));
+// Размеры меньше обычных: [ширина, глубина]. Нужны, только когда иначе предмет не войдёт
+const LESS = { dining: [[1, 0.8], [0.8, 0.8], [0.7, 0.6]], coffee: [[0.6, 0.5], [0.45, 0.45]], sofa: [[1.4, 0.85]], armchair: [[0.7, 0.7], [0.6, 0.6]], desk: [[1, 0.6], [0.8, 0.5]], wardrobe: [[0.9, 0.6], [0.6, 0.6]], shelf: [[0.8, 0.35], [0.6, 0.3]], tv: [[0.9, 0.4]], console: [[0.6, 0.3]], coat: [[0.6, 0.35]], plant: [[0.35, 0.35]], toys: [[0.6, 0.35]], washer: [[0.6, 0.45]], basin: [[0.45, 0.35]], shower: [[0.8, 0.8]] };
+const sizesOf = it => [[it.w, it.d], ...(SIZES[it.type] || []).filter(v => v < it.w - 0.01).sort((a, b) => b - a).map(w => [w, it.d]), ...(LESS[it.type] || []).filter(([w, d]) => w < it.w - 0.01 || w < it.w + 0.01 && d < it.d - 0.01).map(([w, d]) => [w, Math.min(d, it.d)])];
+const HOST = { chair: ['dining', 'desk'], night: ['bed'], coffee: ['sofa', 'armchair'] };
+
+/** Ставит все предметы заново так, чтобы ничего не наезжало: сначала first на его место, остальные остаются или сдвигаются на ближайшее свободное.
+ *  Не вошло: берём размер меньше, а то, о чём клиент не просил, убираем. null: не вышло. */
+function pack(plan, room, known, first) {
+  const next = { ...plan, items: plan.items.filter(isBuilt) }, gone = [];
+  const rank = it => (it === first ? 0 : it.asked ? 1 : HOST[it.type] ? 3 : 2);
+  const queue = plan.items.filter(it => !isBuilt(it) && it.type !== 'rug').sort((a, b) => rank(a) - rank(b) || b.w * b.d - a.w * a.d);
+  const fits = it => inRoom(plan, it) && !clash({ ...next, items: [...next.items, it] }, room, known).length;
+  for (const it of queue) {
+    const host = HOST[it.type] && plan.items.filter(o => HOST[it.type].includes(o.type)).sort((a, b) => Math.hypot(a.x - it.x, a.y - it.y) - Math.hypot(b.x - it.x, b.y - it.y))[0];
+    const now = host && next.items.find(o => o.tag === host.tag), from = now ? { x: it.x + now.x - host.x, y: it.y + now.y - host.y } : it;
+    let done = null;
+    for (const [w, d] of sizesOf(it)) {
+      const o = { ...it, w, d }, spots = [{ x: from.x, y: from.y, rot: it.rot }];
+      // У стены: прижимаем и к той же стене, если предмет стал мельче
+      for (let wall = 0; wall < 4; wall++) for (let t = 0; t <= lengthOf(plan, wall) + 0.05; t += 0.15) spots.push(against(plan, o, wall, t));
+      if (HOST[it.type] || ['dining', 'plant', 'lamp', 'armchair'].includes(it.type)) for (let x = w / 2; x <= plan.w; x += 0.2) for (let y = d / 2; y <= plan.l; y += 0.2) spots.push({ x, y, rot: it.rot });
+      const far = s => Math.hypot(s.x - from.x, s.y - from.y) + (s.rot === it.rot ? 0 : 0.3);
+      const at = spots.filter(s => inRoom(plan, o, s) && (!now || far(s) < 1)).sort((a, b) => far(a) - far(b)).find(s => fits({ ...o, ...s }));
+      if (at) { done = { ...o, ...at }; break; }
+    }
+    if (done) next.items.push(done);
+    else if (it === first || it.asked || !SPARE.includes(it.type)) return null;
+    else gone.push(it.type);
+  }
+  next.items.push(...plan.items.filter(it => it.type === 'rug'));
+  next.items.sort((a, b) => a.tag - b.tag);
+  return { plan: next, gone };
+}
+/** Новая расстановка вместо наезда: {plan, kind, i, key: 'rebuilt', dropped, resized, moved, left} или null. */
+function rebuild(own, room, known, value) {
+  const base = structuredClone(own.plan);
+  base.items.forEach((it, i) => { it.tag = i; });
+  const it = own.kind === 'item' ? base.items[own.i] : null, found = [];
+  const add = got => {
+    if (!got) return;
+    const locked = it ? [it.type] : [], better = conform(got.plan, room, locked), next = better ? { ...got.plan, items: better } : got.plan;
+    for (const plan of new Set([got.plan, next])) {
+      if (clash(plan, room, known).length || !plan.items.every(o => isBuilt(o) || inRoom(plan, o) || !inRoom(own.plan, own.plan.items[o.tag]))) continue;
+      const was = o => own.plan.items[o.tag], i = it ? plan.items.findIndex(o => o.tag === it.tag) : own.i;
+      const resized = plan.items.filter(o => o.w < was(o).w - 0.01 || o.d < was(o).d - 0.01), moved = plan.items.filter(o => o.tag !== it?.tag && o.type !== 'rug' && Math.hypot(o.x - was(o).x, o.y - was(o).y) > 0.05);
+      const res = { ...own, plan, i, key: 'rebuilt', dropped: [...new Set(got.gone)], resized: resized.map(({ type, w, d }) => ({ type, w, d })), moved: [...new Set(moved.map(o => o.type))] };
+      const shrink = resized.reduce((s, o) => s + 1 - o.w * o.d / (was(o).w * was(o).d), 0);
+      res.left = value(res); res.cost = res.left + got.gone.length * 3 + shrink * 4 + moved.length * 0.1 + (it ? Math.min(1, Math.hypot(plan.items[i].x - it.x, plan.items[i].y - it.y)) : 0);
+      found.push(res);
+    }
+  };
+  add(pack(base, room, known, it));
+  if (it) { // просимое стоит там, где есть место, остальное не трогаем
+    const { asked } = it;
+    it.asked = false;
+    const rest = pack({ ...base, items: base.items.filter(o => o !== it) }, room, known);
+    it.asked = asked;
+    if (rest) {
+      const fixed = { ...rest.plan, items: rest.plan.items.map(o => ({ ...o })) };
+      for (const [w, d] of sizesOf(it)) {
+        const o = { ...it, w, d }, spot = findPlace(fixed, room, o);
+        if (!spot) continue;
+        const plan = { ...fixed, items: [...fixed.items, { ...o, x: spot.x, y: spot.y, rot: spot.rot }].sort((a, b) => a.tag - b.tag) };
+        if (!clash(plan, room, known).length) { add({ plan, gone: rest.gone }); break; }
+      }
+    }
+  }
+  return found.sort((a, b) => a.cost - b.cost)[0] || null;
+}
+
 /**
  * Проверяет пожелание на плане. Возвращает {own, issues, looks, advice}.
+ * own.clash: буквально выполнить нельзя, предметы наехали бы друг на друга; тогда берётся advice.
  * own: план, как просит клиент. advice: {plan, kind, i, key, vars} или null, если лучшего варианта нет.
  */
 export function judge(plan, room, ask) {
   const first = judgeOne(plan, room, ask), other = { shower: 'bath', bath: 'shower', ...(room === 'kids' && { crib: 'bed', bunk: 'bed' }) }[ask.what];
   // Ванна и душ редко помещаются вместе: просят одно, значит, вместо другого. Так же с кроватями в детской
-  if (!other || ask.where === 'remove' || first.own.missing || !first.issues.length || !plan.items.some(it => it.type === other && !it.asked) || plan.items.some(it => it.type === ask.what)) return first;
+  if (!other || ask.where === 'remove' || first.own.missing && !first.own.nofit || !first.issues.length || !plan.items.some(it => it.type === other && !it.asked) || plan.items.some(it => it.type === ask.what)) return first;
   const second = judgeOne({ ...plan, items: plan.items.filter(it => it.type !== other) }, room, ask);
-  const left = v => (v.advice ? v.advice.left : weight(v.issues, v.looks));
+  const left = v => (v.own.nofit ? 1000 : v.advice ? v.advice.left + 3 * (v.advice.dropped?.length || 0) + (v.advice.key === 'rebuilt' ? 4 : 0) : weight(v.issues, v.looks));
   if (left(second) >= left(first)) return first;
   second.own.swapped = other;
   if (second.advice) second.advice.swapped = other;
@@ -364,18 +442,27 @@ function judgeOne(plan, room, ask) {
       if (options.some(x => !x.left)) break;
     }
   }
-  return { own, issues, looks: views, advice: options.sort((a, b) => a.cost - b.cost)[0] || null };
+  const best = list => list.sort((a, b) => a.cost - b.cost)[0] || null, known = new Set(checkPlan(plan, room).issues.map(bump));
+  if (own.kind === 'point' || !clash(own.plan, room, known).length) return { own, issues, looks: views, advice: best(options) };
+  // Мебель на мебели и в дверях не рисуем: переставляем, уменьшаем, а если и это не помогло, просимое на план не попадает
+  own.clash = true;
+  const clean = best(options.filter(o => !clash(o.plan, room, known).length)), value = res => weight(problems(old, res, room), res.kind === 'item' ? looks(res.plan, res.plan.items[res.i]) : []);
+  const other = clean && !clean.left ? null : rebuild(own, room, known, value), advice = best([clean, other].filter(Boolean));
+  if (advice) return { own, issues, looks: views, advice };
+  if (ask.n > 1) { const fewer = judgeOne(plan, room, { ...ask, n: ask.n - 1 }); if (!fewer.own.nofit) { fewer.own.fewer ??= ask.n - 1; return fewer; } }
+  if (!it) return { own: { plan, missing: ask.what, nofit: true, stays: true }, issues, looks: [], advice: null };
+  return { own: { plan, missing: ask.what, nofit: true }, issues, looks: [], advice: null };
 }
 
 /** Проверяет пожелания по порядку: каждое следующее видит план после решений по предыдущим. */
 export function judgeAll(plan, room, asks) {
   let now = plan;
   const list = asks.map(ask => {
-    const verdict = judge(now, room, ask), choice = verdict.advice && ask.choice !== 'own' ? 'advice' : 'own';
+    const verdict = judge(now, room, ask), choice = verdict.advice && (ask.choice !== 'own' || verdict.own.clash) ? 'advice' : 'own';
     if (!verdict.own.missing) now = (choice === 'advice' ? verdict.advice : verdict.own).plan;
     return { ...verdict, ask, choice };
   });
   const done = structuredClone(now);
-  for (const it of done.items) { delete it.asked; delete it.fresh; }
+  for (const it of done.items) { delete it.asked; delete it.fresh; delete it.tag; }
   return { list, plan: done };
 }
