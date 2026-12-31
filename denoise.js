@@ -102,13 +102,14 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, n = 16, midd
       uniform sampler2D src; uniform vec2 px; varying vec2 vUv;
       void main() {
         vec4 c = texture2D(src, vUv);
-        vec3 lo = vec3(1e6), hi = vec3(-1.0);
+        vec3 lo = vec3(1e6), hi = vec3(-1.0), lo2 = lo, hi2 = hi; // второй по яркости сосед: пара точек рядом тоже уходит
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
           vec4 q = texture2D(src, vUv + vec2(float(x), float(y)) * px);
           if ((x == 0 && y == 0) || q.a < 0.5) continue;
-          lo = min(lo, q.rgb); hi = max(hi, q.rgb);
+          hi2 = max(hi2, min(hi, q.rgb)); hi = max(hi, q.rgb);
+          lo2 = min(lo2, max(lo, q.rgb)); lo = min(lo, q.rgb);
         }
-        gl_FragColor = vec4(c.a < 0.5 || hi.x < 0.0 ? c.rgb : clamp(c.rgb, lo, hi), c.a);
+        gl_FragColor = vec4(c.a < 0.5 || hi2.x < 0.0 ? c.rgb : clamp(c.rgb, lo2, hi2), c.a);
       }`,
   }));
   // Средний свет в кадре: по нему выставляется экспозиция, как автоматикой камеры
@@ -126,7 +127,8 @@ export function createDenoiser(renderer, scene, camera, w, h, expo, n = 16, midd
       void main() {
         vec4 k = texture2D(albedo, vUv);
         vec3 c = texture2D(src, vUv).rgb * expo;
-        gl_FragColor = vec4(k.a < 0.5 ? c : min(c / max(k.rgb / k.a, 0.06), vec3(12.0)), k.a);
+        // край лампы или окна наполовину светится сам: такие точки не делим
+        gl_FragColor = k.a < 0.97 ? vec4(min(c, vec3(4.0)), 0.0) : vec4(min(c / max(k.rgb / k.a, 0.06), vec3(12.0)), 1.0);
       }`,
   }));
   const tan = Math.tan(camera.fov * Math.PI / 360);
@@ -172,9 +174,9 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
         vec4 all = textureLod(meter, vec2(0.5), 12.0);
         vec3 mean = max(all.rgb / max(all.a, 0.01), 0.02), gain = pow(vec3(dot(mean, vec3(0.2126, 0.7152, 0.0722))) / mean, vec3(0.5));
         gain *= clamp(pow(middle / dot(mean, vec3(0.2126, 0.7152, 0.0722)), 0.85), 0.4, 4.0);
-        vec3 l = k.a < 0.5 ? c.rgb : c.rgb * max(k.rgb / k.a, 0.06);
+        vec3 l = c.a < 0.5 ? c.rgb : c.rgb * max(k.rgb / k.a, 0.06);
         vec3 h = (textureLod(soft, vUv, 1.0).rgb + textureLod(soft, vUv, 3.0).rgb + textureLod(soft, vUv, 4.0).rgb) / 3.0;
-        l = develop(mix(k.a < 0.5 ? l : l * gain, h, 0.05), vUv); // светлые места чуть светятся, как в объективе
+        l = develop(mix(l * mix(vec3(1.0), gain, k.a), h, 0.05), vUv); // светлые места чуть светятся, как в объективе
         gl_FragColor = vec4(filmGrain(sRGBTransferOETF(vec4(l, 1.0)).rgb, gl_FragCoord.xy), 1.0);
       }`,
   }));
@@ -194,7 +196,7 @@ ${THREE.ShaderChunk.tonemapping_pars_fragment}
       draw(gauge, a.texture, meter);
       let from = a, to = b;
       const tidy = () => { draw(calm, from.texture, to); [from, to] = [to, from]; };
-      if (noise > 0.1) tidy(); // картинка из быстрых проходов и так чистая
+      if (noise > 0.1) { tidy(); tidy(); } // картинка из быстрых проходов и так чистая
       for (let i = 0; i < 5; i++) {
         smooth.material.uniforms.gap.value = 2 ** i;
         smooth.material.uniforms.sigma.value = noise / 1.5 ** i;
