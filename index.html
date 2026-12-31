@@ -79,7 +79,41 @@
   </div>
 </section>
 
+<dialog id="pickStart" aria-labelledby="pickTitle">
+  <div class="titlebar"><h2 id="pickTitle" data-t="pick.h"></h2><button id="pickClose" type="button" data-t="around.close"></button></div>
+  <div class="pick-start">
+    <button type="button" data-pick="room"><svg id="pickRoom" class="stage" aria-hidden="true"></svg><b data-t="pick.room"></b><span data-t="pick.roomP"></span></button>
+    <button type="button" data-pick="flat"><svg id="pickFlat" class="stage" aria-hidden="true"></svg><b data-t="pick.flat"></b><span data-t="pick.flatP"></span></button>
+  </div>
+</dialog>
 <main>
+  <div id="flatBar" hidden><button id="flatBack" type="button" data-t="flat.back"></button><b id="flatWhere"></b></div>
+  <section id="flat" class="screen" hidden>
+    <div class="titlebar"><h1 id="flatTitle"></h1><label><span data-t="brief.client"></span> <input id="flatClient" type="text" autocomplete="off" data-ta="placeholder:brief.optional"></label></div>
+    <p class="lead" data-t="flat.lead"></p>
+    <p id="flatError" class="error" role="alert"></p>
+    <div class="flat-top">
+      <div>
+        <div class="flat-from"><span data-t="flat.from"></span><div id="flatPresets" class="switch"></div>
+          <label class="button"><span data-t="flat.dxf"></span><input id="flatDxf" type="file" accept=".dxf,.dwg"></label></div>
+        <div class="stage swipe" id="flatStage"><svg id="flatSvg" role="group" data-ta="aria-label:flat.plan"></svg></div>
+        <p id="flatNote" class="fine" role="status"></p>
+        <p id="flatSum" class="flat-sum"></p>
+      </div>
+      <aside class="card">
+        <label><span data-t="flat.style"></span><select id="flatStyle"></select></label>
+        <div id="flatPalette" role="group" data-ta="aria-label:flat.palette"></div>
+        <label><span data-t="flat.wishes"></span><textarea id="flatWishes" rows="3" data-ta="placeholder:flat.wishesEg"></textarea></label>
+        <label><span data-t="check.std"></span><select id="flatStd"></select></label>
+        <button id="flatDraw" type="button" class="primary" data-t="flat.draw"></button>
+        <button id="flatWalk" type="button"></button>
+        <button id="flatOffer" type="button" data-t="offer.go"></button>
+      </aside>
+    </div>
+    <div class="titlebar"><h2 data-t="flat.rooms"></h2><div id="flatAdd" class="egs"></div></div>
+    <div id="flatRooms" class="flat-rooms"></div>
+    <section class="check"><h2 data-t="flat.checks"></h2><ul id="flatChecks" class="tell"></ul></section>
+  </section>
   <section id="brief" class="screen">
     <h1 data-t="brief.h1"></h1>
     <p data-dxf-note class="note" role="status"></p>
@@ -153,7 +187,7 @@
   </section>
 
   <section id="plan" class="screen" hidden>
-    <h1 data-t="plan.h1"></h1>
+    <h1 id="planH"></h1>
     <p id="planLead" class="lead"></p>
     <p id="planError" class="error" role="alert"></p>
     <p data-dxf-note class="note" role="status"></p>
@@ -313,6 +347,7 @@
   <canvas id="aroundView"></canvas>
   <div id="aroundSpots"></div>
   <div class="around-top"><h2 id="aroundTitle"></h2><button id="aroundClose" type="button" data-t="around.close"></button></div>
+  <svg id="aroundMap" hidden data-ta="aria-label:flat.plan"></svg>
   <p id="aroundNote" role="status"></p>
   <div class="around-bar">
     <p id="aroundError" role="alert"></p>

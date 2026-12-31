@@ -410,7 +410,7 @@ function roomPlan(r, { inserts, doors, windows, walls, leaves, named }, texts) {
     if (kind && !label) { room = kind; label = row.replace(/[\d(].*$/, '').trim().slice(0, 40); }
   }
   if (named) items.push(...built(walls.map(s => [at(s.a), at(s.b)]), [w, l], room));
-  return { w, l, items, openings, points, room, label, rough: !!r.rough, unknown: unknown.length };
+  return { x: round(r.x0), y: round(-r.y1), w, l, items, openings, points, room, label, rough: !!r.rough, unknown: unknown.length };
 }
 /** Колонны, выступы и шахты: небольшие фигуры из линий стен внутри комнаты. */
 function built(segs, [w, l], room) {

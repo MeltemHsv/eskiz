@@ -16,6 +16,7 @@ import { between, placePower, POINTS, POWER_SOURCES, socketNeeds } from './power
 import { judgeAll, looks, parseAsk } from './wishes.js';
 import { decodeDxf, dxfToPlans, planToDxf } from './dxf.js';
 import { drawing, drawingSvg } from './drawing.js';
+import { addRoom, areaOf, boundsOf, build, doorsTo, flatChecks, flatFromDxf, furnish, issuesOf, KINDS, linksOf, PRESET, presetFlat, SIDE, spotOf, syncDoors } from './flat.js';
 import { deleteMeeting, getMeeting, listMeetings, putMeeting } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -35,12 +36,13 @@ const state = {
   read: null, reading: null,              // итог чтения наброска ('ok' | 'failed') и текущий запрос
   sel: null, variants: [], fav: null, open: null, run: 0,
   offer: { pack: 'full', area: null, next: '' }, // area: null значит площадь этой комнаты
+  flat: null, flatRoom: null, // вся квартира (flat.js) и комната, которую в ней открыли
 };
 
 // ---------- навигация ----------
 const reachable = {
-  photo: () => true, brief: () => !!state.photo, talk: () => state.planReady, plan: () => state.planReady, result: () => state.variants.length > 0,
-  offer: () => state.variants.length > 0 && state.variants.every(v => v.url), summary: () => reachable.offer(),
+  photo: () => !state.flat, brief: () => !state.flat && !!state.photo, talk: () => state.planReady, plan: () => state.planReady, result: () => state.variants.length > 0,
+  offer: () => (state.flat ? !state.flatRoom && state.flat.rooms.every(r => r.url) : state.variants.length > 0 && state.variants.every(v => v.url)), summary: () => !state.flat && reachable.offer(),
 };
 function markSteps() {
   const tab = state.screen === 'detail' ? 'result' : state.screen;
@@ -51,8 +53,10 @@ function markSteps() {
   $('toOffer').disabled = $('toSummary').disabled = !reachable.offer();
 }
 function go(name) {
+  if (name === 'summary' && state.flatRoom) return chooseForFlat(state.fav ?? state.open);
   state.screen = name;
   document.body.classList.toggle('at-home', name === 'home');
+  document.body.classList.toggle('in-flat', !!state.flatRoom);
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== name; });
   markSteps();
   if (name === 'photo') showPhoto();
@@ -61,12 +65,16 @@ function go(name) {
   if (name === 'result') { drawVariants(); autoPhotos(); }
   if (name === 'offer') drawOffer();
   if (name === 'summary') drawSummary();
+  if (name === 'flat') { drawFlat(); if (state.flat.drawn && state.flat.rooms.some(r => !r.url) && !flatBusy) drawFlatRooms(); else flatPhotos(); }
+  $('flatBar').hidden = !state.flat || ['flat', 'home', 'clients'].includes(name);
+  $('flatWhere').textContent = inFlat() ? flatName(inFlat()) : '';
   // Заметки одни на обе страницы
   const notes = document.querySelector('.notes');
   if (name === 'summary') $('sumNotes').append(notes);
   else if (name === 'result') $('variants').after(notes);
+  else if (name === 'flat') $('flat').append(notes);
   if (name === 'clients') drawClients();
-  $('steps').hidden = name === 'clients' && !state.id;
+  $('steps').hidden = name === 'clients' && !state.id || !!state.flat && !state.flatRoom;
   // На узком телефоне шаги прокручиваются: показываем текущий
   const current = $('steps').querySelector('[aria-current]');
   if (current) $('steps').scrollLeft = current.offsetLeft - $('steps').offsetLeft - 16;
@@ -118,6 +126,8 @@ function renderTexts() {
   if (state.screen === 'offer') drawOffer();
   if (state.screen === 'summary') drawSummary();
   if (state.screen === 'clients') drawClients();
+  if (state.screen === 'flat') drawFlat();
+  $('flatWhere').textContent = inFlat() ? flatName(inFlat()) : '';
 }
 /** Маленький план типовой комнаты для выбора. */
 function roomThumb(k) {
@@ -583,7 +593,8 @@ function drawPlan(moving = false) {
   drawLight();
   if (moving !== true) { drawPower(); drawWater(); drawCountries(); drawKept(); }
   const reading = !!state.reading;
-  $('planLead').textContent = t(reading ? 'plan.leadReading' : state.read === 'ok' ? 'plan.leadRead'
+  $('planH').textContent = t(state.flatRoom ? 'flat.roomH' : 'plan.h1');
+  $('planLead').textContent = t(state.flatRoom ? 'flat.roomLead' : reading ? 'plan.leadReading' : state.read === 'ok' ? 'plan.leadRead'
     : state.read === 'failed' ? 'plan.leadFailed' : state.isSample ? 'plan.lead' : 'plan.leadOwn');
   $('planStage').classList.toggle('busy', reading);
   $('planStage').dataset.busy = t('plan.reading');
@@ -915,7 +926,7 @@ function dxfNote(text) {
 }
 function drawDxfRooms() {
   document.querySelectorAll('[data-dxf-rooms]').forEach(el => {
-    el.innerHTML = dxfRooms.length ? `<h2>${t('dxf.pick', { n: dxfRooms.length })}</h2><p>${t('dxf.pickLead')}</p><div>${dxfRooms.map((r, i) =>
+    el.innerHTML = dxfRooms.length ? `<h2>${t('dxf.pick', { n: dxfRooms.length })}</h2><p>${t('dxf.pickLead')}</p>${el.closest('#photo') ? `<p><button type="button" class="primary" data-dxf-flat>${t('pick.flat')}</button></p>` : ''}<div>${dxfRooms.map((r, i) =>
       `<button type="button" data-dxf-room="${i}"><svg viewBox="${planBox(r)}" aria-hidden="true">${planMarkup(false, r)}</svg><b>${esc(r.label || (r.room ? t('room.' + r.room) : t('dxf.nth', { n: i + 1 })))}</b><span>${sizeM(r)}</span></button>`).join('')}</div>` : '';
   });
 }
@@ -958,7 +969,7 @@ function useDxfRoom({ w, l, items, openings, points, room, rough, unknown }) {
   dxfNote([t('dxf.done', { w: metres(w), l: metres(l), o: openings.length, f: items.filter(it => !isBuilt(it)).length }), items.some(isBuilt) && t('dxf.built', { n: items.filter(isBuilt).length }), rough && t('dxf.rough'), unknown && t('dxf.unknown', { n: unknown })].filter(Boolean).join(' '));
 }
 document.querySelectorAll('[data-dxf-rooms]').forEach(el => {
-  el.onclick = e => { const b = e.target.closest('[data-dxf-room]'); if (b) useDxfRoom(dxfRooms[b.dataset.dxfRoom]); };
+  el.onclick = e => { if (e.target.closest('[data-dxf-flat]')) return startFlat(flatFromDxf(dxfRooms)); const b = e.target.closest('[data-dxf-room]'); if (b) useDxfRoom(dxfRooms[b.dataset.dxfRoom]); };
 });
 document.querySelectorAll('[data-dxf]').forEach(el => { el.onchange = openDxf; });
 $('palette').onclick = e => {
@@ -983,7 +994,8 @@ $('palette').onclick = e => {
   planChanged();
   if (refused) $('planError').textContent = t('talk.nofit', { name: t('item.' + refused) });
 };
-$('autofill').onclick = () => { template(); state.read = null; planChanged(); };
+$('autofill').onclick = () => { // в квартире двери и окна общие с соседями: меняем только мебель
+  if (state.flatRoom) { state.plan.items = furnish(state.room, state.plan); state.sel = state.fit = null; } else template(); state.read = null; planChanged(); };
 $('readSketch').onclick = () => {
   if (!state.reading) return readPlan();
   stopReading();
@@ -1524,7 +1536,7 @@ function saveStudio() {
 }
 const num = n => n.toLocaleString(locale(), { maximumFractionDigits: 1 });
 const money = n => `${Math.round(n).toLocaleString(locale())} ${studio.currency}`;
-const roomArea = () => Math.round(floorArea(state.plan) * 10) / 10;
+const roomArea = () => Math.round((state.flat ? areaOf(state.flat) : floorArea(state.plan)) * 10) / 10;
 const offerArea = () => state.offer.area ?? roomArea();
 const offerIndex = () => state.fav ?? 0;
 
@@ -1532,6 +1544,8 @@ function drawOffer() {
   $('offerArea').value = state.offer.area ?? '';
   $('offerArea').placeholder = num(roomArea());
   $('offerNext').value = state.offer.next;
+  $('offerOption').parentElement.hidden = !!state.flat;
+  $('offerArea').parentElement.querySelector('small').hidden = !!state.flat;
   $('offerOption').innerHTML = state.variants.map((_, i) => `<option value="${i}">${lookName(i)}</option>`).join('');
   $('offerOption').value = offerIndex();
   document.querySelectorAll('[data-studio]').forEach(el => { el.value = studio[el.dataset.studio]; });
@@ -1551,15 +1565,17 @@ function checkSummary() {
   return `${t('std.' + state.plan.std)}. ${issues.length ? t('check.count', { n: issues.length }) : t('check.ok')}`;
 }
 function offerMarkup() {
-  const i = offerIndex(), v = state.variants[i], { pack, next } = state.offer, area = offerArea();
+  const { flat } = state, i = offerIndex(), v = state.variants[i], { pack, next } = state.offer, area = offerArea();
   const size = [state.plan.w, state.plan.l].map(num).join(' × '), until = new Date(Date.now() + 14 * 864e5);
   const date = d => d.toLocaleDateString(locale());
   const rows = list => `<dl>${list.filter(r => r[1]).map(([k, text]) => `<div><dt>${t(k)}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>`;
   return `<header>${studio.logo ? `<img src="${studio.logo}" alt="">` : ''}<b>${esc(studio.name || t('studio.nameEg'))}</b><span>${date(new Date())}</span></header>
     <h2>${state.client ? t('offer.for', { client: esc(state.client) }) : t('offer.title')}</h2>
-    <div class="offer-look"><img src="${shown(v)}" alt="">
+    ${flat ? `<div class="offer-flat"><svg class="flat-plan" viewBox="${flatBox()}">${flatMarkup()}</svg><div>${flat.rooms.map(r => `<figure><img src="${r.photo || r.url}" alt=""><figcaption>${flatName(r)}, ${num(floorArea(r.plan))} ${t('m2')}</figcaption></figure>`).join('')}</div></div>
+    ${rows([['brief.room', `${t('room.flat')}: ${flat.rooms.map(r => flatName(r).toLocaleLowerCase(getLang())).join(', ')}`], ['brief.style', `${t('style.' + flat.style)}, ${t(`look.${flat.style}.${flat.palette}`)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')], ['check.row', `${t('std.' + flat.std)}. ${flatRemarks() ? t('check.count', { n: flatRemarks() }) : t('check.ok')}`]])}`
+    : `<div class="offer-look"><img src="${shown(v)}" alt="">
       <div><svg viewBox="${planBox()}">${planMarkup(false)}</svg></div></div>
-    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${styleName(v)}, ${lookName(i)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')], ['check.row', checkSummary()], ['kept.h', keptAsks().map(k => k.text).join('; ')], ['light.row', lightSummary()], ['power.row', (pointCount('socket') && pointCount('switch') ? powerSummary() : '')]])}
+    ${rows([['brief.room', `${roomName()}, ${size} ${t('m')}`], ['brief.style', `${styleName(v)}, ${lookName(i)}`], ['brief.wishes', state.wishes.replace(/\n+/g, '; ')], ['check.row', checkSummary()], ['kept.h', keptAsks().map(k => k.text).join('; ')], ['light.row', lightSummary()], ['power.row', (pointCount('socket') && pointCount('switch') ? powerSummary() : '')]])}`}
     <div class="offer-price"><div><h3>${t('pack.' + pack)}</h3><ul>${t(`pack.${pack}.list`).split('; ').map(s => `<li>${s}</li>`).join('')}</ul></div>
       <div><p>${num(area)} ${t('m2')} × ${num(studio.price[pack])} ${studio.currency}</p><strong>${money(area * studio.price[pack])}</strong>
       <p>${t('offer.weeks')}: ${num(studio.weeks[pack])}</p>${studio.sample ? `<p class="error">${t('offer.sample')}</p>` : ''}</div></div>
@@ -1613,6 +1629,306 @@ $('offerPrint').onclick = async () => {
   print();
 };
 
+// ---------- вся квартира ----------
+const inFlat = () => (state.flatRoom ? state.flat?.rooms.find(r => r.id === state.flatRoom) : null);
+/** Имя комнаты; одинаковые получают номера. */
+function flatName(r) {
+  const same = state.flat.rooms.filter(o => o.room === r.room);
+  return r.label ? esc(r.label) : t('room.' + r.room) + (same.length > 1 ? ` ${same.indexOf(r) + 1}` : '');
+}
+const flatRemarks = () => state.flat.rooms.reduce((n, r) => n + issuesOf(state.flat, r).length, 0) + flatChecks(state.flat).filter(c => c.kind === 'no').length;
+const WALL = 0.18, flatBox = () => { const b = boundsOf(state.flat); return `-0.9 ${b.y - 0.9} ${b.w + 1.3} ${b.l - b.y + 1.3}`; };
+/** Общий план: стены всех комнат, потом сами комнаты, сверху подписи и общие размеры. */
+function flatMarkup(rooms = state.flat.rooms) {
+  const { w, l, y } = boundsOf(state.flat), dim = v => num(Math.round(v * 100) / 100);
+  return rooms.map(r => `<rect x="${r.x - WALL}" y="${r.y - WALL}" width="${r.plan.w + 2 * WALL}" height="${r.plan.l + 2 * WALL}" fill="#1a2024"/>`).join('')
+    + rooms.map(r => `<g transform="translate(${r.x} ${r.y})" data-room="${r.id}">${planMarkup(false, r.plan).replace(/^\s*<rect[^>]*>/, '')}</g>`).join('')
+    + rooms.map(r => { const name = flatName(r), k = Math.min(0.27, r.plan.w / (name.length + 1) * 1.5); return `<g class="tag" transform="translate(${r.x + r.plan.w / 2} ${r.y + r.plan.l / 2})"><rect x="${-name.length * k * 0.32 - 0.12}" y="-.36" width="${name.length * k * 0.64 + 0.24}" height=".74" rx=".12"/><text y="-.1" style="font-size:${k}px">${name}</text><text y=".2" style="font-size:.2px">${num(floorArea(r.plan))} ${t('m2')}</text></g>`; }).join('')
+    + `<g class="dims"><path d="M0 ${y - 0.5}H${w}M0 ${y - 0.62}V${y - 0.38}M${w} ${y - 0.62}V${y - 0.38}M-0.5 ${y}V${l}M-0.62 ${y}H-0.38M-0.62 ${l}H-0.38"/><text x="${w / 2}" y="${y - 0.68}">${dim(w)} ${t('m')}</text><text transform="translate(-0.68 ${(y + l) / 2}) rotate(-90)">${dim(l - y)} ${t('m')}</text></g>`;
+}
+const flatTell = c => t('flat.' + c.key, {
+  rooms: (c.rooms || []).map(flatName).join(', '), room: c.room ? t('room.' + c.room) : '', n: c.vars?.n, have: c.vars?.have ? size(c.vars.have) : '', need: c.vars?.need ? size(c.vars.need) : '',
+});
+let flatBusy = 0; // пока квартира собирается, правки ждут
+function drawFlat() {
+  const { flat } = state;
+  if (!flat) return;
+  $('flatTitle').textContent = state.client ? t('flat.title', { client: state.client }) : t('room.flat');
+  if (document.activeElement !== $('flatClient')) $('flatClient').value = state.client;
+  if (document.activeElement !== $('flatWishes')) $('flatWishes').value = state.wishes;
+  $('flatPresets').innerHTML = PRESET.map(n => `<button type="button" data-preset="${n}" aria-pressed="${flat.preset === n}">${n}</button>`).join('');
+  $('flatStyle').innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${t('style.' + k)}</option>`).join('');
+  $('flatStyle').value = flat.style;
+  $('flatPalette').innerHTML = STYLES[flat.style].variants.map((v, i) => `<button type="button" data-palette="${i}" aria-pressed="${flat.palette === i}"><i>${[v.wall, v.accent, v.sofa, v.wood, v.pop].map(c => `<b style="background:${c}"></b>`).join('')}</i>${t(`look.${flat.style}.${i}`)}</button>`).join('');
+  $('flatStd').innerHTML = Object.keys(STANDARDS).filter(k => k !== 'custom').map(k => `<option value="${k}">${t('std.' + k)}</option>`).join('');
+  $('flatStd').value = flat.std;
+  $('flatSvg').setAttribute('viewBox', flatBox());
+  $('flatSvg').innerHTML = flatMarkup();
+  $('flatSum').textContent = t('flat.sum', { area: `${num(areaOf(flat))} ${t('m2')}`, n: flat.rooms.length });
+  $('flatAdd').innerHTML = flat.exact ? '' : `<span>${t('flat.add')}</span>${KINDS.map(k => `<button type="button" data-kind="${k}">${t('room.' + k)}</button>`).join('')}`;
+  $('flatWalk').innerHTML = `${ICON360.replace('360°', '')}${t('flat.walk')}`;
+  $('flatOffer').disabled = !reachable.offer();
+  $('flatDraw').hidden = !!flat.drawn;
+  $('flatChecks').innerHTML = flatChecks(flat).map(c => `<li class="${c.kind}">${flatTell(c)}${c.at ? `<small>${sourceLink(c.at)}</small>` : ''}</li>`).join('');
+  $('flatRooms').innerHTML = flat.rooms.map(r => {
+    const issues = issuesOf(flat, r), name = flatName(r), picture = r.photo || r.preview || r.url, hall = r.side === 'hall';
+    const side = (key, label) => `<label>${t(label)}<input type="number" data-side="${key}" min="${key === 'l' && hall ? 0.9 : SIDE[0]}" max="${SIDE[1]}" step="0.01" inputmode="decimal" value="${r.plan[key]}" ${flat.exact || hall && key === 'w' ? 'disabled' : ''}></label>`;
+    return `<article class="flat-card" data-id="${r.id}"><div class="shot"><button type="button" class="open ${r.busy ? 'busy' : ''}" data-busy="${t('trace.busy', { n: Math.round((r.progress || 0) * 100) })}" data-enter aria-label="${t('flat.edit')}: ${name}">${
+      picture ? `<img src="${picture}" alt="">` : `<svg class="flat-plan" viewBox="${planBox(r.plan)}">${planMarkup(false, r.plan)}</svg>`}</button>
+      <button class="look360" type="button" data-walk aria-label="${t('flat.walkRoom', { name })}">${ICON360}</button></div>
+      <div class="titlebar"><h3>${name}</h3><span>${num(floorArea(r.plan))} ${t('m2')}</span></div>
+      <div class="sides">${hall ? '' : `<label>${t('flat.type')}<select data-type>${[...KINDS, 'hall', 'balcony'].filter(k => flat.exact || KINDS.includes(k)).map(k => `<option value="${k}" ${k === r.room ? 'selected' : ''}>${t('room.' + k)}</option>`).join('')}</select></label>`}${side('w', 'brief.w')}${side('l', 'brief.l')}</div>
+      ${issues.length ? `<details><summary>${t('check.count', { n: issues.length })}</summary><ul class="tell">${issues.map(it => `<li class="no"><b>${issueText(it)}.</b> ${fixText(it)}<small>${basis(it)}</small></li>`).join('')}</ul></details>` : `<p class="good">✓ ${t('flat.ok')}</p>`}
+      <div class="row"><button type="button" data-enter>${t('flat.edit')}</button>${flat.exact || hall ? '' : `<button type="button" data-remove>${t('flat.remove')}</button>`}</div></article>`;
+  }).join('');
+}
+const flatStale = () => { state.flat.run = (state.flat.run || 0) + 1; }; // всё, что рисовалось раньше, больше не нужно
+/** Меняет квартиру: правка, потом сборка, потом картинки, если их уже показывали. */
+let flatChain = Promise.resolve(); // правки идут по очереди: быстрое второе нажатие не теряется
+function changeFlat(change) {
+  const { flat } = state;
+  flatBusy++; flatStale();
+  return flatChain = flatChain.then(() => rebuildFlat(flat, change));
+}
+async function rebuildFlat(flat, change) {
+  if (state.flat !== flat || state.flatRoom) { flatBusy--; $('flat').classList.toggle('busy-flat', flatBusy > 0); return; }
+  $('flat').classList.add('busy-flat');
+  $('flatError').textContent = '';
+  try {
+    await tick();
+    const changed = change?.();
+    await build(flat, changed);
+  } catch (err) { console.error(err); $('flatError').textContent = t('result.error'); } finally { flatBusy--; $('flat').classList.toggle('busy-flat', flatBusy > 0); }
+  if (state.flat !== flat || state.flatRoom || flatBusy) return;
+  if (state.screen === 'flat') drawFlat();
+  save();
+  if (flat.drawn) drawFlatRooms();
+}
+function startFlat(ready) {
+  resetMeeting();
+  dxfNote('');
+  Object.assign(state, { planReady: false, imported: false, variants: [], fav: null, run: state.run + 1 });
+  stopReading();
+  state.flat = Object.assign(ready || presetFlat(2), { style: 'scandi', palette: 0, std: 'az', seed: state.seed, preset: ready ? null : 2 });
+  go('flat');
+  changeFlat();
+}
+/** Оформление комнаты: стиль, цвета и пожелания общие на всю квартиру. */
+function flatLook(r) {
+  const { style, palette, seed } = state.flat, wet = isWet(r.plan), words = wishWords(state.wishes, state.client);
+  if (r.room === 'kids' && !words.some(k => ['dark', 'black', 'no dark'].includes(k))) words.push('no dark');
+  const look = suit(ownDesign(style, palette, r.plan, lookOf(style, palette, wet), seed), words, style, palette, wet);
+  return homeLooks([look], household(state.wishes))[0];
+}
+const lookFor = r => { r.look ||= flatLook(r); r.corner ??= bestCorner(r.plan); return r.look; };
+async function drawFlatRooms() {
+  const { flat } = state;
+  flatStale();
+  const mine = flat.run, stale = () => state.flat !== flat || flat.run !== mine || !!state.flatRoom;
+  flat.drawn = true;
+  if (state.screen === 'flat') drawFlat();
+  try {
+    for (const r of flat.rooms) {
+      if (r.url) continue;
+      $('flatNote').textContent = t('flat.drawing', { n: flat.rooms.indexOf(r) + 1, all: flat.rooms.length });
+      const look = lookFor(r);
+      await loadAssets(r.plan, flat.style, [look]);
+      if (stale()) return;
+      const url = await renderRoom(r.plan, STYLES[r.style || flat.style], look, r.corner);
+      if (stale()) return;
+      r.url = url;
+      if (state.screen === 'flat') showFlatPicture(r);
+    }
+    if (state.screen === 'flat') $('flatOffer').disabled = !reachable.offer();
+    save();
+    flatPhotos();
+  } catch (err) {
+    if (stale()) return;
+    console.error(err);
+    $('flatError').textContent = t(err.reason === 'graphics' ? 'error.graphics' : 'result.error');
+  } finally { if (!stale()) $('flatNote').textContent = ''; }
+}
+// Меняем только картинку: поля размеров под ней могут быть в работе
+function showFlatPicture(r) {
+  const open = $('flatRooms').querySelector(`[data-id="${r.id}"] .open`);
+  if (!open) return;
+  open.classList.toggle('busy', !!r.busy);
+  open.dataset.busy = t('trace.busy', { n: Math.round((r.progress || 0) * 100) });
+  const img = open.querySelector('img') || Object.assign(document.createElement('img'), { alt: '' });
+  img.src = r.photo || r.preview || r.url;
+  if (!img.isConnected) open.replaceChildren(img);
+}
+/** Фотореалистичные картинки комнат считаются сами, по одной, пока открыт экран квартиры. */
+let flatTracing = false;
+async function flatPhotos() {
+  const { flat } = state;
+  if (flatTracing || !flat?.drawn || manual() || isAround() || state.screen !== 'flat') return;
+  flatTracing = true;
+  const off = run => state.flat !== flat || flat.run !== run || state.screen !== 'flat' || isAround();
+  try {
+    for (let r; !off(flat.run) && (r = flat.rooms.find(q => q.url && !q.photo));) {
+      const run = flat.run, signal = { get aborted() { return off(run); } };
+      r.busy = true; r.progress = 0; showFlatPicture(r);
+      const job = queue.then(async () => {
+        if (signal.aborted) return null;
+        await loadAssets(r.plan, r.style || flat.style, [r.look]);
+        return traceRoom(structuredClone(r.plan), STYLES[r.style || flat.style], { ...r.look }, r.corner, { signal, onProgress: (done, picture) => { r.progress = done; r.preview = picture; showFlatPicture(r); } });
+      });
+      queue = job.catch(() => {});
+      try { const photo = await job; if (photo && !signal.aborted) { r.photo = photo; save(); } } finally { r.busy = false; r.preview = null; if (state.screen === 'flat') showFlatPicture(r); }
+    }
+  } catch (err) { autoFailed = true; console.error(err); $('flatError').textContent = t(err.reason === 'graphics' ? 'error.graphics' : 'ai.error'); } finally { flatTracing = false; }
+  if (state.flat && !off(state.flat.run) && state.flat.rooms.some(q => q.url && !q.photo) && !manual()) flatPhotos(); // пока считали, квартиру изменили
+}
+/** Прогулка по квартире: места в каждой комнате, между комнатами проходят через двери. */
+function walkFlat(id) {
+  const { flat } = state, places = new Map(), byId = k => flat.rooms.find(r => r.id === k), split = p => { const k = p.lastIndexOf(':'); return [p.slice(0, k), +p.slice(k + 1)]; };
+  // Точка у двери, на шаг внутрь комнаты
+  const gate = (r, o) => { const [x, z] = wallPoint(r.plan, o, 0, 0.45); return { x, z }; };
+  const doors = new Map(flat.rooms.map(r => [r.id, doorsTo(flat, r.id).map(d => ({ ...d, at: gate(r, d.door), other: gate(byId(d.to), d.back) }))]));
+  const spots = k => { if (!places.has(k)) places.set(k, standSpots(byId(k).plan, 3, doors.get(k).map(d => d.at))); return places.get(k); };
+  const nearest = (list, p) => list.map((s, i) => [i, Math.hypot(s.x - p.x, s.z - p.z)]).sort((a, b) => a[1] - b[1])[0][0];
+  const names = Object.fromEntries(flat.rooms.map(r => [r.id, flatName(r)]));
+  openAround({
+    title: names[id], evening: !!byId(id).look?.evening, start: `${id}:0`,
+    map: { rooms: flat.rooms.map(r => ({ id: r.id, x: r.x, y: r.y, w: r.plan.w, l: r.plan.l, name: names[r.id] })), first: k => `${k}:0`, at: p => { const [k, i] = split(p), r = byId(k), s = spots(k)[i]; return { x: r.x + s.x, y: r.y + s.z }; } },
+    links: from => {
+      const [k, i] = split(from), { plan } = byId(k), list = spots(k), here = list[i];
+      const inside = list.map((p, n) => ({ to: `${k}:${n}`, x: p.x - here.x, z: p.z - here.z, n })).filter(o => o.n !== i && inSight(plan, here, list[o.n]));
+      const out = doors.get(k).filter(d => nearest(list, d.at) === i || Math.hypot(d.at.x - here.x, d.at.z - here.z) < 4.5 && inSight(plan, here, d.at))
+        .map(d => { const [x, z] = wallPoint(plan, d.door, 0, 0.2); return { to: `${d.to}:${nearest(spots(d.to), d.other)}`, x: x - here.x, z: z - here.z, label: names[d.to], title: names[d.to] }; });
+      return [...out, ...inside];
+    },
+    render: async (ids, evening, options) => {
+      const r = byId(split(ids[0])[0]), look = structuredClone(lookFor(r)), style = r.style || flat.style;
+      if (!!look.evening !== evening) setEvening(look, evening);
+      await loadAssets(r.plan, style, [look]);
+      return renderAround(structuredClone(r.plan), STYLES[style], look, r.corner, { ...options, places: ids.map(p => spots(split(p)[0])[split(p)[1]]) });
+    },
+    onError: err => { console.error(err); $('flatError').textContent = t(err.reason === 'graphics' ? 'error.graphics' : 'result.error'); },
+    onClose: () => { flatPhotos(); $('flatWalk').focus({ preventScroll: true }); },
+  });
+}
+/** Открывает комнату в обычных шагах: план, пожелания, варианты. Двери остаются общими с соседями. */
+function enterRoom(id) {
+  const r = state.flat.rooms.find(o => o.id === id);
+  if (!r || flatBusy) return;
+  flatStale();
+  stopReading();
+  Object.assign(state, {
+    flatRoom: id, room: r.room, style: r.style || state.flat.style, plan: structuredClone(r.plan), run: state.run + 1, variants: [], fav: null, sel: null, fit: null, open: null,
+    asks: [], base: null, applied: '', verdicts: null, ideas: null, read: null, isSample: true, imported: false, planReady: true, sheet: false,
+  });
+  ({ canvas: state.photo, quad: state.quad } = samplePhoto(state.plan));
+  state.under = straighten(state.photo, state.quad, state.plan.w, state.plan.l);
+  const f = $('briefForm').elements;
+  f.room.value = state.room; f.style.value = state.style;
+  $('wishes').value = state.wishes;
+  $('planError').textContent = '';
+  go('plan');
+}
+/** Правки комнаты возвращаются в квартиру, двери у соседей встают на то же место. */
+function commitRoom() {
+  const r = inFlat();
+  if (!r || planPrint(r.plan) === planPrint(state.plan) && r.plan.std === state.plan.std) return;
+  const { flat } = state, old = doorsTo(flat, r.id), doors = JSON.stringify(r.plan.openings) !== JSON.stringify(state.plan.openings);
+  r.plan = structuredClone(state.plan); r.mine = true; r.url = r.photo = null; r.corner = undefined;
+  if (doors) for (const b of syncDoors(flat, r.id, old)) b.url = b.photo = null;
+}
+function leaveRoom() {
+  commitRoom();
+  state.wishes = $('wishes').value.trim();
+  stopReading();
+  Object.assign(state, { flatRoom: null, planReady: false, variants: [], fav: null, open: null, run: state.run + 1 });
+  $('flatError').textContent = '';
+  go('flat');
+  save();
+  if (state.flat.drawn) drawFlatRooms();
+}
+/** Понравившийся вариант комнаты становится её видом в квартире. */
+function chooseForFlat(i) {
+  const v = state.variants[i], r = inFlat();
+  state.plan = structuredClone(planOf(v));
+  commitRoom();
+  Object.assign(r, { look: { ...v.look }, style: v.style, corner: v.corner, url: v.url, photo: v.photo });
+  leaveRoom();
+}
+$('flatBack').onclick = () => (state.flatRoom ? leaveRoom() : go('flat'));
+$('flatPresets').onclick = e => {
+  const n = +e.target.dataset.preset, { flat } = state;
+  if (!n || flat.rooms.some(r => r.mine) && !confirm(t('flat.anew'))) return;
+  changeFlat(() => { const { rooms } = presetFlat(n, flat.std); Object.assign(flat, { rooms, exact: false, preset: n }); });
+};
+$('flatDxf').onchange = async e => {
+  const file = e.target.files[0], { flat } = state;
+  e.target.value = '';
+  if (!file) return;
+  $('flatError').textContent = '';
+  try {
+    const plans = dxfToPlans(decodeDxf(await file.arrayBuffer()));
+    if (flat.rooms.some(r => r.mine) && !confirm(t('flat.anew'))) return;
+    changeFlat(() => { Object.assign(flat, flatFromDxf(plans, flat.std), { preset: null }); return flat.rooms.filter(r => !r.mine); });
+  } catch (err) {
+    if (!err.reason) console.error(err);
+    $('flatError').textContent = t('dxf.' + (err.reason || 'format'), { w: metres(err.w || 0), l: metres(err.l || 0) });
+  }
+};
+/** Оформление сменилось: мебель та же, картинки новые. */
+function restyleFlat(change) {
+  flatStale();
+  change();
+  for (const r of state.flat.rooms) { r.look = r.style = null; r.url = r.photo = null; }
+  drawFlat(); save();
+  if (state.flat.drawn) drawFlatRooms();
+}
+$('flatStyle').onchange = e => restyleFlat(() => { state.flat.style = e.target.value; });
+$('flatPalette').onclick = e => { const b = e.target.closest('[data-palette]'); if (b) restyleFlat(() => { state.flat.palette = +b.dataset.palette; }); };
+$('flatWishes').onchange = e => restyleFlat(() => { state.wishes = e.target.value.trim(); });
+$('flatClient').oninput = e => { state.client = e.target.value.trim(); $('flatTitle').textContent = state.client ? t('flat.title', { client: state.client }) : t('room.flat'); save(); };
+$('flatStd').onchange = e => { state.flat.std = e.target.value; for (const r of state.flat.rooms) r.plan.std = e.target.value; drawFlat(); save(); };
+$('flatDraw').onclick = () => { if (!flatBusy) drawFlatRooms(); };
+$('flatWalk').onclick = () => { if (!flatBusy) walkFlat((state.flat.rooms.find(r => r.room === 'hall') || state.flat.rooms[0]).id); };
+$('flatOffer').onclick = () => go('offer');
+$('flatAdd').onclick = e => { const room = e.target.dataset.kind; if (room) changeFlat(() => [addRoom(state.flat, room, state.flat.std)]); };
+$('flatSvg').onclick = e => { const id = e.target.closest('[data-room]')?.dataset.room; if (id) $('flatRooms').querySelector(`[data-id="${id}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('flatRooms').onclick = e => {
+  const id = e.target.closest('[data-id]')?.dataset.id, r = state.flat.rooms.find(o => o.id === id);
+  if (!r || flatBusy) return;
+  if (e.target.closest('[data-enter]')) return enterRoom(id);
+  if (e.target.closest('[data-walk]')) return walkFlat(id);
+  if (e.target.closest('[data-remove]') && confirm(t('flat.sure', { name: flatName(r) }))) changeFlat(() => { state.flat.rooms = state.flat.rooms.filter(o => o !== r); return []; });
+};
+$('flatRooms').onchange = e => {
+  const id = e.target.closest('[data-id]')?.dataset.id, r = state.flat.rooms.find(o => o.id === id), { side } = e.target.dataset, v = Math.round(+e.target.value * 100) / 100;
+  if (!r) return;
+  if (side && !(v >= +e.target.min && v <= +e.target.max)) { $('flatError').textContent = t('brief.range', { min: metres(+e.target.min), max: metres(+e.target.max) }); return drawFlat(); }
+  changeFlat(() => {
+    if (side) r.plan[side] = v;
+    else { r.room = e.target.value; r.label = ''; r.mine = false; r.look = null; r.corner = undefined; r.plan.items = r.plan.items.filter(isBuilt); }
+    r.corner = undefined;
+    return [r];
+  });
+};
+
+// Что делаем: одна комната или вся квартира
+$('pickStart').onclick = e => {
+  const pick = e.target.closest('[data-pick]')?.dataset.pick;
+  if (e.target === $('pickStart') || pick) $('pickStart').close();
+  if (pick === 'room') startMeeting();
+  if (pick === 'flat') startFlat();
+};
+$('pickClose').onclick = () => $('pickStart').close();
+async function pickStart() {
+  if (saving) await saveNow();
+  $('pickRoom').setAttribute('viewBox', planBox(heroPlan));
+  $('pickRoom').innerHTML = planMarkup(false, heroPlan).replace(/<text.*?<\/text>/g, '');
+  const flat = await (pickStart.flat ||= build(presetFlat(2))), { w, l } = boundsOf(flat);
+  $('pickFlat').setAttribute('viewBox', `-.3 -.3 ${w + 0.6} ${l + 0.6}`);
+  $('pickFlat').innerHTML = flat.rooms.map(r => `<rect x="${r.x - WALL}" y="${r.y - WALL}" width="${r.plan.w + 2 * WALL}" height="${r.plan.l + 2 * WALL}" fill="#1a2024"/>`).join('')
+    + flat.rooms.map(r => `<g transform="translate(${r.x} ${r.y})">${planMarkup(false, r.plan).replace(/^\s*<rect[^>]*>/, '').replace(/<text.*?<\/text>/g, '')}</g>`).join('');
+  $('pickStart').showModal();
+}
+
 // ---------- карточки клиентов ----------
 let saving = 0;
 function save() {
@@ -1622,12 +1938,18 @@ function save() {
 async function saveNow() {
   clearTimeout(saving);
   saving = 0;
-  if (!state.planReady) return;
+  if (!state.planReady && !state.flat) return;
   state.id ??= crypto.randomUUID();
   state.created ||= Date.now();
-  const { id, created, notes, room, style, client, wishes, asks, base, applied, isSample, read, quad, under, fav, offer } = state;
+  const { id, created, notes, room, style, client, wishes, asks, base, applied, isSample, read, quad, under, fav, offer, flat } = state;
+  if (flat) commitRoom();
   try {
-    await putMeeting({
+    if (flat) await putMeeting({
+      id, created, updated: Date.now(), notes, client, wishes, room: 'flat', style: flat.style, fav: null, offer: { ...offer },
+      variants: flat.rooms.filter(r => r.url).slice(0, 1).map(({ url, photo }) => ({ url, photo })), under: flatThumb(flat),
+      flat: structuredClone({ ...flat, run: 0, rooms: flat.rooms.map(({ busy, preview, progress, ...r }) => r) }),
+    });
+    else await putMeeting({
       id, created, updated: Date.now(), notes, room, style, client, wishes, isSample, read, quad, under, fav, offer: { ...offer },
       asks: structuredClone(asks), base: structuredClone(base), applied,
       plan: structuredClone(state.plan), photo: state.photo.toDataURL('image/jpeg', .85),
@@ -1642,16 +1964,25 @@ async function saveNow() {
 document.addEventListener('visibilitychange', () => { if (document.hidden && saving) saveNow(); });
 $('notes').oninput = e => { state.notes = e.target.value; save(); };
 
+/** Картинка для списка встреч, пока комнаты не нарисованы. */
+function flatThumb(flat) {
+  const { w, l, y } = boundsOf(flat);
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-.5 ${y - 0.5} ${w + 1} ${l - y + 1}"><rect x="-.5" y="${y - 0.5}" width="${w + 1}" height="${l - y + 1}" fill="#f3f3f0"/>${flat.rooms.map(r => `<rect x="${r.x}" y="${r.y}" width="${r.plan.w}" height="${r.plan.l}" fill="#fff" stroke="#1a2024" stroke-width=".14"/>`).join('')}</svg>`)}`;
+}
 async function startMeeting() {
   if (saving) await saveNow();
+  resetMeeting();
+  $('briefForm').elements.room.value = 'living'; // размеры чужой комнаты не переходят к новому клиенту
+  roomSize(); $('roomH').value = ROOM_H;
+  newPhoto();
+}
+function resetMeeting() {
   Object.assign(state, {
+    flat: null, flatRoom: null,
     id: null, created: 0, notes: '', client: '', wishes: '', ideas: null, seed: Math.floor(Math.random() * 12), firstSeed: null, asks: [], base: null, applied: '', verdicts: null, isSample: false,
     photo: null, quad: null, sel: null, fit: null, open: null, offer: { pack: 'full', area: null, next: '' },
   });
   $('client').value = $('wishes').value = $('notes').value = '';
-  $('briefForm').elements.room.value = 'living'; // размеры чужой комнаты не переходят к новому клиенту
-  roomSize(); $('roomH').value = ROOM_H;
-  newPhoto();
 }
 
 async function openMeeting(id) {
@@ -1659,6 +1990,15 @@ async function openMeeting(id) {
   const m = await getMeeting(id);
   if (!m) return drawClients();
   dxfNote('');
+  if (m.flat) {
+    resetMeeting(); stopReading();
+    const { id, created, notes, client, wishes, offer, flat } = m;
+    Object.assign(state, { id, created, notes, client, wishes, offer, flat, planReady: false, variants: [], fav: null, run: state.run + 1 });
+    $('notes').value = notes;
+    $('flatError').textContent = '';
+    return go('flat');
+  }
+  state.flat = state.flatRoom = null;
   const image = new Image();
   image.src = m.photo;
   await image.decode();
@@ -1710,7 +2050,7 @@ $('clientList').onclick = async e => {
   if (del.dataset.delete === state.id) { // открытая встреча: не дать автосохранению вернуть её
     clearTimeout(saving); saving = 0;
     stopReading();
-    Object.assign(state, { id: null, planReady: false, photo: null, variants: [], run: state.run + 1 });
+    Object.assign(state, { id: null, planReady: false, photo: null, variants: [], flat: null, flatRoom: null, run: state.run + 1 });
   }
   await deleteMeeting(del.dataset.delete);
   go('clients');
@@ -1750,7 +2090,7 @@ async function heroShow(key) {
 const setWipe = v => { $('wipe').style.setProperty('--x', v + '%'); };
 $('wipeRange').oninput = e => { $('wipe').classList.remove('auto'); setWipe(e.target.value); };
 $('heroStyles').onclick = e => { if (e.target.dataset.style) heroShow(e.target.dataset.style).catch(console.error); };
-document.querySelectorAll('[data-start]').forEach(b => { b.onclick = startMeeting; });
+document.querySelectorAll('[data-start]').forEach(b => { b.onclick = pickStart; });
 $('home-link').onclick = () => go('home');
 
 async function startHome() {

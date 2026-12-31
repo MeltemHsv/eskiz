@@ -207,7 +207,7 @@ export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, buil
 }
 // В крошечной комнате лишнее убираем, а не ставим друг на друга; главный предмет остаётся
 export const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'toys', 'console', 'chest', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'coat', 'desk'];
-function thin(plan, room) {
+export function thin(plan, room) {
   const main = plan.items[0], rank = it => (SPARE.indexOf(it.type) + 1) || 99;
   for (;;) {
     const names = checkPlan(plan, room).issues.filter(i => ['overlap', 'doorway', 'big'].includes(i.key)).flatMap(i => i.names || []);

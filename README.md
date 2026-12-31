@@ -13,11 +13,24 @@ Turns a hand-drawn room sketch into interior options during a client meeting.
 
 Each meeting is saved in the browser (IndexedDB) and appears under "Clients". Meetings stay on that device and in that browser. The interface is in English, Russian and Azerbaijani.
 
+## A whole flat
+
+"Start a meeting" asks what you are working on: **one room** or **the whole flat**. The whole flat mode does this:
+
+- **Plan.** Pick a flat with one to four rooms, or open an AutoCAD plan (DXF) of the whole flat. Add and remove rooms, change their type and size. Walls, doors, windows and furniture are placed again each time, and the plan shows the overall sizes and the area of every room.
+- **One style.** The style, the colours and the client's wishes apply to every room. "Show the flat" makes a picture of each room, and the pictures turn photorealistic by themselves.
+- **One room in detail.** Open any room to move its furniture, check wishes and choose from four options. The option you like becomes that room's look in the flat. Doors are shared: move a door in one room and it moves in the neighbouring room too.
+- **Checks.** Every room is checked against the chosen standard. On top of that the app checks the flat as a whole: can you reach every room from the entrance, is the entrance door wide enough, does every living room have a window. Each remark says why and links to its document.
+- **Walk through.** Walk from room to room through the doors, as in Google Maps street view. The small plan in the corner shows where you stand, and a tap on a room takes you there.
+- **Proposal.** One proposal for the whole flat: the plan, a picture of every room, the total area and the price.
+
+The flat is a simplified drawing: rooms are rectangles on both sides of a hall unless they come from an AutoCAD plan.
+
 ## Open an AutoCAD plan
 
 In AutoCAD choose Save As, then DXF, and open the file on the "Sketch" or "Plan" step. DWG files are not read. The room comes in with its real size, doors, windows and furniture.
 
-- **Whole flat.** If the file has several rooms, the app lists them and you pick one. Rooms are read as rectangles from 1.2 to 9 m; for an L-shaped room the app takes the largest rectangle and says so.
+- **Whole flat.** If the file has several rooms, the app lists them and you pick one, or press "The whole flat" to open them all together. Rooms are read as rectangles from 1.2 to 9 m; for an L-shaped room the app takes the largest rectangle and says so.
 - **Walls** are lines, polylines or multilines, best on a layer whose name contains wall, стен, divar or duvar. Other layer names are tried too.
 - **Doors** are found by their quarter-circle arc, two facing arcs make a double door, and panels lying in an opening make a sliding door (from 1.4 m wide it is taken as a glazed balcony door). **Windows** are found by a layer or block name with window, glaz, окн, okn, pəncərə or pencere.
 - **Furniture** is recognised by block name in English, Russian, Azerbaijani or Turkish, with its size taken from the drawing. The app says how many items it left out.

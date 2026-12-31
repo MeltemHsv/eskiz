@@ -12,9 +12,9 @@ export const isAround = () => !!now;
 
 /** links(место) → [{to, x, z, label}]: куда можно пройти, метры от этого места.
  *  render(места, evening, options) → {yaw, shots}: снимки этих мест. */
-export function openAround({ title, evening, start, links, render, onClose, onError }) {
+export function openAround({ title, evening, start, links, render, map, onClose, onError }) {
   if (now) return;
-  const view = now = { evening, links, render, onClose, onError, at: start, yaw: 0, pitch: -0.12, fov: 90, vx: 0, vy: 0, touched: still.matches, turned: false, shots: new Map(), last: 0, gyro: null, cube: null, old: [] };
+  const view = now = { evening, links, render, map, onClose, onError, at: start, yaw: 0, pitch: -0.12, fov: 90, vx: 0, vy: 0, touched: still.matches, turned: false, shots: new Map(), last: 0, gyro: null, cube: null, old: [] };
   $('aroundTitle').textContent = title;
   $('aroundError').textContent = '';
   $('aroundGyro').hidden = !coarse.matches || !('DeviceOrientationEvent' in window);
@@ -29,6 +29,7 @@ export function openAround({ title, evening, start, links, render, onClose, onEr
   $('around').showModal();
   resize();
   lights();
+  drawMap();
   place();
   work();
   view.frame = requestAnimationFrame(draw);
@@ -119,13 +120,35 @@ function drop(cube) {
   cube.children.forEach(m => { m.material.map.image.close(); m.material.map.dispose(); m.material.dispose(); m.geometry.dispose(); });
 }
 
+// ---------- план квартиры в углу ----------
+/** map: {rooms: [{id, x, y, w, l, name}], at(место) → {x, y}, first(комната) → место}. */
+function drawMap() {
+  const { map } = now, box = $('aroundMap');
+  box.toggleAttribute('hidden', !map);
+  if (!map) return;
+  const W = Math.max(...map.rooms.map(r => r.x + r.w)), L = Math.max(...map.rooms.map(r => r.y + r.l));
+  box.setAttribute('viewBox', `-0.3 -0.3 ${W + 0.6} ${L + 0.6}`);
+  box.innerHTML = map.rooms.map(r => `<g data-to="${r.id}" role="button" tabindex="0" aria-label="${r.name}"><title>${r.name}</title><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.l}" rx=".12"/></g>`).join('') + '<g id="aroundMe"><path d="M0 0L-.75 -1.3A1.5 1.5 0 0 1 .75 -1.3Z"/><circle r=".28"/></g>';
+}
+function moveMap() {
+  if (!now.map) return;
+  const { x, y } = now.map.at(now.at), e = new THREE.Euler().setFromQuaternion(now.camera.quaternion, 'YXZ');
+  document.getElementById('aroundMe').setAttribute('transform', `translate(${x} ${y}) rotate(${(-e.y * 180 / Math.PI).toFixed(1)})`);
+  for (const g of $('aroundMap').querySelectorAll('[data-to]')) g.toggleAttribute('data-here', g.dataset.to === roomOf(now.at));
+}
+function jump(e) {
+  const id = e.target.closest('[data-to]')?.dataset.to;
+  if (!id || !now?.map || id === roomOf(now.at)) return;
+  walk({ to: now.map.first(id), x: 0, z: 0, title: now.map.rooms.find(r => r.id === id).name });
+}
+
 // ---------- шаги ----------
 const EYE = 1.5;
 /** Круги на полу там, куда можно пройти. */
 function place() {
   const box = $('aroundSpots'), links = now.links(now.at);
   box.innerHTML = links.map((k, i) => `<button type="button" data-step="${i}" aria-label="${k.label || t('around.step')}">${k.label ? `<span>${k.label}</span>` : ''}<i></i></button>`).join('');
-  aroundHint.textContent = t(links.length ? 'around.hint' : 'around.hintLook');
+  $('aroundHint').textContent = t(links.length ? 'around.hint' : 'around.hintLook');
   now.marks = links.map((k, i) => ({ ...k, el: box.children[i] }));
 }
 const spot = new THREE.Vector3();
@@ -144,7 +167,7 @@ function moveMarks() {
 }
 function walk(k) {
   touch(); $('aroundError').textContent = '';
-  now.step = new THREE.Vector3(k.x, 0, k.z).normalize();
+  now.step = k.x || k.z ? new THREE.Vector3(k.x, 0, k.z).normalize() : null;
   now.at = k.to;
   if (k.title) $('aroundTitle').textContent = k.title;
   $('around').classList.add('walking');
@@ -199,6 +222,7 @@ function draw(time) {
   } else camera.rotation.set(view.pitch, view.yaw, 0);
   view.renderer.render(view.scene, camera);
   moveMarks();
+  moveMap();
 }
 
 // ---------- управление ----------
@@ -267,6 +291,8 @@ export function setupAround() {
     work();
   };
   $('aroundSpots').onclick = e => { const b = e.target.closest('[data-step]'); if (b) walk(now.marks[+b.dataset.step]); };
+  $('aroundMap').onclick = jump;
+  $('aroundMap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jump(e); } };
   $('aroundIn').onclick = () => { touch(); zoom(0.82); };
   $('aroundOut').onclick = () => { touch(); zoom(1 / 0.82); };
   $('aroundGyro').onclick = async () => {
