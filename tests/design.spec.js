@@ -56,6 +56,24 @@ test('AI answers are checked before use', async ({ page }) => {
   expect(out.wishes).toEqual([['green', 'children', 'no dark'], ['light', 'no red', 'pets'], ['green', 'no black', 'pets'], []]);
 });
 
+test('the text of the wishes goes without the name and contacts of the client', async ({ page }) => {
+  await page.goto('/');
+  const out = await page.evaluate(async () => {
+    const { wishText } = await import('/design.js');
+    return [
+      wishText('Rosewood table for Rose\u2019s flat', 'Rose'), wishText('Rose wants green, call +994 50 123 45 67 or rose@mail.az\nSofa 220 x 95, budget 5000', 'Rose Pink'),
+      wishText('Leylanın iti var, İlqar oxumağı sevir\nwww.example.com/leyla', 'Leyla İlqar'),
+      wishText('Анне нравится дерево. Ali likes alıcı', 'Анна Ali'), wishText('Text', ''), wishText('a '.repeat(900), '').length,
+    ];
+  });
+  expect(out.shift()).toBe('Rosewood table for the client flat');
+  expect(out[0]).toBe('the client wants green, call or\nSofa 220 x 95, budget 5000');
+  expect(out[1]).toBe('the client iti var, the client oxumağı sevir');
+  expect(out[2]).toBe('the client нравится дерево. the client likes alıcı');
+  expect(out[3]).toBe('Text');
+  expect(out[4]).toBeLessThanOrEqual(1000);
+});
+
 test('designs follow the known wishes, with and without AI', async ({ page }) => {
   await page.goto('/');
   const out = await page.evaluate(async idea0 => {
@@ -138,6 +156,8 @@ test('AI designs reach the options, and other ideas keep the chosen one', async 
   await expect(cards.nth(1)).toContainText('Idea 11');
   await expect(cards.nth(1)).toContainText('Reason 11');
   expect(asked[0].wishes).toEqual(['green']);
+  expect(asked[0].text).toBe('the client loves green');
+  expect(JSON.stringify(asked[0])).not.toContain('Leyla');
   expect(asked[0].items).toContain('sofa');
 
   await expect(cards.nth(1)).not.toContainText('another arrangement');

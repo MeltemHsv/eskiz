@@ -7,7 +7,7 @@ The server publishes the site and the `api/` endpoints from the same address, so
 | `GET api/status` | `"ai": true` when pictures are on, `"layout": true` when sketch reading is on, `"design": true` when AI chooses the designs. All need a key and a password. It does not check that the key is valid. |
 | `POST api/photo` | Takes `{image, prompt}`, passes it to Google Gemini and returns the answer unchanged. |
 | `POST api/layout` | Takes `{image, room, w, l}` and returns where the furniture, windows and doors are in the sketch. |
-| `POST api/design` | Takes `{room, w, l, style, items, wishes, avoid}` and returns four designs: colours, finishes and furniture models from the lists in `design.js`. |
+| `POST api/design` | Takes `{room, w, l, style, items, wishes, text, avoid}` and returns four designs: colours, finishes and furniture models from the lists in `design.js`. |
 
 Never put the key or the password in chat, in code or on GitHub.
 
@@ -19,7 +19,7 @@ Never put the key or the password in chat, in code or on GitHub.
 
 Create an API key in [Google AI Studio](https://aistudio.google.com/). Then choose:
 
-- **Without billing:** only sketch reading and design choice work, within a daily limit. Set `PHOTO_MODEL` to `off`, so the app keeps making pictures on the device instead of failing. On the free tier Google may use the sketches to improve its products and people may review them, so do not send client drawings. When designs are made, the text of the client's wishes is not sent, only key words from a fixed list in `design.js` (colours, materials, mood, pets, children, storage).
+- **Without billing:** only sketch reading and design choice work, within a daily limit. Set `PHOTO_MODEL` to `off`, so the app keeps making pictures on the device instead of failing. On the free tier Google may use the sketches to improve its products and people may review them, so do not send client drawings. When designs are made, the client's written wishes are sent (`text`, at most 1000 characters), with key words from a fixed list in `design.js` (`wishes`). The browser first removes the client's name, phone numbers, e-mail addresses and links. It cannot recognise other names or private details, so the page asks not to write them.
 - **With billing:** pictures work too, and Google does not use the content to improve its products. Set a monthly spending limit.
 
 ## On your computer
