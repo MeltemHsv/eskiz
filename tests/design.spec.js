@@ -184,6 +184,16 @@ test('short names are translated by the site, unknown words stay as the AI wrote
   expect(names[3]).toEqual({ en: 'Quiet harbour', ru: 'Тихая гавань', az: 'Sakit liman' });
 });
 
+test('a design name in the wrong language is put right or not used', async ({ page }) => {
+  await page.goto('/');
+  const [name, ok] = await page.evaluate(async () => {
+    const { plainName, rightTongue } = await import('/design.js'), said = (en, ru = 'Тихая гавань', az = 'Sakit liman') => rightTongue({ en, ru, az });
+    return [plainName({ en: 'Adaçayı and oak', ru: 'x', az: 'x' }), [said('Quiet harbour'), said('Bright facade with LED', 'Светлая стена и LED'), said('Sakit yaşıl'), said('Тихая гавань'), said('Quiet harbour', 'Sakit yaşıl'), said('Quiet harbour', undefined, 'Тихая гавань')]];
+  });
+  expect(name).toEqual({ en: 'Sage and oak', ru: 'Шалфей и дуб', az: 'Adaçayı və palıd' });
+  expect(ok).toEqual([true, true, false, false, false, false]);
+});
+
 test('other arrangements stay inside the room, keep the openings and add no remarks', async ({ page }) => {
   await page.goto('/');
   const rooms = await page.evaluate(async () => {
