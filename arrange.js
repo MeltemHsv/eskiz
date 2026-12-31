@@ -119,6 +119,22 @@ export function conform(plan, room, locked = []) {
     }
     back(best.at);
   };
+  // Диван сначала пробуем у стены напротив телевизора: это его обычное место
+  const facing = it => {
+    const tv = next.items.find(o => o.type === 'tv'), old = poses(next);
+    if (it.type !== 'sofa' || !tv || tv.rot % 90) return false;
+    const rot = (tv.rot + 180) % 360, across = rot % 180, d = it.d / 2 + 0.03;
+    let best = null;
+    for (const by of [0, -0.3, 0.3, -0.6, 0.6]) {
+      back(old);
+      shift(next, it, inside(plan, { ...it, rot, x: across ? (rot === 90 ? plan.w - d : d) : tv.x + by, y: across ? tv.y + by : rot ? plan.l - d : d }));
+      regroup(next, it);
+      const now = planScore(next, room);
+      if (!best || now < best.now) best = { now, at: poses(next) };
+      if (now <= empty) break;
+    }
+    back(best.at);
+  };
   // Всё не прибитое убираем и ставим заново по одному, от большого к малому
   const rebuild = (first = 0) => {
     const main = next.items.filter(it => free(it) && it.type !== 'rug' && !(PAIRED.includes(it.type) && next.items.some(o => crewOf(o).includes(it)))).sort((a, b) => b.w * b.d - a.w * a.d);
@@ -142,6 +158,7 @@ export function conform(plan, room, locked = []) {
       if (paired) continue; // переедет со своей кроватью или столом
       if (it.type === 'dining' && it.rot % 90 === 0 && attempt(() => placeTable(next, room, it))) continue;
       if (crewOf(it).length && attempt(() => regroup(next, it)) && !blame(it)) continue;
+      if (attempt(() => facing(it)) && !blame(it)) continue;
       if (attempt(() => relocate(it))) { if (!blame(it)) continue; }
       if (crewOf(it).length && attempt(() => together(it))) { if (!blame(it)) continue; }
       for (const w of (SIZES[it.type] || []).filter(v => v < it.w - 0.01).sort((a, b) => b - a)) {
@@ -154,9 +171,9 @@ export function conform(plan, room, locked = []) {
   }
   if (cost >= start) return null;
   // Если диван, кровать или стол переехали, ковёр и столик снова ложатся по центру перед ними, а не там, где их застали
+  const settle = change => { const old = poses(next); change(); const now = planScore(next, room); if (now > cost) return back(old), false; cost = now; return true; };
   const host = ['sofa', 'bed', 'dining'].map(type => next.items.findIndex(o => o.type === type)).find(i => i >= 0), it = next.items[host], was = plan.items[host];
   if (it && Math.hypot(it.x - was.x, it.y - was.y) + Math.abs(it.rot - was.rot) > 0.05) {
-    const settle = change => { const old = poses(next); change(); const now = planScore(next, room); if (now > cost) back(old); else cost = now; };
     if (it.type === 'sofa' && free({ type: 'coffee' })) settle(() => regroup(next, it));
     const rugs = next.items.filter(o => o.type === 'rug');
     if (rugs.length === 1 && free(rugs[0])) settle(() => {
@@ -164,5 +181,15 @@ export function conform(plan, room, locked = []) {
       Object.assign(rug, inside(plan, { ...rug, x: it.x - y * Math.sin(a), y: it.y + y * Math.cos(a), rot: it.rot % 180 }));
     });
   }
+  // Что сдвинули только ради уже исчезнувшей помехи, возвращаем на место из наброска; кресло держим у дивана
+  const sofa = next.items.find(o => o.type === 'sofa');
+  next.items.forEach((o, i) => {
+    const { x, y, rot, w } = plan.items[i];
+    if (!free(o) || PAIRED.includes(o.type) || o.type === 'sofa' || i === host || Math.hypot(o.x - x, o.y - y) < 0.01 && o.rot === rot && o.w === w) return;
+    if (settle(() => Object.assign(o, { x, y, rot, w })) || o.type !== 'armchair' || !sofa || Math.hypot(o.x - sofa.x, o.y - sofa.y) < 2.4) return;
+    const a = sofa.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    for (const side of [-1, 1]) for (const [u, v] of [[sofa.w / 2 + 0.2, sofa.d / 2 + 0.75], [sofa.w / 2 + 0.5, sofa.d / 2 + 0.5]])
+      if (settle(() => Object.assign(o, inside(plan, { ...o, x: sofa.x + side * u * c - v * s, y: sofa.y + side * u * s + v * c, rot: (sofa.rot + 360 - side * 270) % 360 })))) return;
+  });
   return next.items;
 }
