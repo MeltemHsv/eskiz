@@ -123,7 +123,7 @@ export function placeTable(plan, room, table) {
     if (best?.cost <= 0 || side[0] > plan.w || side[1] > plan.l) return;
     Object.assign(table, { x: clamp(x, side[0] / 2, plan.w - side[0] / 2), y: clamp(y, side[1] / 2, plan.l - side[1] / 2), rot });
     seatChairs(plan, table, chairs);
-    const cost = planScore(plan, room) - base + Math.hypot(table.x - from.x, table.y - from.y) * 0.01;
+    const far = Math.hypot(table.x - from.x, table.y - from.y) * 0.01, cost = planScore(plan, room, best ? best.cost - far + base : Infinity) - base + far;
     if (!best || cost < best.cost - 1e-6) best = { cost, pose: [table, ...chairs].map(({ x, y, rot }) => ({ x, y, rot })) };
   };
   const from = { ...table }, others = plan.items.filter(o => o !== table && !chairs.includes(o)), base = planScore({ ...plan, items: others }, room);
