@@ -33,7 +33,10 @@ const REMOVE = "without|remove|no|don['’]t want|без|убра\\S*|убер\\
 // «Не ставить шкаф у окна»: такое пожелание не выполняем наоборот, а честно говорим, что не проверили
 const NOT = "not|no|never|don['’]t|не|нельзя|без|olmasın|qoymayın|qoyma|istəmir\\S*|açılmasın";
 const MIDDLE = 'cent(?:er|re)|middle|центр\\S*|посередине|посреди|середин\\S*|ortada|ortasında|mərkəz\\S*', CORNER = 'corner|угл\\S*|угол|künc\\S*';
-const DARK = 'dark|black|т[её]мн\\S*|ч[её]рн\\S*|tünd|qara', BRIGHT = 'bright|(?:lots of|more) (?:day)?light|светл\\S*|много света|больше света|işıqlı|bol işıq|çox işıq';
+const DARK = 'dark|black|т[её]мн\\S*|темно|ч[её]рн\\S*|tünd\\S*|qara|qaranlıq\\S*';
+const BRIGHT = 'bright\\S*|(?:lots of|plenty of|more|much) (?:natural |day)?light|light (?:walls?|colou?rs?|tones?|shades?|room|interior|furniture|wood)|светл\\S*|(?:много|больше|побольше) (?:дневного |естественного )?света|işıqlı|(?:bol|çox|çoxlu|daha çox) (?:gün )?işıq|açıq (?:rəng|ton|çalar)\\S*';
+// «Не люблю тёмные цвета» это просьба о светлых, и наоборот
+const DISLIKE = "not|no|never|without|avoid|hate|dislike|don['’]t|doesn['’]t|не|нет|без|ненавиж\\S*|olmasın|istəmir\\S*|sevmir\\S*|xoşlamır\\S*|xoşuma gəlmir|lazım deyil";
 const COUNT = { 2: 'two|2|два|две|iki', 3: 'three|3|три|üç', 4: 'four|4|четыре|dörd' };
 
 /** «Раковина» в ванной это умывальник, на кухне мойка. */
@@ -73,7 +76,11 @@ function readAsk(line) {
   if (ask.what && ask.where === 'auto' && word(REMOVE).test(s)) ask.where = 'remove';
   if (!['auto', 'remove'].includes(ask.where) && word(NOT).test(s)) return { ...ask, what: '', where: 'auto' };
   if (ITEMS[ask.what]) for (const [n, src] of Object.entries(COUNT)) if (word(src).test(s)) ask.n = +n;
-  if (!ask.what) ask.what = word(DARK).test(s) ? 'dark' : word(BRIGHT).test(s) ? 'bright' : '';
+  if (!ask.what) {
+    const dark = word(DARK).test(s), bright = word(BRIGHT).test(s);
+    if (dark !== bright) ask.what = dark !== word(DISLIKE).test(s) ? 'dark' : 'bright';
+    else if (dark) ask.what = 'bright'; // «светлые, не тёмные»: оба слова сразу
+  }
   return ask;
 }
 
@@ -111,7 +118,10 @@ function seatChairs(plan, table, chairs) {
   };
   const free = o => o.x > 0.25 && o.y > 0.25 && o.x < plan.w - 0.25 && o.y < plan.l - 0.25 && !plan.items.some(q => q.type !== 'rug' && q !== table && !chairs.includes(q) && collide(q, o));
   const good = seats.filter(seat => free(put({ ...chairs[0] }, seat))), rest = seats.filter(seat => !good.includes(seat));
-  chairs.forEach((chair, i) => put(chair, [...good, ...rest][i % seats.length]));
+  chairs.forEach((chair, i) => {
+    put(chair, [...good, ...rest][i % seats.length]);
+    chair.x = clamp(chair.x, chair.w / 2, plan.w - chair.w / 2); chair.y = clamp(chair.y, chair.d / 2, plan.l - chair.d / 2); // не сквозь стену
+  });
 }
 /** Обеденный стол нового размера: по возможности остаётся на месте, стулья садятся вокруг. */
 export function placeTable(plan, room, table) {
@@ -227,7 +237,10 @@ function literal(plan0, room, ask) {
   const it = list.find(o => o.type === what && !o.asked) || list.find(o => o.type === what);
   if (ask.size) it.w = ask.size;
   if (what === 'dining' && where === 'auto' && !it.fresh && it.rot % 90 === 0 && placeTable(plan, room, it)) { it.asked = true; return { plan, kind, i: list.indexOf(it) }; }
-  const to = where === 'auto' ? search(plan, room, it) : target(plan, it, where);
+  let to = where === 'auto' ? search(plan, room, it) : target(plan, it, where);
+  // Диван длиннее стены сквозь неё не ставим: берём самый длинный, какой войдёт. Размер, названный клиентом, не меняем
+  const wall = to && (to.rot % 180 ? plan.l : plan.w) - 0.04;
+  if (to && !ask.size && it.w > wall && wall >= ITEMS[what].w * 0.6) { it.w = Math.floor(wall * 20) / 20; to = where === 'auto' ? search(plan, room, it) : target(plan, it, where); }
   if (!to) return where === 'auto' ? { plan, kind, i: list.indexOf(it) } : { plan: plan0, missing: where.split(':')[1] || where.replace('facingDoor', 'door') };
   const chairs = what === 'dining' ? plan.items.filter(o => o.type === 'chair' && friendsOf(plan, it).includes(o)) : [];
   move(plan, it, to);

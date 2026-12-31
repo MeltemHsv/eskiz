@@ -76,3 +76,31 @@ test('sockets do not pile up along a wall that stays behind furniture', async ()
     expect(count, `${room} ${w} x ${l} m`).toBeLessThanOrEqual(Math.ceil((w + l) * 2 / 3) + (room === 'kitchen' ? 6 : 3));
   }
 });
+
+test('tiny rooms get a plan without furniture on top of furniture', async () => {
+  const { typical } = await import('../layouts.js'), { checkPlan } = await import('../check.js');
+  for (const room of Object.keys(SIZES)) for (const [w, l] of [[1.2, 1.2], [1.5, 1.5], [1.2, 2], [2, 2], [1.5, 6], [6, 1.8]]) {
+    const plan = { w, l, h: 2.75, std: 'az', points: [], ...typical(room, { w, l }) };
+    expect(plan.items.length, `${room} ${w} x ${l} m`).toBeGreaterThan(0);
+    expect(plan.items.filter(it => Math.min(it.w, it.d) < 0.3), `${room} ${w} x ${l} m`).toEqual([]);
+    if (room !== 'bathroom') expect(checkPlan(plan, room).issues.filter(i => i.key === 'overlap'), `${room} ${w} x ${l} m`).toEqual([]);
+  }
+});
+
+test('light and dark wishes are understood, also when the client dislikes something', async () => {
+  const { parseAsk } = await import('../wishes.js');
+  const lines = {
+    bright: ['Не люблю тёмные цвета', 'Много света', 'Светлые тона', 'Çoxlu işıq', 'Açıq rənglər', 'Tünd rəngləri sevmirəm', "I don't like dark colours", 'Light walls'],
+    dark: ['Тёмные стены', 'Tünd divarlar', 'Dark walls', 'No bright colors'],
+  };
+  for (const [what, list] of Object.entries(lines)) for (const line of list) expect(parseAsk(line, 'living').what, line).toBe(what);
+  expect(parseAsk('Light switch by the door', 'living').what).toBe('switch');
+  expect(parseAsk('Qapı bayıra açılsın', 'living')).toMatchObject({ what: 'door', where: 'out' });
+});
+
+test('a sofa asked for in a narrow room does not go through the walls', async () => {
+  const { typical } = await import('../layouts.js'), { judgeAll, parseAsk } = await import('../wishes.js');
+  const plan = { w: 1.5, l: 6, h: 2.75, std: 'az', points: [], ...typical('office', { w: 1.5, l: 6 }) };
+  const sofa = judgeAll(plan, 'office', [parseAsk('Sofa by the window', 'office')]).plan.items.find(it => it.type === 'sofa');
+  expect(sofa.rot % 180 ? sofa.d : sofa.w).toBeLessThanOrEqual(1.5);
+});

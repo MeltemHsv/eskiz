@@ -79,7 +79,7 @@ function* kitchen(w, l, glass) {
       if (seats === 1) seat(cx + deep / 2 + 0.25, cy, 90);
       else for (const s of [-1, 1]) seat(cx + deep / 2 + 0.25, cy + s * long * 0.26, 90);
       if (seats === 4) for (const s of [-1, 1]) seat(cx, cy + s * (long / 2 + 0.25), s < 0 ? 0 : 180);
-    } else { // узкой стороной к нижней стене
+    } else if (long) { // узкой стороной к нижней стене
       if (seats === 1) continue;
       const cx = deep / 2 + 0.95, cy = l - long / 2 - 0.02;
       items.push(['dining', cx, cy, 90, long, deep]);
@@ -133,7 +133,7 @@ const real = issues => issues.filter(i => !ROOM_ONLY.includes(i.key));
 
 /** Расстановка для комнаты. built: колонны, выступы и короба, которые уже стоят. Возвращает {items, openings}. */
 export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, built = []) {
-  const plan = p => ({ w, l, h, std, own, points: [], openings: p.openings.map(o => insideWall({ w, l }, o)), items: [...p.items.map(it => inside({ w, l }, it)), ...built] });
+  const plan = p => ({ w, l, h, std, own, points: [], openings: p.openings.map(o => insideWall({ w, l }, o)), items: [...p.items.filter(it => it.type !== 'rug' || Math.min(it.w, it.d) >= 0.8).map(it => inside({ w, l }, it)), ...built] }); // ковёр уже 80 см не ковёр
   const out = p => ({ items: p.items.filter(it => !built.includes(it)), openings: p.openings });
   const glass = room === 'bathroom' ? 0 : daylight(w, l, h), base = ROOMS[room].layout(w, l), first = plan({ items: base.items.map(thing), openings: base.openings.map(hole) });
   const lit = first.openings.filter(o => o.type === 'window').reduce((s, o) => s + o.w, 0) >= glass - 0.005;
@@ -152,5 +152,16 @@ export function typical(room, { w, l, h = ROOM_H, std = 'az', own = null }, buil
   }
   all.sort((a, b) => a[1] - b[1]);
   for (const [p, less] of all) attempt(p, less);
-  return out(best.next);
+  return out(thin(best?.next || first, room));
+}
+// В крошечной комнате лишнее убираем, а не ставим друг на друга; главный предмет остаётся
+const SPARE = ['rug', 'plant', 'lamp', 'coffee', 'night', 'chair', 'armchair', 'shelf', 'tv', 'mirror', 'dining', 'wardrobe', 'desk'];
+function thin(plan, room) {
+  const main = plan.items[0], rank = it => (SPARE.indexOf(it.type) + 1) || 99;
+  for (;;) {
+    const names = checkPlan(plan, room).issues.filter(i => ['overlap', 'doorway', 'big'].includes(i.key)).flatMap(i => i.names || []);
+    const spare = plan.items.filter(it => it !== main && names.includes(it.type) && SPARE.includes(it.type)).sort((a, b) => rank(a) - rank(b))[0];
+    if (!spare) return plan;
+    plan.items = plan.items.filter(it => it !== spare);
+  }
 }
