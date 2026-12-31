@@ -88,7 +88,7 @@
         <legend data-t="brief.room"></legend>
         <div id="rooms" class="segments"></div>
       </fieldset>
-      <fieldset class="row">
+      <fieldset class="row sizes">
         <legend data-t="brief.size"></legend>
         <label><span data-t="brief.w"></span><input id="roomW" type="number" min="1.2" max="9" step="0.01" inputmode="decimal" required></label>
         <label><span data-t="brief.l"></span><input id="roomL" type="number" min="1.2" max="9" step="0.01" inputmode="decimal" required></label>
@@ -159,7 +159,7 @@
           <div id="planView" class="switch" role="group" data-ta="aria-label:view.h"><button type="button" data-view="plan" data-t="view.plan"></button><button type="button" data-view="sheet" data-t="view.sheet"></button></div>
           <div id="planStage" class="stage"><svg id="planSvg" role="application" data-ta="aria-label:plan.alt"></svg></div>
           <div id="sheetStage" hidden>
-            <div id="sheetStage" class="stage paper"><svg id="sheetSvg" role="img" data-ta="aria-label:draw.alt"></svg></div>
+            <div id="sheetScroll" class="stage paper swipe"><svg id="sheetSvg" role="img" data-ta="aria-label:draw.alt"></svg></div>
             <p class="fine" data-t="draw.hint"></p>
             <button id="sheetPrint" type="button" data-t="draw.print"></button>
           </div>
@@ -167,6 +167,7 @@
         <div id="planTabs" class="switch tabs" role="group" data-ta="aria-label:tab.h"><button type="button" data-tab="check"><span data-t="tab.check"></span> <b id="checkBadge"></b></button><button type="button" data-tab="power" data-t="tab.power"></button><button type="button" data-tab="water" data-t="tab.water"></button><button type="button" data-tab="light" data-t="tab.light"></button></div>
         <section class="check" data-panel="check">
           <div class="titlebar"><h2 id="checkTitle" aria-live="polite"></h2><label><span data-t="check.std"></span> <select id="stdSwitch"></select></label></div>
+          <button id="conform" type="button" data-t="conform.go" hidden></button><p id="conformNote" class="fine" role="status"></p>
           <p id="stdNote" class="lead"></p>
           <div id="kept"></div>
           <ol id="issues" class="issues"></ol>

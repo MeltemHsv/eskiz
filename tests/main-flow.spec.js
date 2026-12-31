@@ -42,6 +42,10 @@ test('sample drawing gives four options and a saved meeting', async ({ page }) =
   // The liked option opens the client summary: every wish has its answer there
   await expect(page.locator('#summary')).toContainText('Lots of light');
   await expect(page.locator('#summary')).toContainText('A plant in the corner');
+  // Progress text belongs to the screen, not to the client's document
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#summary .sum-busy')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
   await page.locator('#summary [data-go=offer]').click();
   await expect(page.locator('#offer')).toBeVisible();
 

@@ -1030,6 +1030,32 @@ function dispose(scene) {
   });
 }
 
+const FREE = ['basin', 'sofa', 'armchair', 'chair', 'coffee', 'dining', 'desk', 'shelf', 'plant', 'night', 'lamp', 'bed', 'tv'];
+/** Границы предмета в его собственных осях. Широкое изголовье и светильник над столом не считаются. */
+function drawnBox(g, it) {
+  const box = new THREE.Box3(), part = new THREE.Box3(), back = new THREE.Matrix4();
+  g.updateMatrixWorld(true);
+  back.copy(g.matrixWorld).invert();
+  g.traverse(o => {
+    if (!o.isMesh || o.userData.halo || o.isLine) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    part.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(back);
+    if (it.type === 'bed' && part.max.x - part.min.x > it.w + 0.2 || it.type === 'bed' && Math.abs(part.min.x + part.max.x) / 2 > it.w / 2 + 0.03 || it.type === 'dining' && part.min.y > 1.3) return;
+    box.union(part);
+  });
+  return box;
+}
+/** Модель не больше места, которое предмет занимает на плане: по нему проверены проходы. Без этого кресла и стулья входили в стену на 4-10 см. */
+function fitFootprint(g, it) {
+  if (!FREE.includes(it.type)) return;
+  const box = drawnBox(g, it), k = (a, b, size) => Math.min(1, size / Math.max(0.01, b - a));
+  if (box.isEmpty()) return;
+  const sx = k(box.min.x, box.max.x, it.w), sz = k(box.min.z, box.max.z, it.d), keep = (a, b, half) => Math.max(0, -half - a) - Math.max(0, b - half);
+  const dx = keep(box.min.x * sx, box.max.x * sx, it.w / 2), dz = keep(box.min.z * sz, box.max.z * sz, it.d / 2);
+  g.scale.set(sx, 1, sz);
+  g.position.add(new THREE.Vector3(dx, 0, dz).applyEuler(g.rotation));
+}
+
 // closed: false для карандаша, 'quick' для быстрой картинки, 'traced' для честного расчёта света
 function buildScene(plan, style, look, corner, width, height, closed) {
   const { w: W, l: L } = plan, evening = !!look.evening;
@@ -1091,6 +1117,7 @@ function buildScene(plan, style, look, corner, width, height, closed) {
     const g = new THREE.Group();
     if (it.type === 'rug') m.rug = rugMaterial(rugKey, look, it.w, it.d, false, m.oval) || m.rugPlain;
     if (it.type === 'bath') bathMat(g, it.w, it.d, style.key, m, look);
+    if (it.type === 'bed') g.userData.side = Math.min(...(it.rot % 180 ? [it.y, L - it.y] : [it.x, W - it.x]));
     if (it.type === 'kitchen') g.userData.parts = kitchenParts(it, plan);
     const a = it.rot * Math.PI / 180;
     const fromBehind = -Math.sin(a) * (cx * W - it.x) + Math.cos(a) * (cz * L - it.y) < 0;
@@ -1103,6 +1130,8 @@ function buildScene(plan, style, look, corner, width, height, closed) {
       p.position.set(lamp[0], lamp[1], lamp[2]);
       g.add(p);
     }
+    fitFootprint(g, it);
+    g.userData.item = it;
     scene.add(g);
   }
 
@@ -1300,4 +1329,17 @@ export async function traceRoom(plan, style, look, corner, { width = 1200, heigh
     dispose(scene);
     own.dispose(); own.forceContextLoss();
   }
+}
+
+/** Насколько нарисованный предмет выходит за своё место на плане, м. Для проверки всех стилей и форм. */
+export function drawnSizes(plan, style, look) {
+  init();
+  const { scene } = buildScene(plan, style, look, 0, 300, 200, false), out = [];
+  for (const g of scene.children) if (g.userData.item) {
+    const it = g.userData.item, at = g.position.clone().sub(new THREE.Vector3(it.x, 0, it.y)).applyEuler(new THREE.Euler(0, -g.rotation.y, 0)), box = drawnBox(g, it);
+    const [x0, x1, z0, z1] = [box.min.x * g.scale.x + at.x, box.max.x * g.scale.x + at.x, box.min.z * g.scale.z + at.z, box.max.z * g.scale.z + at.z];
+    out.push({ type: it.type, over: Math.max(-x0 - it.w / 2, x1 - it.w / 2, -z0 - it.d / 2, z1 - it.d / 2) });
+  }
+  dispose(scene);
+  return out;
 }

@@ -6,7 +6,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createDenoiser } from './denoise.js';
 import { seeded } from './scene.js';
 
-const PASSES = 80, LEAST = 15, AMBIENT = 3, SPOTS = 2, PERIOD = 5; // каждый пятый проход: солнце
+const PASSES = 80, LEAST = 10, AMBIENT = 3, SPOTS = 2, PERIOD = 5; // каждый пятый проход: солнце
 const BUDGET = 7000; // мс: на слабой видеокарте проходов меньше
 
 /** Правки в шейдерах three: источники здесь изображают поверхности, а блики даёт отражение самой комнаты. */
@@ -113,6 +113,7 @@ function hangMirrors(scene, width, height) {
 
 /** Готовая быстрая картинка. idle: дождаться видеокарты, чтобы страница отзывалась на нажатия. */
 export async function photograph(renderer, scene, camera, room, { width, height, idle, budget = BUDGET }) {
+  const T00=performance.now();
   patchShaders();
   const { list, glow, lum, expo } = balance(scene, room), rnd = seeded(913);
   const { w: W, h: H, l: L, sun } = room, middle = new THREE.Vector3(W / 2, H * 0.45, L / 2), reach = Math.hypot(W, H, L) / 2 + 0.3;
@@ -200,7 +201,7 @@ export async function photograph(renderer, scene, camera, room, { width, height,
   let sums = rt(THREE.FloatType), next = rt(THREE.FloatType);
   const add = quad({ a: { value: null }, b: { value: shot.texture }, k: { value: 1 }, top: { value: 14 / expo.g } },
     'uniform sampler2D a, b; uniform float k, top; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(texture2D(a, vUv).rgb, min(texture2D(b, vUv).rgb, vec3(top)), k), 1.0); }');
-  const tone = renderer.toneMapping, shift = camera.view ? { ...camera.view } : null, began = performance.now();
+  const T = [performance.now()]; const tone = renderer.toneMapping, shift = camera.view ? { ...camera.view } : null, began = performance.now();
   renderer.toneMapping = THREE.NoToneMapping;
   let n = 0, denoiser;
   try {
@@ -226,10 +227,10 @@ export async function photograph(renderer, scene, camera, room, { width, height,
       n++;
       if (n % 4 === 0) await idle();
     }
-    camera.setViewOffset(width, height, shift?.offsetX || 0, shift?.offsetY || 0, width, height);
+    T.push(performance.now());camera.setViewOffset(width, height, shift?.offsetX || 0, shift?.offsetY || 0, width, height);
     denoiser = createDenoiser(renderer, scene, camera, width, height, expo);
     denoiser.show(sums.texture, n, 0.3 / Math.sqrt(n)); // ступеньки от теней сглаживаются, края и рисунок остаются
-    const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
+    const url = renderer.domElement.toDataURL('image/jpeg', 0.92);T.push(performance.now());console.log('T:',n,T.map((t,i)=>i?t-T[i-1]:t-T00).map(Math.round).join(' '));
     return url;
   } finally {
     renderer.toneMapping = tone;
